@@ -1,0 +1,22 @@
+# Privacy
+
+**SiteFerry sends no telemetry.** It never contacts the project maintainers or any third-party service.
+
+## Network traffic
+SiteFerry only makes HTTP requests to sites **you** connect it to, and only when you (or a job/schedule you created) ask it to:
+- the pairing request to the site whose connection key you pasted;
+- signed requests to connected sites to read or write the data you selected.
+
+There are no tracking pixels, analytics, update pings, license checks or background reports.
+
+## Data stored on your site
+- Connected environments (name, URL, client/project labels, notes, scopes, last-seen times) and their connection secret, encrypted with AES-256-GCM.
+- Job history, reports and an audit log (who did what, when) — kept 180 days.
+- Backups (renamed database tables and copies of replaced files) in a private directory, deleted by retention, by you, or on uninstall.
+- Information about the other site (versions, table names, counts) is shown to administrators and stored with the environment.
+
+## Data shared with connected sites
+Whatever you migrate or sync: database rows, files, and basic site information (versions, URLs, paths, table list, row counts) needed to plan a migration. Grant scopes accordingly.
+
+## Removal
+Uninstalling the plugin deletes all of the above, including backups.

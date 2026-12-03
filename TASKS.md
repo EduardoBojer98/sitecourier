@@ -17,48 +17,53 @@ Status keys: `[x]` done + tested · `[~]` in progress · `[ ]` open. A box is ti
 - [x] ARCHITECTURE.md, ARCHITECTURE_DECISIONS.md, THREAT_MODEL.md, PROJECT_BRIEF.md
 
 ## Phase 2 — Foundation
-- [ ] Docker harness: site-a (server), site-b (local, reaches a; a cannot reach b), wp-cli
-- [ ] Bootstrap, schema, activation/uninstall, multisite refusal
-- [ ] Admin page + admin REST with single permission check
-- [ ] Route-enumeration authorization test
+- [x] Docker harness: site-a (server), site-b (local, reaches a; a cannot reach b), wp-cli
+- [x] Bootstrap, schema, activation/uninstall, multisite refusal
+- [x] Admin page + admin REST with single permission check
+- [x] Route-enumeration authorization test
 
 ## Phase 3 — Auth & connections
-- [ ] Pairing code, pair request, approval, revoke
-- [ ] HMAC signing, replay, rate limits, scopes
-- [ ] SSRF/URL validation + `SITEFERRY_ALLOWED_HOSTS`
-- [ ] Environments CRUD, client/project, diagnostics (ping)
+- [x] Pairing code, pair request, approval, revoke
+- [x] HMAC signing, replay, rate limits, scopes
+- [x] SSRF/URL validation + `SITEFERRY_ALLOWED_HOSTS`
+- [x] Environments CRUD, client/project, diagnostics (ping)
 
 ## Phase 4 — Engine
-- [ ] Jobs table, step runner, lock, retry, pause/resume/cancel
-- [ ] DB structured schema + keyset export + temp import + atomic swap
-- [ ] File manifests + chunked transfer + staging + finalize
-- [ ] Resume after kill (proved in Docker)
+- [x] Jobs table, step runner, lock, retry, pause/resume/cancel
+- [x] DB structured schema + keyset export + temp import + atomic swap
+- [x] File manifests + chunked transfer + staging + finalize
+- [x] Resume after kill (proved in Docker)
 
 ## Phase 5 — Selective + URL replacement
-- [ ] Replacer (serialized/JSON/nested) + unit tests
-- [ ] Prefix rewrite
-- [ ] Table/root selection, exclusions
+- [x] Replacer (serialized/JSON/nested) + unit tests
+- [x] Prefix rewrite
+- [x] Table/root selection, exclusions
 
 ## Phase 6 — Backup & recovery
-- [ ] Pre-migration backup verification, rollback, manual backup, restore, retention
-- [ ] Dry run
+- [x] Pre-migration backup verification, rollback, manual backup, restore, retention
+- [x] Dry run
 
 ## Phase 7 — Environments, profiles, history
-- [ ] Dashboard, profiles CRUD/duplicate/run, history, comparison
+- [x] Dashboard, profiles CRUD/duplicate/run, history, comparison
 
 ## Phase 8 — Sync (posts/pages/CPT)
-- [ ] Change + conflict detection, resolution UI
+- [x] Change + conflict detection, resolution UI
 
 ## Phase 9 — Agency
-- [ ] WP-CLI, schedules, hooks, production approval, notifications, destination-only warnings
+- [x] WP-CLI, schedules, hooks, production approval, notifications, destination-only warnings
 
 ## Phase 10 — Audit & QA
-- [ ] Independent security audit, fixes, SECURITY_AUDIT.md
+- [~] Independent security audit (two independent reviewers running), fixes, SECURITY_AUDIT.md
 - [ ] QA scenario run, TESTING.md
 
 ## Phase 11 — Release
-- [ ] README, SECURITY, PRIVACY, CONTRIBUTING, CODE_OF_CONDUCT, CHANGELOG, DESIGN_SYSTEM
+- [x] README, SECURITY, PRIVACY, CONTRIBUTING, CODE_OF_CONDUCT, CHANGELOG, DESIGN_SYSTEM
 - [ ] gitleaks clean, release zip via `git archive`, install test
 
 ## Known limitations
 - Multisite unsupported (v1).
+- Real third-party hosting (cPanel/Plesk/managed) not tested; harness covers HTTP between two Docker sites with one-way reachability. HTTPS path relies on WordPress HTTP API defaults (sslverify on).
+- One HTTP request per file chunk (slow for very many small files).
+- Generated columns unsupported; only prefixed tables migrate.
+- Sync: posts/pages/CPT only; IDs in custom fields not remapped (featured image remapped by file).
+- UI checked in browser for dashboard, wizard, dry-run job page, connect page at 375px; other views not yet clicked through.

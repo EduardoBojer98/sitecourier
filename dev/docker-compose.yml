@@ -6,7 +6,8 @@ x-wp: &wp
 x-cfg: &cfg |
   define('WP_ENVIRONMENT_TYPE', 'local');
   define('SITEFERRY_ALLOWED_HOSTS', 'sitea.localtest.me,siteb.localtest.me');
-  define('WP_DEBUG_LOG', true); define('WP_DEBUG_DISPLAY', false);
+  define('WP_DEBUG_LOG', true); define('WP_DEBUG_DISPLAY', false); define('AUTOMATIC_UPDATER_DISABLED', true);
+  if (in_array($$_SERVER['HTTP_HOST'] ?? '', array('localhost:8081','localhost:8082'), true)) { define('WP_HOME', 'http://' . $$_SERVER['HTTP_HOST']); define('WP_SITEURL', WP_HOME); } // Browser UI testing only.
 services:
   db-a:
     image: mariadb:10.11

@@ -1,0 +1,13 @@
+# Excluded from release archives (git archive)
+/dev export-ignore
+/tests export-ignore
+/vendor export-ignore
+/composer.json export-ignore
+/composer.lock export-ignore
+/phpunit.xml.dist export-ignore
+/master-prompt.md export-ignore
+/.gitignore export-ignore
+/.gitattributes export-ignore
+/MARKET_RESEARCH.md export-ignore
+/TASKS.md export-ignore
+/PROJECT_BRIEF.md export-ignore
