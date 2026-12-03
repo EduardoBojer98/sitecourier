@@ -41,6 +41,7 @@ class Plugin {
 	public static function daily() {
 		global $wpdb;
 		RemoteApi::purge_nonces();
+		Jobs::cleanup_stale();
 		$wpdb->query( $wpdb->prepare( 'DELETE FROM ' . Schema::table( 'log' ) . ' WHERE created_at < %s', gmdate( 'Y-m-d H:i:s', time() - 180 * DAY_IN_SECONDS ) ) ); // phpcs:ignore WordPress.DB.PreparedSQL
 	}
 

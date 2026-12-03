@@ -960,6 +960,19 @@ class Jobs {
 		self::finish( $j );
 	}
 
+	/** Daily: free staging space of jobs that failed or were paused more than a week ago (they cannot be resumed then). */
+	public static function cleanup_stale() {
+		global $wpdb;
+		$old = $wpdb->get_col( $wpdb->prepare( 'SELECT id FROM ' . self::t() . " WHERE status IN ('failed','paused') AND updated_at < %s", gmdate( 'Y-m-d H:i:s', time() - WEEK_IN_SECONDS ) ) ); // phpcs:ignore WordPress.DB.PreparedSQL
+		foreach ( $old as $id ) {
+			$j = self::get( (int) $id );
+			if ( ! in_array( $j['stage'], array( 'importing', 'validating' ), true ) ) {
+				$wpdb->update( self::t(), array( 'status' => 'cancelled', 'error' => 'Expired after 7 days; staging data removed.' ), array( 'id' => $j['id'] ) );
+				self::cleanup( $j );
+			}
+		}
+	}
+
 	/** Called by cron: advance every runnable job a little. */
 	public static function tick() {
 		foreach ( self::all( array( 'status' => self::RUNNABLE, 'limit' => 5 ) ) as $j ) {
