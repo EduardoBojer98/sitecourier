@@ -23,6 +23,10 @@ class Ops {
 		'files_write'    => 'files:write',
 		'files_finalize' => 'files:write',
 		'cleanup'        => 'db:write',
+		'sync_index'     => 'db:read',
+		'sync_get'       => 'db:read',
+		'sync_put'       => 'db:write',
+		'sync_trash'     => 'db:write',
 		'backups'        => 'backup',
 		'backup_restore' => 'backup',
 	);
@@ -224,6 +228,22 @@ class Ops {
 		Storage::remove( 'staging', $key );
 		Storage::remove( 'work', $key );
 		return array( 'ok' => true );
+	}
+
+	public static function op_sync_index( array $a ) {
+		return Sync::op_index( $a );
+	}
+
+	public static function op_sync_get( array $a ) {
+		return Sync::op_get( $a );
+	}
+
+	public static function op_sync_put( array $a ) {
+		return Sync::op_put( $a );
+	}
+
+	public static function op_sync_trash( array $a ) {
+		return Sync::op_trash( $a );
 	}
 
 	public static function op_backups() {

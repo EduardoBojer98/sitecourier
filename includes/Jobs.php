@@ -564,6 +564,24 @@ class Jobs {
 			$st['cursor']     = null;
 			$st['sent'][ $s ] = 0;
 		}
+		if ( ! empty( $st['pending'] ) ) { // Interrupted between insert and save: did that page land?
+			$have = (int) ( $dst->call( 'db_count', array( 'key' => $j['job_key'], 'suffixes' => array( $s ) ) )[ $s ] ?? -1 );
+			$pend = $st['pending'];
+			if ( $have === $st['sent'][ $s ] + $pend['n'] ) {
+				$st['cursor']                = $pend['next'];
+				$st['sent'][ $s ]           += $pend['n'];
+				$j['progress']['rows_done'] += $pend['n'];
+				if ( $pend['done'] ) {
+					++$st['i'];
+					$st['created'] = false;
+					++$j['progress']['tables_done'];
+				}
+			} elseif ( $have !== $st['sent'][ $s ] ) {
+				throw new \RuntimeException( "Staged table $s is inconsistent after an interruption; cancel and start the job again." );
+			}
+			$st['pending'] = null;
+			return;
+		}
 		$page = $src->call(
 			'db_rows',
 			array(
@@ -579,6 +597,9 @@ class Jobs {
 			$rows[] = self::transform( $r, $t['schema'], $plan, $rep, $j['params'], $n );
 		}
 		if ( $rows ) {
+			// Write-ahead: if we die after the insert but before saving, the next run can tell.
+			$st['pending'] = array( 'next' => $page['cursor'], 'n' => count( $rows ), 'done' => $page['done'] );
+			self::save( $j );
 			$dst->call(
 				'db_insert',
 				array(
@@ -589,6 +610,7 @@ class Jobs {
 				)
 			);
 		}
+		$st['pending']         = null;
 		$st['cursor']          = $page['cursor'];
 		$st['sent'][ $s ]     += count( $rows );
 		$st['replaced'][ $s ]  = ( $st['replaced'][ $s ] ?? 0 ) + $n;
@@ -823,7 +845,18 @@ class Jobs {
 			return;
 		}
 		$sent = (array) $j['state']['db']['sent'];
+		if ( $sent && ! $im['db'] && ! empty( $im['swapping'] ) ) { // Interrupted during the swap: did it happen?
+			foreach ( $dst->call( 'backups' ) as $b ) {
+				if ( $b['job_key'] === $j['job_key'] && ! empty( $b['tables'] ) ) {
+					$im['db']                       = true;
+					$j['report']['backup_id']       = $b['id'];
+					$j['report']['backup_verified'] = (bool) $b['verified'];
+				}
+			}
+		}
 		if ( $sent && ! $im['db'] ) {
+			$im['swapping'] = true;
+			self::save( $j );
 			$r = $dst->call(
 				'db_swap',
 				array(

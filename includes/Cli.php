@@ -203,6 +203,7 @@ class Cli {
 	public function run( $args, $assoc = array() ) {
 		$id   = (int) $args[0];
 		$last = '';
+		WP_CLI::log( "Running job #$id" );
 		do {
 			$j = Jobs::step( $id );
 			if ( ! $j ) {
