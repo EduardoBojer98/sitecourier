@@ -1,0 +1,155 @@
+<?php
+namespace SiteFerry;
+
+defined( 'ABSPATH' ) || exit;
+
+/** Backup records (tables renamed to sfb<key>_* plus files under storage/backup/<key>). */
+class Backups {
+
+	private static function t() {
+		return Schema::table( 'backups' );
+	}
+
+	/** Create or extend the record for $key. Returns id. */
+	public static function record( $key, $kind, $label, $tables, $verified ) {
+		global $wpdb;
+		$row   = self::by_key( $key );
+		$files = Files::backup_size( $key );
+		$data  = array(
+			'files'    => wp_json_encode( $files ),
+			'verified' => $row ? (int) ( $row['verified'] && $verified ) : (int) $verified,
+		);
+		if ( null !== $tables ) {
+			$data['tables'] = wp_json_encode( $tables );
+		}
+		if ( $row ) {
+			$wpdb->update( self::t(), $data, array( 'id' => $row['id'] ) );
+			return (int) $row['id'];
+		}
+		$wpdb->insert(
+			self::t(),
+			$data + array(
+				'job_key'    => $key,
+				'kind'       => $kind,
+				'label'      => sanitize_text_field( $label ),
+				'status'     => 'available',
+				'created_at' => current_time( 'mysql', true ),
+			)
+		);
+		Log::add( 'info', 'backup_created', sprintf( 'Backup #%d (%s) created.', $wpdb->insert_id, $kind ) );
+		return (int) $wpdb->insert_id;
+	}
+
+	public static function by_key( $key ) {
+		global $wpdb;
+		return self::decode( $wpdb->get_row( $wpdb->prepare( 'SELECT * FROM ' . self::t() . ' WHERE job_key = %s', $key ), ARRAY_A ) ); // phpcs:ignore WordPress.DB.PreparedSQL
+	}
+
+	public static function get( $id ) {
+		global $wpdb;
+		return self::decode( $wpdb->get_row( $wpdb->prepare( 'SELECT * FROM ' . self::t() . ' WHERE id = %d', $id ), ARRAY_A ) ); // phpcs:ignore WordPress.DB.PreparedSQL
+	}
+
+	private static function decode( $r ) {
+		if ( $r ) {
+			$r['tables'] = $r['tables'] ? json_decode( $r['tables'], true ) : array();
+			$r['files']  = $r['files'] ? json_decode( $r['files'], true ) : array();
+			$r['id']     = (int) $r['id'];
+		}
+		return $r;
+	}
+
+	public static function all() {
+		global $wpdb;
+		return array_map( array( __CLASS__, 'decode' ), $wpdb->get_results( 'SELECT * FROM ' . self::t() . ' ORDER BY id DESC LIMIT 200', ARRAY_A ) ); // phpcs:ignore WordPress.DB.PreparedSQL
+	}
+
+	/** Re-check that backup tables still hold the recorded row counts and files exist. */
+	public static function verify( $id ) {
+		global $wpdb;
+		$b  = self::get( $id );
+		$ok = (bool) $b;
+		foreach ( $b ? (array) $b['tables'] : array() as $t ) {
+			if ( ! empty( $t['backup'] ) && ( ! Db::table_exists( $t['backup'] ) || ( null !== $t['rows'] && Db::count( $t['backup'] ) !== (int) $t['rows'] ) ) ) {
+				$ok = false;
+			}
+		}
+		if ( $b && ! empty( $b['files']['files'] ) && Files::backup_size( $b['job_key'] )['files'] !== (int) $b['files']['files'] ) {
+			$ok = false;
+		}
+		if ( $b ) {
+			$wpdb->update( self::t(), array( 'verified' => (int) $ok ), array( 'id' => $id ) );
+		}
+		return $ok;
+	}
+
+	/** Budgeted restore. Current state becomes a new "pre-restore" backup, so nothing is destroyed. */
+	public static function restore( $id, $deadline ) {
+		global $wpdb;
+		$b = self::get( $id );
+		if ( ! $b || ! in_array( $b['status'], array( 'available', 'restoring' ), true ) ) {
+			throw new \RuntimeException( 'Backup not available.' );
+		}
+		$new = $b['files']['restore_key'] ?? null;
+		if ( 'available' === $b['status'] ) {
+			$new                         = strtolower( wp_generate_password( 6, false ) );
+			$tables                      = array();
+			$b['files']['restore_key']   = $new;
+			$wpdb->update( self::t(), array( 'status' => 'restoring', 'files' => wp_json_encode( $b['files'] ) ), array( 'id' => $id ) );
+			if ( array_filter( array_column( (array) $b['tables'], 'backup' ) ) ) {
+				$tables = Db::restore( $b['tables'], $new );
+			}
+			self::record( $new, 'pre-restore', sprintf( 'Before restoring backup #%d', $id ), $tables, true );
+			Log::add( 'warning', 'backup_restore_started', sprintf( 'Restoring backup #%d; current state saved as a new backup.', $id ) );
+		}
+		if ( ! Security::is_job_key( $new ) ) {
+			throw new \RuntimeException( 'Corrupt restore state.' );
+		}
+		if ( ! Files::restore( $b['job_key'], $new, $deadline ) ) {
+			return array( 'done' => false );
+		}
+		$wpdb->update( self::t(), array( 'status' => 'restored' ), array( 'id' => $id ) );
+		self::record( $new, 'pre-restore', '', null, true );
+		Log::add( 'info', 'backup_restored', sprintf( 'Backup #%d restored.', $id ) );
+		return array( 'done' => true );
+	}
+
+	/** Permanently remove a backup's tables and files. */
+	public static function delete( $id ) {
+		global $wpdb;
+		$b = self::get( $id );
+		if ( ! $b ) {
+			return false;
+		}
+		Db::drop_key_tables( $b['job_key'], 'b' );
+		Storage::remove( 'backup', $b['job_key'] );
+		$wpdb->delete( self::t(), array( 'id' => $id ) );
+		Log::add( 'warning', 'backup_deleted', sprintf( 'Backup #%d deleted.', $id ) );
+		return true;
+	}
+
+	/** Keep the newest N available backups; never remove the newest verified one. */
+	public static function prune() {
+		$keep  = max( 1, (int) Settings::get( 'backup_retention' ) );
+		$avail = array_values(
+			array_filter(
+				self::all(),
+				static function ( $b ) {
+					return 'available' === $b['status'];
+				}
+			)
+		);
+		$newest_verified = null;
+		foreach ( $avail as $b ) {
+			if ( $b['verified'] ) {
+				$newest_verified = $b['id'];
+				break;
+			}
+		}
+		foreach ( array_slice( $avail, $keep ) as $b ) {
+			if ( $b['id'] !== $newest_verified ) {
+				self::delete( $b['id'] );
+			}
+		}
+	}
+}

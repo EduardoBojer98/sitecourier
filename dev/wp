@@ -1,0 +1,3 @@
+#!/usr/bin/env bash
+# Usage: dev/wp a|b <wp-cli args...>
+cd "$(dirname "$0")" && site=$1 && shift && exec docker compose --progress quiet run --rm -T cli-$site wp "$@"

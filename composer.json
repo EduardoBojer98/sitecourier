@@ -1,0 +1,10 @@
+{
+  "name": "siteferry/siteferry",
+  "description": "Secure, self-hosted WordPress migration and environment management plugin.",
+  "type": "wordpress-plugin",
+  "license": "GPL-2.0-or-later",
+  "require": { "php": ">=7.4" },
+  "require-dev": { "phpunit/phpunit": "^9.6" },
+  "config": { "platform": { "php": "7.4.33" }, "sort-packages": true },
+  "scripts": { "test": "phpunit --testsuite unit" }
+}

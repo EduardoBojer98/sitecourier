@@ -1,0 +1,236 @@
+<?php
+namespace SiteFerry;
+
+defined( 'ABSPATH' ) || exit;
+
+/**
+ * The operations one site performs for a migration, whether asked locally or by a signed peer.
+ * This is the trust boundary for remote input: every argument is validated here.
+ */
+class Ops {
+	/** op => required scope ('' = any active connection). */
+	const SCOPES = array(
+		'info'           => '',
+		'disconnect'     => '',
+		'db_schema'      => 'db:read',
+		'db_rows'        => 'db:read',
+		'db_create'      => 'db:write',
+		'db_insert'      => 'db:write',
+		'db_count'       => 'db:write',
+		'db_swap'        => 'db:write',
+		'files_manifest' => 'files:read',
+		'files_read'     => 'files:read',
+		'files_write'    => 'files:write',
+		'files_finalize' => 'files:write',
+		'cleanup'        => 'db:write',
+		'backups'        => 'backup',
+		'backup_restore' => 'backup',
+	);
+
+	public static function run( $op, array $a, $env = null ) {
+		if ( ! isset( self::SCOPES[ $op ] ) ) {
+			throw new \InvalidArgumentException( 'Unknown operation.' );
+		}
+		$m = 'op_' . $op;
+		return self::$m( $a, $env );
+	}
+
+	private static function key( array $a ) {
+		if ( ! Security::is_job_key( $a['key'] ?? null ) ) {
+			throw new \InvalidArgumentException( 'Invalid job key.' );
+		}
+		return $a['key'];
+	}
+
+	public static function suffix( $s, $must_exist = true ) {
+		if ( ! Security::is_identifier( $s ) || 0 === strpos( $s, 'siteferry_' ) ) {
+			throw new \InvalidArgumentException( 'Invalid table.' );
+		}
+		if ( $must_exist && ! isset( Db::tables()[ $s ] ) ) {
+			throw new \InvalidArgumentException( 'Unknown table.' );
+		}
+		return $s;
+	}
+
+	private static function str( array $a, $k ) {
+		if ( ! isset( $a[ $k ] ) || ! is_string( $a[ $k ] ) ) {
+			throw new \InvalidArgumentException( "Missing $k." );
+		}
+		return $a[ $k ];
+	}
+
+	public static function op_info() {
+		global $wpdb;
+		require_once ABSPATH . 'wp-admin/includes/plugin.php';
+		$posts = $wpdb->get_row( "SELECT COUNT(*) n, MAX(post_modified_gmt) m FROM {$wpdb->posts} WHERE post_status NOT IN ('auto-draft','inherit','trash')", ARRAY_A );
+		$orders = Db::table_exists( $wpdb->prefix . 'wc_orders' ) ? (int) $wpdb->get_var( "SELECT COUNT(*) FROM {$wpdb->prefix}wc_orders" ) : (int) $wpdb->get_var( "SELECT COUNT(*) FROM {$wpdb->posts} WHERE post_type = 'shop_order'" );
+		return array(
+			'protocol'     => SITEFERRY_PROTOCOL,
+			'version'      => SITEFERRY_VERSION,
+			'env_id'       => get_option( 'siteferry_env_id' ),
+			'name'         => get_bloginfo( 'name' ),
+			'home'         => home_url(),
+			'siteurl'      => site_url(),
+			'abspath'      => untrailingslashit( ABSPATH ),
+			'content_dir'  => WP_CONTENT_DIR,
+			'env_type'     => wp_get_environment_type(),
+			'wp'           => get_bloginfo( 'version' ),
+			'php'          => PHP_VERSION,
+			'db'           => (string) $wpdb->get_var( 'SELECT VERSION()' ),
+			'prefix'       => $wpdb->prefix,
+			'multisite'    => is_multisite(),
+			'tables'       => Db::tables(),
+			'free_space'   => Storage::free_space(),
+			'memory_limit' => wp_convert_hr_to_bytes( (string) ini_get( 'memory_limit' ) ),
+			'max_time'     => (int) ini_get( 'max_execution_time' ),
+			'post_max'     => wp_convert_hr_to_bytes( (string) ini_get( 'post_max_size' ) ),
+			'stylesheet'   => get_stylesheet(),
+			'template'     => get_template(),
+			'themes'       => array_keys( wp_get_themes() ),
+			'plugins'      => array_keys( get_plugins() ),
+			'active'       => array_values( (array) get_option( 'active_plugins', array() ) ),
+			'counts'       => array(
+				'posts'         => (int) $posts['n'],
+				'last_modified' => $posts['m'],
+				'users'         => (int) $wpdb->get_var( "SELECT COUNT(*) FROM {$wpdb->users}" ),
+				'comments'      => (int) $wpdb->get_var( "SELECT COUNT(*) FROM {$wpdb->comments}" ),
+				'orders'        => $orders,
+			),
+		);
+	}
+
+	public static function op_disconnect( array $a, $env ) {
+		if ( $env ) {
+			Connections::set_status( (int) $env['id'], 'revoked' );
+			Log::add( 'warning', 'connection_revoked_by_peer', sprintf( 'Connection "%s" was disconnected by the other site.', $env['name'] ) );
+		}
+		return array( 'ok' => true );
+	}
+
+	public static function op_db_schema( array $a ) {
+		$out = array();
+		foreach ( (array) ( $a['tables'] ?? array() ) as $s ) {
+			$out[ self::suffix( $s ) ] = Db::schema( $s );
+		}
+		return $out;
+	}
+
+	public static function op_db_rows( array $a ) {
+		$schema = Db::schema( self::suffix( $a['suffix'] ?? null ), false );
+		$cursor = $a['cursor'] ?? null;
+		if ( null !== $cursor && ! is_int( $cursor ) && ! ( is_array( $cursor ) && count( array_filter( $cursor, 'is_scalar' ) ) === count( $cursor ) ) ) {
+			throw new \InvalidArgumentException( 'Bad cursor.' );
+		}
+		return Db::rows( $schema, $cursor, (int) ( $a['limit'] ?? 500 ) );
+	}
+
+	public static function op_db_create( array $a ) {
+		global $wpdb;
+		$key    = self::key( $a );
+		$suffix = self::suffix( $a['suffix'] ?? null, false );
+		if ( 0 === strpos( $wpdb->prefix, 'sf' ) && preg_match( '/^sf[tbo][a-z0-9]{6}_/', $wpdb->prefix ) ) {
+			throw new \RuntimeException( 'Table prefix collides with SiteFerry work tables.' );
+		}
+		$names = array();
+		foreach ( (array) ( $a['names'] ?? array() ) as $s ) {
+			$names[ self::suffix( $s, false ) ] = Db::key_table( 't', $key, $s );
+		}
+		$tmp = Db::key_table( 't', $key, $suffix );
+		Db::import_session();
+		$wpdb->query( 'DROP TABLE IF EXISTS ' . Db::q( $tmp ) ); // phpcs:ignore WordPress.DB.PreparedSQL
+		$sql = Db::build_create( $tmp, is_array( $a['schema'] ?? null ) ? $a['schema'] : array(), $names );
+		if ( false === $wpdb->query( $sql ) ) { // phpcs:ignore WordPress.DB.PreparedSQL -- built from validated parts.
+			throw new \RuntimeException( 'Could not create table for ' . $suffix . ': ' . $wpdb->last_error );
+		}
+		return array( 'ok' => true );
+	}
+
+	public static function op_db_insert( array $a ) {
+		$tmp  = Db::key_table( 't', self::key( $a ), self::suffix( $a['suffix'] ?? null, false ) );
+		$cols = (array) ( $a['columns'] ?? array() );
+		foreach ( $cols as $c ) {
+			Db::q( $c );
+		}
+		if ( ! Db::table_exists( $tmp ) ) {
+			throw new \RuntimeException( 'Staged table missing.' );
+		}
+		Db::import_session();
+		Db::insert_rows( $tmp, $cols, (array) ( $a['rows'] ?? array() ) );
+		return array( 'inserted' => count( (array) ( $a['rows'] ?? array() ) ) );
+	}
+
+	public static function op_db_count( array $a ) {
+		$key = self::key( $a );
+		$out = array();
+		foreach ( (array) ( $a['suffixes'] ?? array() ) as $s ) {
+			$t         = Db::key_table( 't', $key, self::suffix( $s, false ) );
+			$out[ $s ] = Db::table_exists( $t ) ? Db::count( $t ) : null;
+		}
+		return $out;
+	}
+
+	public static function op_db_swap( array $a ) {
+		$key  = self::key( $a );
+		$sufs = array();
+		foreach ( (array) ( $a['suffixes'] ?? array() ) as $s ) {
+			$sufs[] = self::suffix( $s, false );
+		}
+		$r    = Db::swap( $key, $sufs, array_map( 'intval', (array) ( $a['counts'] ?? array() ) ) );
+		$id   = Backups::record( $key, 'pre-migration', (string) ( $a['label'] ?? '' ), $r['tables'], $r['verified'] );
+		Backups::prune();
+		return array(
+			'backup_id' => $id,
+			'verified'  => $r['verified'],
+			'tables'    => array_column( $r['tables'], 'imported', null ) ? array_map(
+				static function ( $t ) {
+					return $t['imported'];
+				},
+				$r['tables']
+			) : array(),
+		);
+	}
+
+	public static function op_files_manifest( array $a ) {
+		$only = isset( $a['only'] ) && is_array( $a['only'] ) ? array_values( array_filter( $a['only'], 'is_string' ) ) : null;
+		return Files::manifest(
+			self::str( $a, 'root' ),
+			isset( $a['cursor'] ) && is_array( $a['cursor'] ) ? $a['cursor'] : null,
+			array(
+				'exclude' => (array) ( $a['exclude'] ?? array() ),
+				'only'    => $only,
+				'limit'   => (int) ( $a['limit'] ?? 2000 ),
+			)
+		);
+	}
+
+	public static function op_files_read( array $a ) {
+		return Files::read( self::str( $a, 'root' ), self::str( $a, 'path' ), (int) ( $a['offset'] ?? 0 ), (int) ( $a['length'] ?? 2097152 ) );
+	}
+
+	public static function op_files_write( array $a ) {
+		return Files::write( self::key( $a ), self::str( $a, 'root' ), self::str( $a, 'path' ), (int) ( $a['offset'] ?? 0 ), self::str( $a, 'data' ), self::str( $a, 'sha' ), (int) ( $a['size'] ?? -1 ), (string) ( $a['file_sha'] ?? '' ) );
+	}
+
+	public static function op_files_finalize( array $a ) {
+		$key = self::key( $a );
+		$r   = Files::finalize( $key, (array) ( $a['items'] ?? array() ), (array) ( $a['deletes'] ?? array() ) );
+		Backups::record( $key, 'pre-migration', (string) ( $a['label'] ?? '' ), null, true );
+		return $r;
+	}
+
+	public static function op_cleanup( array $a ) {
+		$key = self::key( $a );
+		Db::drop_key_tables( $key, 't' );
+		Storage::remove( 'staging', $key );
+		Storage::remove( 'work', $key );
+		return array( 'ok' => true );
+	}
+
+	public static function op_backups() {
+		return Backups::all();
+	}
+
+	public static function op_backup_restore( array $a ) {
+		return Backups::restore( (int) ( $a['id'] ?? 0 ), microtime( true ) + 15 );
+	}
+}
