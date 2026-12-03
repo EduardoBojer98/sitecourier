@@ -29,7 +29,7 @@ Version 1, 2026-12-03. Re-review whenever an entry point is added.
 | T1 | E | Non-admin (editor, shop manager, subscriber) calls admin routes | one `permission_callback` = `current_user_can(siteferry_capability)` on every admin route; automated test enumerates all routes as anon + subscriber + editor |
 | T2 | S | CSRF against admin routes | `wp_rest` nonce required by core cookie auth; destructive jobs also need server-checked typed confirmation |
 | T3 | S/E | Compromised admin account | inherent (admin can already install plugins); production approval by a **second** admin optional; audit log |
-| T4 | S | Stolen pairing code | 15 min expiry, single use, 5 wrong tries burns it, per-IP rate limit, stored hashed, **owner must approve** request (shows URL/IP/UUID) |
+| T4 | S | Stolen pairing code | 15 min expiry, single use, 5 wrong tries burns it, per-IP rate limit, stored hashed, **owner must approve** request (shows the self-asserted name/URL plus the request IP); a request claiming the UUID of a non-revoked connection is refused |
 | T5 | S | Stolen connection secret | AES-GCM at rest; never sent to JS; scopes; revoke; secret alone is useless without HTTPS access to the peer path |
 | T6 | T/R | Replay of signed request | ±300 s window + nonce table (unique key, purged) ; body hash in signature |
 | T7 | T | Tampering in transit | HTTPS with verification + HMAC over method, route, time, nonce, body hash; per-chunk sha256 |
@@ -46,11 +46,15 @@ Version 1, 2026-12-03. Re-review whenever an entry point is added.
 | T18 | X | XSS via peer-supplied names/URLs in admin UI | JS renders with `textContent` only; server sanitizes on store |
 | T19 | E | SQLi via table names / params | identifiers matched `^[A-Za-z0-9_$]{1,64}$` and against live table list; everything else `$wpdb->prepare` |
 | T20 | — | Supply chain | zero runtime deps; dev deps pinned in `composer.lock`; `composer audit`; gitleaks pre-commit |
-| T21 | E | Migration between differently trusted sites (e.g. compromised staging pushes to prod) | scopes let prod grant only `db:read`/`files:read` (pull-from-prod only); plugin activation state from source never auto-activates new plugins |
+| T21 | E | Migration between differently trusted sites (e.g. compromised staging pushes to prod) | scopes let prod grant only `db:read`/`files:read` (pull-from-prod only, the default for new keys). Production approval and typed confirmation are enforced on the **driver** only: the destination's only control is the scopes it granted (see §4) |
 | T22 | I | Multisite/other blogs' tables leaked | multisite unsupported, activation refused |
 
 ## 4. Residual risks (accepted, documented)
-- An administrator of either paired site is fully trusted for the scopes granted; a compromised peer with `db:write` can overwrite data (it can't run code via our API, but migrated plugin files with `files:write` **are** code). Grant write scopes only to peers you trust as much as yourself.
+- **Any write scope is equivalent to administrator access plus code execution on the granting site.** `db:write` can replace `users`, `usermeta` and `options` (create an admin, change `active_plugins`; WordPress later unserializes imported options), `files:write` can place PHP code (only drop-ins, logs, caches and SiteFerry's own folders are refused), `backup` can restore any old backup. A pull or sync source likewise controls the data it sends. Grant write scopes only to peers you trust as much as the site itself; production sites should grant read scopes only and be pulled from.
+- Production approval, typed confirmation and env type are enforced by the driver site's admins; a single admin there can relabel an environment or turn approval off (logged).
+- Backups created by a peer's swap are pruned only by the receiving site's daily job and never when younger than 3 days, so a peer cannot quickly flush rollback history; disk use can grow meanwhile.
+- SSRF: public hosts are resolved once, every A/AAAA address must be public, and curl is pinned to the checked address. Hosts listed in `SITEFERRY_ALLOWED_HOSTS` skip the private-range check by design.
+- Two installs sharing one database: tables of a nested prefix (`wp_shop_` under `wp_`) are skipped when they look like a WordPress install; `sf*` work tables are not prefixed per install.
 - Rotating WordPress salts invalidates stored secrets (re-pair).
 - `SITEFERRY_ALLOWED_HOSTS` with plain HTTP exposes traffic on that network; for LAN/dev only.
 - `.htaccess` is ignored by nginx; protection there relies on the random directory name and `index.php` (documented nginx rule in README).

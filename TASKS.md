@@ -53,12 +53,12 @@ Status keys: `[x]` done + tested · `[~]` in progress · `[ ]` open. A box is ti
 - [x] WP-CLI, schedules, hooks, production approval, notifications, destination-only warnings
 
 ## Phase 10 — Audit & QA
-- [~] Independent security audit (two independent reviewers running), fixes, SECURITY_AUDIT.md
-- [ ] QA scenario run, TESTING.md
+- [x] Independent security audit (two reviewers): 0 Critical/High; all Medium fixed with regression tests; SECURITY_AUDIT.md
+- [x] QA scenario run, TESTING.md
 
 ## Phase 11 — Release
 - [x] README, SECURITY, PRIVACY, CONTRIBUTING, CODE_OF_CONDUCT, CHANGELOG, DESIGN_SYSTEM
-- [ ] gitleaks clean, release zip via `git archive`, install test
+- [x] gitleaks clean, release zip via `git archive`, install test
 
 ## Known limitations
 - Multisite unsupported (v1).

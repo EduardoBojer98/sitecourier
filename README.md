@@ -1,77 +1,102 @@
-# SiteFerry
+<div align="center">
 
-Secure, self-hosted WordPress migrations, backups and environment management.
-Free and open source (GPL-2.0-or-later). No account, no cloud service and no telemetry.
+# ⛴️ SiteFerry
 
-> **Status: 0.1.0 (pre-release).** Everything listed below is implemented and covered by the tests in `TESTING.md`.
-> Read `SECURITY_AUDIT.md` before using it on production sites.
+**Secure, self-hosted WordPress migrations, backups and environment management.**
 
-## What it does
+Push, pull and clone sites between local, staging and production: no account, no cloud relay, no telemetry.
 
-- **Connect sites safely.** One site creates a one-time key. The other site pastes it, and the first site's admin approves the request. Every request is then signed (HMAC-SHA256), time-limited and replay-protected, and limited to scopes you choose (for example "read-only: the other site can only pull from here"). You can revoke a connection at any time.
-- **Push, pull and clone** the database, uploads, themes, plugins, must-use plugins, languages and other `wp-content` files. You can pick everything, or select individual tables, themes, plugins and exclusion patterns.
-- **Local ↔ hosting without tunnels.** The site that can reach the other one always drives the job, so a laptop install can push to, or pull from, a live server. See [Networking](#networking).
-- **Safe database import.** Data is staged in temporary tables, checked row by row, and swapped in with one atomic `RENAME`. The old tables become an instant backup. SiteFerry never executes SQL received from another site.
-- **Serialization-safe URL replacement.** It handles serialized data (nested and double-serialized), JSON-escaped URLs and URL-encoded URLs, with no `unserialize()`. It also handles a different table prefix on each site.
-- **Resumable jobs.** Work is split into short steps that save their position. You can close the browser and come back. Interrupted jobs resume exactly where they stopped. WP-Cron and WP-CLI run the same engine.
-- **Backups and rollback.** Every migration keeps a verified backup of what it replaced, and one-click rollback restores it. Restoring never destroys data: the current state is saved as a new backup first. Manual backups and retention are included.
-- **Dry run.** See tables, rows, files, bytes, sample replacements and warnings without changing anything.
-- **Production protection.** You must type the destination domain to start a job (checked on the server). SiteFerry warns about destination-only posts, users, comments and WooCommerce orders. A second administrator can be required to approve production jobs.
-- **Environments** grouped by client and project, a side-by-side site comparison, saved profiles with schedules, history and an audit log, and optional e-mail notifications.
-- **Content sync** for posts, pages and custom post types, with conflict detection (see limitations).
-- **Beginner and Advanced modes** run on the same backend. WP-CLI and developer hooks are also included.
+![Version](https://img.shields.io/badge/version-0.1.0-2563eb)
+![WordPress](https://img.shields.io/badge/WordPress-6.2%2B-21759b?logo=wordpress&logoColor=white)
+![PHP](https://img.shields.io/badge/PHP-7.4%2B-777bb4?logo=php&logoColor=white)
+![License](https://img.shields.io/badge/license-GPL--2.0--or--later-16a34a)
+![Status](https://img.shields.io/badge/status-pre--release-f59e0b)
 
-## Requirements
+[Features](#-features) · [Quick start](#-quick-start) · [How it works](#-how-it-works) · [WP-CLI](#-wp-cli) · [Security](#-security) · [Development](#-development)
 
-- WordPress 6.2+, PHP 7.4+ with OpenSSL (AES-256-GCM), MySQL 5.7+ or MariaDB 10.3+.
-- Single-site installs only. Multisite is refused at activation.
-- Both sites must run SiteFerry with the same protocol version.
-- HTTPS on the site that is called. Plain HTTP and private addresses are allowed only for hosts you list in `wp-config.php` (see below).
+</div>
 
-## Install
+---
 
-1. Download the release zip and upload it in **Plugins → Add New → Upload**, or copy the folder to `wp-content/plugins/siteferry`.
-2. Activate it on **both** sites.
-3. Open **SiteFerry** in wp-admin.
+> [!NOTE]
+> **0.1.0 is a pre-release.** Every feature below is implemented and covered by the tests in [`TESTING.md`](TESTING.md).
+> It has been tested on two real WordPress sites in Docker, but not yet on third-party hosting (cPanel, Plesk, managed hosts).
+> Read [`SECURITY_AUDIT.md`](SECURITY_AUDIT.md) before using it on production.
 
-## Usage (beginner)
+## ✨ Features
 
-1. On the site you want to **connect to** (usually the live server), open **Connect → Let another site connect** and click **Create connection key**. Copy the key. It works once and expires after 15 minutes.
-2. On the other site (for example your local copy), open **Connect → Connect to another site** and paste the key.
-3. Back on the first site, approve the request on the dashboard.
-4. Go to **Migrate**. Choose the environment, choose **Copy this site to…** (push) or **Bring a site here** (pull), choose **Everything**, review the summary, type the destination domain and start.
-5. Watch the progress. If something looks wrong afterwards, click **Roll back** on the job.
+| | |
+|---|---|
+| 🔐 **Secure pairing** | A one-time key, approved by the other site's admin. After that, every request is HMAC-signed, time-limited, replay-protected and limited to the scopes you grant. You can revoke a connection at any time. |
+| 🔁 **Push · Pull · Clone** | Migrate the database, uploads, themes, plugins, must-use plugins and languages. Take everything, or pick individual tables, themes, plugins and exclusion patterns. |
+| 🏠 **Local ↔ hosting, no tunnel** | The site that can reach the other always drives the job, so a laptop behind NAT can push to *and* pull from a live server. |
+| 🧬 **Serialization-safe URL replacement** | Handles serialized (nested and double-serialized), JSON-escaped and URL-encoded values without ever calling `unserialize()`. A different table prefix on each side is handled too. |
+| 🗄️ **Atomic database import** | Data goes into staging tables first and its row counts are checked. It is then swapped in with a single `RENAME`, and the old tables become an instant backup. No SQL from the other site is ever executed. |
+| ⏯️ **Resumable jobs** | Work runs in short steps that save their position. You can close the tab and come back; a killed job resumes exactly where it stopped. The browser, WP-Cron and WP-CLI all drive the same engine. |
+| ⏪ **Backups & one-click rollback** | Every migration keeps a verified backup. Restoring first saves the current state as a new backup, so nothing is lost. Manual backups and retention are included. |
+| 🔍 **Dry run** | Preview the tables, rows, files, bytes, sample replacements and warnings before anything changes. |
+| 🛡️ **Production guardrails** | Type the destination domain to start (checked on the server). Get warnings about posts, users or WooCommerce orders that exist only on the destination. Optionally require approval from a second admin. |
+| 🗂️ **Agency-ready** | Environments grouped by client and project, side-by-side comparison, saved profiles and schedules, history, an audit log, e-mail notifications and developer hooks. |
+| 📝 **Content sync** | Sync posts, pages and custom post types with change and conflict detection. Deletes go to the Trash. |
+| 🧑‍💻 **Beginner & Advanced modes** | A guided wizard for most users and full control for developers. Both run on the same backend. |
 
-## Networking
+## 🚀 Quick start
+
+**Requirements:**
+- WordPress 6.2+, single site only (multisite is refused at activation).
+- PHP 7.4+ with OpenSSL.
+- MySQL 5.7+ or MariaDB 10.3+.
+- HTTPS on the site being called.
+
+1. **Install** the release zip on **both** sites: *Plugins → Add New → Upload*, then activate.
+2. **Create a key** on the site you want to connect *to* (usually live): *SiteFerry → Connect → Let another site connect*.
+   - The key works once and expires after 15 minutes.
+   - It grants read access by default.
+3. **Paste the key** on the other site: *Connect → Connect to another site*.
+4. **Approve** the request on the first site's dashboard. The approval card shows the IP the request came from.
+5. **Migrate.** *Migrate → choose the environment → Copy this site to… / Bring a site here → review → type the destination domain → start.*
+
+Something looks wrong afterwards? Open the job and click **Roll back**.
+
+## 🧭 How it works
+
+```mermaid
+sequenceDiagram
+    participant L as Local site (driver)
+    participant H as Hosting site
+    Note over L,H: Pairing: one-time key + owner approval
+    L->>H: signed request (HMAC, nonce, timestamp, scope)
+    H-->>L: signed response
+    Note over L: Pull: read schema, rows and files from H,<br/>rewrite URLs locally, stage, verify, swap
+    Note over L: Push: send staged rows and file chunks to H,<br/>H verifies counts and swaps atomically
+```
+
+The hosting site **never** opens a connection to your laptop. Both directions are driven by the site that can reach the other.
 
 | Source → Destination | How | Requirement |
 |---|---|---|
-| Local → Hosting | Local pairs with hosting, then **push** | Local can reach the hosting URL over HTTPS |
-| Hosting → Local | Local pairs with hosting, then **pull** | Same. Hosting never connects to your laptop |
-| Hosting A → Hosting B | Either pairs with the other, then push or pull | The called site uses HTTPS |
-| Prod ↔ Staging, VPS, managed hosting | Same as Hosting A → B | Same |
-| Local A → Local B | Either pairs with the other | List the hosts in `SITEFERRY_ALLOWED_HOSTS` (both use private IPs and often HTTP) |
-| Two sites that can't reach each other | Not supported directly | Expose one through a tunnel you control (Cloudflare Tunnel, Tailscale Funnel, ngrok). SiteFerry only needs an HTTPS URL |
+| Local → Hosting | Pair local with hosting, **push** | Local can reach the hosting URL over HTTPS |
+| Hosting → Local | Pair local with hosting, **pull** | Same; hosting never connects to you |
+| Hosting A → Hosting B | Either side pairs, then push or pull | The called site uses HTTPS |
+| Local A → Local B | Either side pairs | List both hosts in `SITEFERRY_ALLOWED_HOSTS` |
+| Neither reachable | Not supported directly | Expose one through a tunnel you control (Cloudflare Tunnel, Tailscale Funnel, ngrok) |
 
-Private, loopback and plain-HTTP hosts are blocked by default (SSRF protection). To allow them for development only, add this to `wp-config.php` on the site that makes the call:
+Private, loopback and plain-HTTP hosts are blocked by default (SSRF protection). For development only, allow specific hosts in `wp-config.php` on the calling site:
 
 ```php
 define( 'SITEFERRY_ALLOWED_HOSTS', 'mysite.local,staging.lan' );
 ```
 
-Cloud metadata addresses (169.254.0.0/16 and similar) are always blocked. TLS certificate checks are never disabled.
+Cloud metadata addresses are always blocked, and TLS certificate checks are never disabled.
 
-The site being called must allow REST requests to `/?rest_route=/siteferry/v1/remote/…`. Some security plugins block the REST API for logged-out visitors; allow this route there.
-
-## WP-CLI
+## 🧑‍💻 WP-CLI
 
 ```bash
-wp siteferry key --scopes=db:read,files:read      # on the server: one-time connection key
+wp siteferry key --scopes=db:read,files:read        # on the server: one-time connection key
 wp siteferry connect <key> --name="Live" --type=production
-wp siteferry approve <id>                          # on the server
-wp siteferry ping <id>
-wp siteferry migrate <env-id> --direction=pull --db --files=uploads,themes,plugins --dry-run
-wp siteferry migrate <env-id> --direction=push --db --tables=options,posts --yes
+wp siteferry approve <id>                            # on the server
+wp siteferry migrate <env> --direction=pull --db --files=uploads,themes,plugins --dry-run
+wp siteferry migrate <env> --direction=push --db --tables=options,posts --yes
 wp siteferry jobs | wp siteferry job <id> | wp siteferry run <id>
 wp siteferry job_action pause|resume|cancel|approve <id>
 wp siteferry rollback <job-id> --yes
@@ -79,45 +104,78 @@ wp siteferry backup --roots=themes,plugins | wp siteferry backups | wp siteferry
 wp siteferry profile list | wp siteferry profile run <id> --yes
 ```
 
-## Hooks
+<details>
+<summary><b>Developer hooks</b></summary>
 
-Filters: `siteferry_capability` (default `manage_options`), `siteferry_excluded_tables`, `siteferry_replacements`, `siteferry_job_params`, `siteferry_time_budget`, `siteferry_allow_self_approval`.
-Actions: `siteferry_job_started`, `siteferry_job_completed`, `siteferry_job_failed`, `siteferry_after_swap`.
+- **Filters:**
+  - `siteferry_capability` (default `manage_options`)
+  - `siteferry_excluded_tables`
+  - `siteferry_replacements`
+  - `siteferry_job_params`
+  - `siteferry_time_budget`
+  - `siteferry_allow_self_approval`
+- **Actions:**
+  - `siteferry_job_started`
+  - `siteferry_job_completed`
+  - `siteferry_job_failed`
+  - `siteferry_after_swap`
 
-## Security notes for site owners
+</details>
 
-- Only users with the SiteFerry capability (administrators by default) can see or use anything. This is enforced on every REST route.
-- Grant write scopes only to sites you trust as much as the site itself. A peer allowed to write files can install plugin code.
-- Backups and staging files live in `wp-content/siteferry-storage-<random>/`, which has deny rules for Apache and IIS. **On nginx**, add:
+## 🔒 Security
+
+- **Admins only.** Every admin REST route is gated by one capability check, enforced on the server.
+- **Signed remote API.** It uses HMAC-SHA256 over method, route, timestamp, nonce and body hash, with a ±5 min window and a nonce table against replays. Responses are signed too.
+- **Scopes:** `db:read`, `db:write`, `files:read`, `files:write`, `backup`.
+  - **Any write scope means full trust:** it is equivalent to admin access on the granting site.
+  - Production sites should grant read scopes only and be *pulled from*.
+- **Secrets** are stored AES-256-GCM encrypted, with keys derived from your WordPress salts. If you change the salts, reconnect the sites.
+- **Path safety.** Paths reject traversal and symlinks. Drop-ins, logs, caches and other backup plugins' files are never transferred.
+- **Backups** live in `wp-content/siteferry-storage-<random>/`, with Apache and IIS deny rules. **On nginx, add:**
   ```nginx
   location ~* /wp-content/siteferry-storage- { deny all; }
   ```
-- Connection secrets are encrypted with keys derived from your WordPress salts. If you change `AUTH_KEY` or `SECURE_AUTH_KEY`, connect the sites again.
-- See `SECURITY.md` for how to report vulnerabilities.
+- **Independent audit.** Two independent reviews found no Critical or High issues, and all Medium findings are fixed. See [`SECURITY_AUDIT.md`](SECURITY_AUDIT.md) and [`THREAT_MODEL.md`](THREAT_MODEL.md).
 
-## Limitations (v1)
+Found a vulnerability? Please follow [`SECURITY.md`](SECURITY.md).
+
+## ⚠️ Limitations (v0.1)
 
 - Multisite is not supported.
-- Only tables that use the site's table prefix are migrated. Generated (virtual) columns are not supported.
-- WooCommerce and other plugin data move with their tables during a migration, which replaces them. They are not merged. Content sync covers posts, pages and custom post types only: no comments, users, menus, orders or media files, and IDs inside custom fields are not remapped (the featured image is remapped by file name).
+- Only tables with the site's prefix migrate; generated columns are not supported.
+- WooCommerce and other plugin data move with their tables during a migration. They are replaced, not merged.
+- Content sync covers posts, pages and CPTs only. It does not sync comments, users, menus, orders or media files, and it does not remap IDs inside custom fields.
 - Files are compared by size and modification time.
-- Destination-only tables are left untouched.
-- Each file chunk is a separate HTTPS request, so sites with tens of thousands of small uploads take a while.
-- Uninstalling SiteFerry deletes all its data, **including its backups**.
+- Each file chunk is a separate request, so sites with tens of thousands of small uploads take a while.
+- Uninstalling deletes all SiteFerry data, **including its backups**.
 
-## Development
+## 🛠️ Development
 
 ```bash
-composer install && composer test          # unit tests (PHP ≥ 7.4)
-dev/setup.sh                               # two WordPress sites in Docker: sitea.localtest.me:8081 / siteb.localtest.me:8082
+composer install && composer test    # unit tests
+dev/setup.sh                         # two WordPress sites in Docker with one-way networking
 dev/wp b eval-file /var/www/html/wp-content/plugins/siteferry/dev/seed.php
-tests/e2e/pull.sh; tests/e2e/rollback.sh; tests/e2e/resume.sh; tests/e2e/scenarios.sh; tests/e2e/sync.sh; tests/e2e/security.sh
+tests/e2e/pull.sh && tests/e2e/rollback.sh && tests/e2e/resume.sh \
+  && tests/e2e/scenarios.sh && tests/e2e/sync.sh && tests/e2e/security.sh
 ```
 
-The scripts expect site B paired to site A as environment #1 (see `TESTING.md`). Dev passwords in `dev/` are throwaway and work only inside the local harness.
+The test harness runs two sites:
+- `sitea.localtest.me:8081`, the "hosting" site.
+- `siteb.localtest.me:8082`, the "local" site, with a different table prefix.
 
-Documentation: `ARCHITECTURE.md`, `ARCHITECTURE_DECISIONS.md`, `THREAT_MODEL.md`, `DESIGN_SYSTEM.md`, `TESTING.md`, `SECURITY_AUDIT.md`, `PRIVACY.md`, `CONTRIBUTING.md`.
+Site A cannot reach site B, just like a laptop behind NAT. The e2e scripts expect site B paired to site A as environment #1. Passwords in `dev/` are throwaway and work only inside the harness.
 
-## License
+**Docs:**
+- [Architecture](ARCHITECTURE.md)
+- [Decisions](ARCHITECTURE_DECISIONS.md)
+- [Threat model](THREAT_MODEL.md)
+- [Design system](DESIGN_SYSTEM.md)
+- [Testing](TESTING.md)
+- [Security audit](SECURITY_AUDIT.md)
+- [Privacy](PRIVACY.md)
+- [Contributing](CONTRIBUTING.md)
+- [Changelog](CHANGELOG.md)
 
-GPL-2.0-or-later. See `LICENSE`.
+## 📄 License
+
+[GPL-2.0-or-later](LICENSE). Free and open source, with no account, cloud service or telemetry.
