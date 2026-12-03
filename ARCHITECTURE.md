@@ -1,0 +1,124 @@
+# SiteFerry — Architecture
+
+Status: design baseline, 2026-12-03. Sections marked *(planned)* are not built yet; `TASKS.md` is the source of truth for what exists.
+
+## 1. Shape of the system
+
+One WordPress plugin, installed on every site that takes part. There is no central server.
+Every site has a stable **environment UUID** (option `siteferry_env_id`, created on activation) that survives domain changes.
+
+```
+ Driver site (has the connection)                     Peer site (reachable over HTTP(S))
+ ┌────────────────────────────────────┐                ┌─────────────────────────────────┐
+ │ Admin UI (JS) ─► Admin REST API     │                │ Remote REST API (HMAC-signed)   │
+ │ WP-CLI ───────► Job Runner ◄─ WP-Cron│  signed HTTPS  │   ├─ info / db / files / backup │
+ │                   │                 │ ─────────────► │   └─ scope + replay + rate check│
+ │   LocalEndpoint ◄─┤─► RemoteEndpoint│                │ LocalEndpoint (same code)       │
+ └────────────────────────────────────┘                └─────────────────────────────────┘
+```
+
+**The site that can reach the other always drives.** A site behind NAT (LocalWP, XAMPP, Docker on a laptop)
+is always the HTTP client:
+
+| Scenario | Who pairs to whom | Driver | Operation |
+|---|---|---|---|
+| Local → Hosting | local enters hosting's code | local | push |
+| Hosting → Local | local enters hosting's code | local | pull |
+| Hosting A → Hosting B | either way | the one holding the connection | push or pull |
+| Local A → Local B | either way (needs private-host allowlist, §6) | either | push or pull |
+| Prod → Staging / Staging → Prod | either way | either | push or pull |
+| Hosting/VPS/Managed ↔ any | as above | as above | push or pull |
+
+The remote never calls back to the driver, so no inbound port, tunnel or relay is needed.
+Tunnels (cloudflared, ngrok, Tailscale) work too because the peer just sees an HTTPS URL; they are documented, not built in.
+
+## 2. Modules (`includes/`)
+
+| Module | File(s) | Job |
+|---|---|---|
+| Core | `siteferry.php`, `Plugin.php`, `Schema.php` | bootstrap, hooks, install/upgrade/uninstall, tables |
+| Security | `Security.php` | capability check, AES-GCM secret storage, HMAC signing, path validation, URL/SSRF validation, rate limits |
+| Pairing & connections | `Connections.php` | pairing codes, approval, environments (connections) CRUD, revoke |
+| Communication | `RemoteClient.php`, `RemoteApi.php` | signed outbound client; inbound signed REST routes |
+| Endpoints | `Endpoint.php` | one set of operations (info, db, files, backup) used locally or over HTTP |
+| Database engine | `Db.php` | schema read/rebuild, keyset row export, temp-table import, atomic swap |
+| URL replacement | `Replacer.php` | serialized/JSON-safe replace without `unserialize()` |
+| File engine | `Files.php` | manifests, chunk read/write to staging, finalize with backup |
+| Backup & restore | `Backups.php` | backup records, verification, rollback, retention |
+| Jobs | `Jobs.php` | persistent job state machine, locking, steps, pause/resume/cancel |
+| Profiles, history, audit log | `Profiles.php`, `Log.php` | saved configs, history & audit trail |
+| Sync | `Sync.php` *(planned, Phase 8)* | posts/pages content sync with conflict detection |
+| Admin UI | `Admin.php`, `AdminApi.php`, `assets/` | menu page, admin REST API, vanilla-JS app |
+| CLI | `Cli.php` | `wp siteferry …` |
+
+The UI never touches the engine directly: it calls the admin REST API, which validates and creates jobs; the job runner does the work.
+
+## 3. Database schema (prefix `{wp}siteferry_`)
+
+| Table | Key columns |
+|---|---|
+| `environments` | `id`, `env_uuid` (peer's stable id), `name`, `url`, `env_type` (local/development/staging/production/custom), `client`, `project`, `direction` (`outgoing` = we call them, `incoming` = they call us), `secret_enc`, `scopes`, `status` (pending/active/revoked), `info` (json: wp/php/prefix…), `notes`, `last_seen`, `last_migration`, `created_at` |
+| `jobs` | `id`, `type` (migrate/backup/restore/rollback/sync), `status`, `stage`, `env_id`, `params` json, `state` json (cursors), `progress` json, `dry_run`, `report` json, `error`, `lock_token`, `locked_until`, `created_by`, `approved_by`, timestamps |
+| `log` | `id`, `job_id` (nullable), `user_id`, `level`, `event`, `message`, `created_at` — history + audit log |
+| `backups` | `id`, `job_id`, `kind` (pre-migration/manual), `tables` json (live→backup map + row counts), `files_dir`, `files` json summary, `verified`, `size`, `created_at` |
+| `profiles` | `id`, `name`, `env_id`, `params` json, `schedule`, `last_run`, timestamps |
+| `nonces` | `key_id`, `nonce` (unique pair), `expires` — replay protection |
+
+Options: `siteferry_env_id`, `siteferry_db_version`, `siteferry_settings`, `siteferry_pairing` (hashed code + expiry + scopes), `siteferry_storage` (random storage dir name).
+`siteferry_*` tables and options are **never migrated** and are re-asserted on the destination after a table swap.
+
+## 4. Pairing and request authentication
+
+1. Site A (admin) clicks *Generate connection key*. A stores `hmac(site_key, code)` + expiry (15 min) + scopes. The UI shows `<A url>#<code>` once.
+2. Site B (admin) pastes it. B generates a 256-bit shared secret and calls `POST A/wp-json/siteferry/v1/remote/pair` with `{code, env_uuid, name, url, secret}` over HTTPS.
+3. A checks the code with `hash_equals`, burns it (one use, 5 wrong tries max, IP rate limit), stores B as `incoming`/`pending` with the secret AES-256-GCM-encrypted.
+4. A's admin sees the request (B's name/URL/UUID, IP) and clicks *Approve* or *Reject*. Until then every signed call from B gets `403 pending`.
+5. B stores A as `outgoing`. Either side can *Revoke* at any time; A's revoke is immediate (row status `revoked`).
+
+Every remote call is signed:
+```
+X-SiteFerry-Key:   <B's env uuid>
+X-SiteFerry-Time:  <unix ts>          (±300 s)
+X-SiteFerry-Nonce: <128-bit random>   (unique per key, stored until expiry)
+X-SiteFerry-Sig:   hex(hmac_sha256(secret, METHOD \n /route \n ts \n nonce \n sha256(body)))
+```
+Checks, in order: rate limit per key → key exists and is `active` → time window → signature (`hash_equals`) → nonce unused → scope for the route.
+Scopes: `db:read`, `db:write`, `files:read`, `files:write`, `backup`. A connection key never grants WordPress user access.
+
+## 5. Migration engine
+
+A migration job = `{direction: push|pull, env_id, components, tables, exclusions, replacements, options}`.
+Source and destination are each an `Endpoint` (local object or remote client exposing the same methods).
+
+Stages (persisted in `jobs.stage`): `pending → preparing → exporting/transferring (db) → transferring (files) → backing_up → importing → validating → completed`, plus `paused`, `cancelled`, `failed`, `rolling_back`, `awaiting_approval`.
+
+1. **Preparing**: fetch both `info()`s, compatibility checks (PHP/WP/MySQL versions, charset, disk space, limits), build the plan (table map with prefix translation, file roots), compute replacement pairs (source home/siteurl/path → destination, http/https, JSON-escaped and URL-encoded variants).
+2. **DB transfer**: for each table, destination creates a temp table `sft<job>_<suffix>` from a *structured* schema (columns + indexes validated and rebuilt into DDL on the destination — remote SQL is never executed). Rows are read in keyset pages (`WHERE pk > last ORDER BY pk LIMIT n`; OFFSET only for PK-less tables), passed through the Replacer and prefix rewriter on the driver, and inserted with prepared statements. Batch size adapts to the time budget.
+3. **File transfer**: manifests (path, size, mtime, sha256 when needed) per root (`uploads`, `themes`, `plugins`, `mu-plugins`, `languages`, `content`), diffed against the destination; changed files stream in ≤2 MB chunks with per-chunk sha256 into a random, non-web-served staging dir. Files are verified (full sha256) on arrival.
+4. **Backing up / importing** (the only destructive step, on the destination): verify every temp table's row count equals the source count, then one `RENAME TABLE live→sfb<job>_…, temp→live, …` statement (atomic in MySQL/MariaDB). The renamed originals *are* the backup; their row counts are checked against the pre-swap counts and recorded in `backups`. Files: each overwritten file is moved into the backup dir before the staged file is moved in.
+5. **Post-swap fixes**: restore destination's `siteferry_*` options, keep SiteFerry active, rewrite prefix-bearing keys (`{prefix}user_roles`, `{prefix}capabilities`, `{prefix}user_level`, …) if prefixes differ, flush caches/rewrite rules.
+6. **Validating**: live row counts vs source counts, file hashes, `home`/`siteurl` sane.
+
+**Steps & budgets.** `Jobs::step()` takes a DB lock (`UPDATE … WHERE locked_until < now`), works until ~20 s or 60 % of `max_execution_time`/memory, saves cursors, releases. Three tick sources run the same step: the admin page (polling), WP-Cron (every minute while jobs are active) and WP-CLI (loops). Closing the browser does not stop a job.
+**Retry**: network/5xx errors retry the same cursor with backoff (max 5 per step); the cursor only advances after success, so resume is exact.
+**Cancel** drops temp tables and staging. **Rollback** renames backup tables back and restores backed-up files, deleting files the job created.
+
+## 6. Network rules
+
+* HTTPS required for peers. `sslverify` is never disabled.
+* Outbound calls use `wp_safe_remote_request` (blocks loopback, private and link-local ranges), `redirection => 0`, timeouts.
+* Private/loopback hosts and plain HTTP are allowed only for hosts listed in the wp-config constant `SITEFERRY_ALLOWED_HOSTS` (for LocalWP/Docker/LAN). Cloud metadata IPs (169.254.0.0/16, fd00:ec2::254) are always blocked.
+
+## 7. URL replacement
+
+`Replacer` walks PHP-serialized strings with its own tokenizer (no `unserialize()`, so no object injection), replaces inside string tokens, and recomputes `s:N:` byte lengths; nested and double-serialized values are handled recursively. JSON-escaped (`https:\/\/`) and URL-encoded variants are replaced as separate literal pairs. Rules apply longest-first; dry runs report counts per table/column.
+
+## 8. Admin UI
+
+Top-level menu *SiteFerry* (capability-checked). One vanilla-JS app (no build step) with views: Dashboard, Connect, Environments, Migrate (Beginner wizard / Advanced), Jobs (live progress), Backups, Profiles, History/Audit, Settings, Diagnostics. Talks only to `siteferry/v1/admin/*` (cookie + `wp_rest` nonce + capability). See `DESIGN_SYSTEM.md`.
+
+## 9. Extensibility
+
+Filters: `siteferry_capability`, `siteferry_excluded_tables`, `siteferry_file_exclusions`, `siteferry_replacements`, `siteferry_chunk_size`, `siteferry_time_budget`.
+Actions: `siteferry_job_started`, `siteferry_job_completed`, `siteferry_job_failed`, `siteferry_after_swap`.
+WP-CLI: `wp siteferry …` (see README).

@@ -1,0 +1,56 @@
+# SiteFerry — Threat Model (STRIDE)
+
+Version 1, 2026-12-03. Re-review whenever an entry point is added.
+
+## 1. Assets
+| Asset | Why it matters |
+|---|---|
+| Full database (users, hashes, orders, PII) | export = data breach |
+| Files incl. `wp-config.php`, plugins | write = remote code execution |
+| Connection secrets | equal to DB/file read/write on a peer |
+| Pairing codes | lead to secrets |
+| Backups (renamed tables, backup dir) | old copies of all of the above |
+| Staging files | unvalidated incoming data |
+| Audit log | evidence; must not hold secrets |
+
+## 2. Trust boundaries & entry points
+1. Browser → **Admin REST** `siteferry/v1/admin/*` (cookie + nonce + capability).
+2. Peer → **Remote REST** `siteferry/v1/remote/*` (HMAC signature + scope), and `remote/pair` (one-time code).
+3. Driver → peer **outbound HTTP** (SSRF surface).
+4. **Remote data** → DB importer, file writer, replacer (untrusted input even from a paired peer).
+5. **WP-CLI** (shell user is trusted, same as wp-config editor).
+6. **WP-Cron** ticks (no user; only advances already-approved jobs).
+7. **Filesystem**: storage dir under `wp-content`.
+
+## 3. Threats and controls
+
+| # | STRIDE | Threat | Control |
+|---|---|---|---|
+| T1 | E | Non-admin (editor, shop manager, subscriber) calls admin routes | one `permission_callback` = `current_user_can(siteferry_capability)` on every admin route; automated test enumerates all routes as anon + subscriber + editor |
+| T2 | S | CSRF against admin routes | `wp_rest` nonce required by core cookie auth; destructive jobs also need server-checked typed confirmation |
+| T3 | S/E | Compromised admin account | inherent (admin can already install plugins); production approval by a **second** admin optional; audit log |
+| T4 | S | Stolen pairing code | 15 min expiry, single use, 5 wrong tries burns it, per-IP rate limit, stored hashed, **owner must approve** request (shows URL/IP/UUID) |
+| T5 | S | Stolen connection secret | AES-GCM at rest; never sent to JS; scopes; revoke; secret alone is useless without HTTPS access to the peer path |
+| T6 | T/R | Replay of signed request | ±300 s window + nonce table (unique key, purged) ; body hash in signature |
+| T7 | T | Tampering in transit | HTTPS with verification + HMAC over method, route, time, nonce, body hash; per-chunk sha256 |
+| T8 | E | Malicious peer sends SQL/DDL | no SQL accepted; schema rebuilt from validated parts (identifier regex, type allow-list, enum/default literals escaped); rows via prepared inserts |
+| T9 | E | Malicious peer writes files outside roots / to `wp-config.php` / via symlink | single path validator: relative only, no `..`/NUL/backslash tricks, `realpath` of parent inside root, refuse symlinks, deny list (`wp-config.php`, `.htaccess` outside uploads?, plugin's own dir, storage dir) |
+| T10 | E | Object injection via serialized data | `Replacer` never calls `unserialize()` |
+| T11 | I | Remote reads arbitrary files (`/etc/passwd`, `wp-config.php`) | reads limited to known roots under `wp-content`; same validator; `wp-config.php` never readable |
+| T12 | I | Backups/staging fetched over the web | random dir name, `.htaccess` deny, `index.php`, `web.config`; files not guessable; never in uploads |
+| T13 | S/I | SSRF: admin or peer makes us call internal services / cloud metadata | `wp_safe_remote_request`, no redirects, URL scheme/port checks, metadata IPs always blocked, private hosts only via wp-config `SITEFERRY_ALLOWED_HOSTS` |
+| T14 | I | Secrets in logs/errors | log API never takes headers/secrets; remote errors return generic messages; diagnostics redact |
+| T15 | D | Flood pair/remote endpoints, huge bodies | rate limits (per IP for pair, per key otherwise), body/chunk caps, rows per batch cap, job lock |
+| T16 | T | Partial import corrupts destination | temp tables + row-count check + one atomic `RENAME`; files staged then moved with backup |
+| T17 | T | Data loss: overwrite prod orders/users | dry run, destination-only record warnings (WooCommerce orders, newer posts/users), typed confirmation, optional second-admin approval for production, automatic backup, rollback |
+| T18 | X | XSS via peer-supplied names/URLs in admin UI | JS renders with `textContent` only; server sanitizes on store |
+| T19 | E | SQLi via table names / params | identifiers matched `^[A-Za-z0-9_$]{1,64}$` and against live table list; everything else `$wpdb->prepare` |
+| T20 | — | Supply chain | zero runtime deps; dev deps pinned in `composer.lock`; `composer audit`; gitleaks pre-commit |
+| T21 | E | Migration between differently trusted sites (e.g. compromised staging pushes to prod) | scopes let prod grant only `db:read`/`files:read` (pull-from-prod only); plugin activation state from source never auto-activates new plugins |
+| T22 | I | Multisite/other blogs' tables leaked | multisite unsupported, activation refused |
+
+## 4. Residual risks (accepted, documented)
+- An administrator of either paired site is fully trusted for the scopes granted; a compromised peer with `db:write` can overwrite data (it can't run code via our API, but migrated plugin files with `files:write` **are** code). Grant write scopes only to peers you trust as much as yourself.
+- Rotating WordPress salts invalidates stored secrets (re-pair).
+- `SITEFERRY_ALLOWED_HOSTS` with plain HTTP exposes traffic on that network; for LAN/dev only.
+- `.htaccess` is ignored by nginx; protection there relies on the random directory name and `index.php` (documented nginx rule in README).

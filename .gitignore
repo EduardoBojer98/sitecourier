@@ -1,0 +1,15 @@
+/vendor/
+/node_modules/
+/dev/data/
+/dev/.env
+.env
+*.log
+*.sql
+*.sql.gz
+*.zip
+*.wpress
+/build/
+/dist/
+.phpunit.result.cache
+.playwright-mcp/
+siteferry-storage-*/
