@@ -26,7 +26,7 @@ class Jobs {
 	public static function create( array $in, $user_id = null ) {
 		global $wpdb;
 		$type = $in['type'] ?? 'migrate';
-		$dry  = ! empty( $in['dry_run'] );
+		$dry  = 'migrate' === $type && ! empty( $in['dry_run'] ); // Only migrations have a dry run.
 		$p    = array( 'label' => substr( sanitize_text_field( $in['label'] ?? '' ), 0, 190 ) );
 		$env  = null;
 
@@ -297,11 +297,14 @@ class Jobs {
 				self::unit( $j, $deadline );
 				$j['state']['retries'] = 0;
 				// Re-read status so a pause/cancel from another request is honoured.
-				$live = $wpdb->get_var( $wpdb->prepare( 'SELECT status FROM ' . self::t() . ' WHERE id = %d', $id ) ); // phpcs:ignore WordPress.DB.PreparedSQL
-				if ( in_array( $live, array( 'paused', 'cancelled' ), true ) ) {
-					$j['status'] = $live;
+				$live = $wpdb->get_row( $wpdb->prepare( 'SELECT status, lock_token FROM ' . self::t() . ' WHERE id = %d', $id ), ARRAY_A ); // phpcs:ignore WordPress.DB.PreparedSQL
+				if ( ! $live || $live['lock_token'] !== $token ) {
+					return self::get( $id ); // Our lock expired and another runner took over: its state wins.
 				}
-				self::save( $j );
+				if ( in_array( $live['status'], array( 'paused', 'cancelled' ), true ) ) {
+					$j['status'] = $live['status'];
+				}
+				self::save( $j, array( 'locked_until' => time() + self::budget() + 60 ) );
 			}
 		} catch ( RemoteError $e ) {
 			$j['state']['retries'] = (int) ( $j['state']['retries'] ?? 0 ) + 1;
@@ -317,7 +320,9 @@ class Jobs {
 				error_log( 'SiteFerry job ' . $id . ': ' . $e ); // phpcs:ignore WordPress.PHP.DevelopmentFunctions
 			}
 		}
-		self::save( $j, array( 'lock_token' => null, 'locked_until' => 0 ) );
+		if ( $wpdb->get_var( $wpdb->prepare( 'SELECT lock_token FROM ' . self::t() . ' WHERE id = %d', $id ) ) === $token ) { // phpcs:ignore WordPress.DB.PreparedSQL
+			self::save( $j, array( 'lock_token' => null, 'locked_until' => 0 ) );
+		}
 		return self::get( $id );
 	}
 
@@ -867,6 +872,9 @@ class Jobs {
 				)
 			);
 			$im['db']                     = true;
+			if ( 'pull' === $j['params']['direction'] ) {
+				Backups::prune(); // Our own swap: apply retention now (peer-triggered swaps are pruned by the daily job).
+			}
 			$j['report']['backup_id']     = $r['backup_id'];
 			$j['report']['backup_verified'] = $r['verified'];
 			$j['report']['db_counts']     = $r['tables'];
@@ -966,9 +974,13 @@ class Jobs {
 		$old = $wpdb->get_col( $wpdb->prepare( 'SELECT id FROM ' . self::t() . " WHERE status IN ('failed','paused') AND updated_at < %s", gmdate( 'Y-m-d H:i:s', time() - WEEK_IN_SECONDS ) ) ); // phpcs:ignore WordPress.DB.PreparedSQL
 		foreach ( $old as $id ) {
 			$j = self::get( (int) $id );
-			if ( ! in_array( $j['stage'], array( 'importing', 'validating' ), true ) ) {
-				$wpdb->update( self::t(), array( 'status' => 'cancelled', 'error' => 'Expired after 7 days; staging data removed.' ), array( 'id' => $j['id'] ) );
-				self::cleanup( $j );
+			if ( $j && 'migrate' === $j['type'] && ! in_array( $j['stage'], array( 'importing', 'validating' ), true ) ) {
+				// Conditional: a job resumed since the SELECT is left alone.
+				$n = $wpdb->query( $wpdb->prepare( 'UPDATE ' . self::t() . " SET status = 'cancelled', error = %s WHERE id = %d AND status IN ('failed','paused') AND locked_until < %d", 'Expired after 7 days; staging data removed.', $j['id'], time() ) ); // phpcs:ignore WordPress.DB.PreparedSQL
+				if ( 1 === $n ) {
+					Log::add( 'info', 'job_expired', sprintf( 'Job #%d expired after 7 days; staging data removed.', $j['id'] ), $j['id'] );
+					self::cleanup( $j );
+				}
 			}
 		}
 	}

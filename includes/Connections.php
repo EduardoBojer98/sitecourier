@@ -60,7 +60,7 @@ class Connections {
 
 	/** Returns the one-time connection string shown to the admin. Replaces any previous code. */
 	public static function create_code( array $scopes ) {
-		$scopes = self::clean_scopes( $scopes ) ?: self::SCOPES;
+		$scopes = self::clean_scopes( $scopes ) ?: array( 'db:read', 'files:read' ); // Least privilege by default.
 		$code   = Security::token( 24 );
 		update_option(
 			'siteferry_pairing',
@@ -127,6 +127,10 @@ class Connections {
 			'created_at' => current_time( 'mysql', true ),
 		);
 		$existing = self::find( $uuid, 'incoming' );
+		if ( $existing && 'revoked' !== $existing['status'] ) {
+			Log::add( 'warning', 'pairing_refused', sprintf( 'Connection request from IP %s claimed the identity of existing connection "%s"; refused. Revoke it first to reconnect.', $ip, $existing['name'] ) );
+			return $fail;
+		}
 		$existing ? $wpdb->update( self::t(), $row, array( 'id' => $existing['id'] ) ) : $wpdb->insert( self::t(), $row );
 		Log::add( 'warning', 'pairing_requested', sprintf( 'Connection request from "%s" (%s, IP %s) waits for approval.', $row['name'], $row['url'], $ip ) );
 		return array(
@@ -213,16 +217,13 @@ class Connections {
 			if ( 'pending' === $e->remote_code ) {
 				return array( 'status' => 'pending', 'message' => __( 'Waiting for approval on the other site.', 'siteferry' ) );
 			}
-			if ( 'revoked' === $e->remote_code ) {
-				self::set_status( $id, 'revoked' );
-			}
 			return new \WP_Error( 'siteferry_ping', $e->getMessage() );
 		}
 		$wpdb->update(
 			self::t(),
 			array(
 				'status'    => 'active',
-				'info'      => wp_json_encode( array_diff_key( $info, array( 'tables' => 1 ) ) ),
+				'info'      => substr( (string) wp_json_encode( array_diff_key( $info, array( 'tables' => 1 ) ) ), 0, 65535 ) ?: null, // Peer-supplied: capped.
 				'last_seen' => current_time( 'mysql', true ),
 			),
 			array( 'id' => $id )

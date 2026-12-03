@@ -1,4 +1,5 @@
 <?php
+'cli' === PHP_SAPI || exit; // Dev/test script: never runs over HTTP.
 // Minimal WordPress stand-ins so pure classes can be unit tested without a database.
 define( 'ABSPATH', sys_get_temp_dir() . '/' );
 define( 'SITEFERRY_DIR', dirname( __DIR__, 2 ) );

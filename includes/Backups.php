@@ -36,8 +36,9 @@ class Backups {
 				'created_at' => current_time( 'mysql', true ),
 			)
 		);
-		Log::add( 'info', 'backup_created', sprintf( 'Backup #%d (%s) created.', $wpdb->insert_id, $kind ) );
-		return (int) $wpdb->insert_id;
+		$id = (int) $wpdb->insert_id; // Read before Log::add, which inserts its own row.
+		Log::add( 'info', 'backup_created', sprintf( 'Backup #%d (%s) created.', $id, $kind ) );
+		return $id;
 	}
 
 	public static function by_key( $key ) {
@@ -95,10 +96,10 @@ class Backups {
 			$new                         = strtolower( wp_generate_password( 6, false ) );
 			$tables                      = array();
 			$b['files']['restore_key']   = $new;
-			$wpdb->update( self::t(), array( 'status' => 'restoring', 'files' => wp_json_encode( $b['files'] ) ), array( 'id' => $id ) );
 			if ( array_filter( array_column( (array) $b['tables'], 'backup' ) ) ) {
-				$tables = Db::restore( $b['tables'], $new );
+				$tables = Db::restore( $b['tables'], $new ); // Atomic; throws (status stays "available") if it cannot restore.
 			}
+			$wpdb->update( self::t(), array( 'status' => 'restoring', 'files' => wp_json_encode( $b['files'] ) ), array( 'id' => $id ) );
 			self::record( $new, 'pre-restore', sprintf( 'Before restoring backup #%d', $id ), $tables, true );
 			Log::add( 'warning', 'backup_restore_started', sprintf( 'Restoring backup #%d; current state saved as a new backup.', $id ) );
 		}
@@ -128,8 +129,8 @@ class Backups {
 		return true;
 	}
 
-	/** Keep the newest N available backups; never remove the newest verified one. */
-	public static function prune() {
+	/** Keep the newest N available backups; never remove the newest verified one, nor any younger than $min_age seconds. */
+	public static function prune( $min_age = 0 ) {
 		$keep  = max( 1, (int) Settings::get( 'backup_retention' ) );
 		$avail = array_values(
 			array_filter(
@@ -147,7 +148,7 @@ class Backups {
 			}
 		}
 		foreach ( array_slice( $avail, $keep ) as $b ) {
-			if ( $b['id'] !== $newest_verified ) {
+			if ( $b['id'] !== $newest_verified && strtotime( $b['created_at'] . ' UTC' ) < time() - $min_age ) {
 				self::delete( $b['id'] );
 			}
 		}

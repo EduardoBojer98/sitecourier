@@ -66,7 +66,7 @@ class Security {
 
 	/** Fixed-window counter. Returns false when the bucket is over $max. */
 	public static function rate_ok( $bucket, $max, $window ) {
-		$key = 'siteferry_rl_' . md5( $bucket );
+		$key = 'siteferry_rl_' . md5( $bucket . '|' . intdiv( time(), $window ) ); // Fixed window: hits never extend the lockout.
 		$n   = (int) get_transient( $key ) + 1;
 		set_transient( $key, $n, $window );
 		return $n <= $max;
@@ -115,7 +115,8 @@ class Security {
 			}
 		}
 		foreach ( $guard ? Storage::protected_dirs() : array() as $deny ) {
-			if ( $abs === $deny || 0 === strpos( $abs, $deny . DIRECTORY_SEPARATOR ) || 0 === strpos( $deny, $abs . DIRECTORY_SEPARATOR ) ) {
+			// Case-insensitive: on macOS/Windows "plugins/SiteFerry" is the same directory.
+			if ( 0 === strcasecmp( $abs, $deny ) || 0 === stripos( $abs, $deny . DIRECTORY_SEPARATOR ) || 0 === stripos( $deny, $abs . DIRECTORY_SEPARATOR ) ) {
 				return false;
 			}
 		}
@@ -163,8 +164,8 @@ class Security {
 		if ( ! preg_match( '/^[a-z0-9.-]+$|^\[[0-9a-f:]+\]$/', $host ) ) {
 			return new \WP_Error( 'siteferry_url', __( 'Invalid host name.', 'siteferry' ) );
 		}
-		if ( self::is_metadata_host( $host ) ) {
-			return new \WP_Error( 'siteferry_ssrf', __( 'This address is not allowed.', 'siteferry' ) );
+		if ( self::is_metadata_host( $host ) || ( ! $allowed && ! self::public_ips( $host ) ) ) {
+			return new \WP_Error( 'siteferry_ssrf', __( 'This address is private, reserved or does not resolve. For local development hosts, list them in SITEFERRY_ALLOWED_HOSTS in wp-config.php.', 'siteferry' ) );
 		}
 		$port = isset( $p['port'] ) ? ':' . (int) $p['port'] : '';
 		$path = isset( $p['path'] ) ? rtrim( $p['path'], '/' ) : '';
@@ -172,6 +173,32 @@ class Security {
 			return new \WP_Error( 'siteferry_url', __( 'Invalid path.', 'siteferry' ) );
 		}
 		return $p['scheme'] . '://' . $host . $port . $path;
+	}
+
+	/**
+	 * Every IPv4 and IPv6 address of $host, or null when any is private, reserved, shared (100.64/10) or none resolve.
+	 *
+	 * @return string[]|null
+	 */
+	public static function public_ips( $host ) {
+		$h = trim( (string) $host, '[]' );
+		if ( filter_var( $h, FILTER_VALIDATE_IP ) ) {
+			$ips = array( $h );
+		} else {
+			$ips = (array) gethostbynamel( $h );
+			foreach ( (array) @dns_get_record( $h, DNS_AAAA ) as $r ) { // phpcs:ignore WordPress.PHP.NoSilencedErrors -- lookup failure means "no AAAA".
+				if ( ! empty( $r['ipv6'] ) ) {
+					$ips[] = $r['ipv6'];
+				}
+			}
+		}
+		$ips = array_values( array_filter( $ips ) );
+		foreach ( $ips as $ip ) {
+			if ( ! filter_var( $ip, FILTER_VALIDATE_IP, FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE ) || preg_match( '/^100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\./', $ip ) || self::is_metadata_host( $ip ) ) {
+				return null;
+			}
+		}
+		return $ips ? $ips : null;
 	}
 
 	/** Cloud metadata / link-local addresses are never reachable, allow-listed or not. */
@@ -188,14 +215,14 @@ class Security {
 	/* ---------- Identifiers ---------- */
 
 	public static function is_identifier( $name ) {
-		return is_string( $name ) && (bool) preg_match( '/^[A-Za-z0-9_$]{1,64}$/', $name );
+		return is_string( $name ) && (bool) preg_match( '/^[A-Za-z0-9_$]{1,64}$/D', $name );
 	}
 
 	public static function is_uuid( $v ) {
-		return is_string( $v ) && (bool) preg_match( '/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/', $v );
+		return is_string( $v ) && (bool) preg_match( '/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/D', $v );
 	}
 
 	public static function is_job_key( $v ) {
-		return is_string( $v ) && (bool) preg_match( '/^[a-z0-9]{6}$/', $v );
+		return is_string( $v ) && (bool) preg_match( '/^[a-z0-9]{6}$/D', $v );
 	}
 }

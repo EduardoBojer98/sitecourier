@@ -2,6 +2,9 @@
 # Scenario: push overwrites destination content and files; rollback restores both exactly.
 . "$(dirname "$0")/lib.sh"
 UP=/var/www/html/wp-content/uploads
+# Idempotent: earlier pulls may have copied A's marker to B, and earlier pushes may have left B's file on A.
+wpb eval "foreach (get_posts(array('title'=>'Only on A','post_type'=>'post','post_status'=>'any','numberposts'=>-1)) as \$p) wp_delete_post(\$p->ID, true);" >/dev/null
+wpa eval "foreach (get_posts(array('title'=>'Only on A','post_type'=>'post','post_status'=>'any','numberposts'=>-1)) as \$p) wp_delete_post(\$p->ID, true); @unlink('$UP/new-from-b.txt');" >/dev/null
 wpa eval "wp_insert_post(array('post_title'=>'Only on A','post_status'=>'publish')); file_put_contents('$UP/2026/12/file-1.bin','A-version'); file_put_contents('$UP/only-a.txt','keep');" >/dev/null
 wpb eval "file_put_contents('$UP/new-from-b.txt','new');" >/dev/null
 BEFORE=$(wpa eval "echo md5_file('$UP/2026/12/file-1.bin');")

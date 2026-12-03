@@ -42,7 +42,7 @@ class Cli {
 	 * Generate a one-time connection key (valid 15 minutes) for another site to use.
 	 *
 	 * [--scopes=<scopes>]
-	 * : Comma-separated: db:read,db:write,files:read,files:write,backup. Default: all.
+	 * : Comma-separated: db:read,db:write,files:read,files:write,backup. Default: db:read,files:read (the other site can only pull from here).
 	 */
 	public function key( $args, $assoc ) {
 		$scopes = isset( $assoc['scopes'] ) ? explode( ',', $assoc['scopes'] ) : array();

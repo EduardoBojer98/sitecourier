@@ -189,11 +189,19 @@ class Sync {
 		}
 		$token = Security::token( 16 );
 		set_transient( 'siteferry_sync_' . $token, array( 'env' => (int) $env_id, 'dir' => $direction, 'types' => $types, 'items' => wp_list_pluck( $items, 'action', 'key' ) ), HOUR_IN_SECONDS );
-		return array( 'items' => $items, 'token' => $token, 'unsupported' => 'Comments, users, menus, media files and WooCommerce orders are not synced; IDs inside custom fields are not remapped.' );
+		return array( 'items' => $items, 'token' => $token, 'confirm_host' => self::dest_host( $env_id, $direction ), 'unsupported' => 'Comments, users, menus, media files and WooCommerce orders are not synced; IDs inside custom fields are not remapped.' );
 	}
 
-	/** Apply chosen actions. Only keys from the scan identified by $token are accepted. */
-	public static function apply( $env_id, $direction, $token, array $chosen ) {
+	private static function dest_host( $env_id, $direction ) {
+		$env = Connections::get( (int) $env_id );
+		return strtolower( (string) wp_parse_url( 'pull' === $direction ? home_url() : ( $env['url'] ?? '' ), PHP_URL_HOST ) );
+	}
+
+	/** Apply chosen actions. Only keys from the scan identified by $token are accepted; $confirm must be the destination host. */
+	public static function apply( $env_id, $direction, $token, array $chosen, $confirm = '' ) {
+		if ( strtolower( trim( (string) $confirm ) ) !== self::dest_host( $env_id, $direction ) ) {
+			throw new \RuntimeException( 'To confirm, type the destination domain: ' . self::dest_host( $env_id, $direction ) );
+		}
 		$scan = get_transient( 'siteferry_sync_' . (string) $token );
 		if ( ! $scan || (int) $scan['env'] !== (int) $env_id || $scan['dir'] !== $direction ) {
 			throw new \RuntimeException( 'Scan expired. Scan again.' );
@@ -252,6 +260,6 @@ class Sync {
 		if ( 'scan' === $r['action'] ) {
 			return self::scan( (int) $r['id'], $dir, (array) ( $r['post_types'] ?? array() ) );
 		}
-		return self::apply( (int) $r['id'], $dir, (string) $r['token'], (array) ( $r['items'] ?? array() ) );
+		return self::apply( (int) $r['id'], $dir, (string) $r['token'], (array) ( $r['items'] ?? array() ), (string) $r['confirm'] );
 	}
 }

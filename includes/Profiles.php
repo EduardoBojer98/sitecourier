@@ -43,7 +43,7 @@ class Profiles {
 			return new \WP_Error( 'siteferry_profile', __( 'Choose a connected environment.', 'siteferry' ) );
 		}
 		$schedule = isset( self::SCHEDULES[ $in['schedule'] ?? '' ] ) ? (string) ( $in['schedule'] ?? '' ) : '';
-		unset( $params['confirm'], $params['scheduled_confirm'] );
+		unset( $params['confirm'], $params['scheduled_confirm'], $params['scheduled_by'] );
 		if ( $schedule ) {
 			// Scheduling pre-authorises unattended runs, so it needs the same typed confirmation as a manual run.
 			$host = 'pull' === ( $params['direction'] ?? '' ) ? wp_parse_url( home_url(), PHP_URL_HOST ) : wp_parse_url( $env['url'], PHP_URL_HOST );
@@ -51,6 +51,7 @@ class Profiles {
 				return new \WP_Error( 'siteferry_confirm', sprintf( /* translators: %s host */ __( 'To schedule unattended runs, type the destination domain: %s', 'siteferry' ), $host ) );
 			}
 			$params['scheduled_confirm'] = $host;
+			$params['scheduled_by']      = get_current_user_id(); // Scheduled jobs count as created by this admin, so they cannot approve them.
 		}
 		$row = array(
 			'name'       => $name,
@@ -75,7 +76,7 @@ class Profiles {
 		if ( ! $p ) {
 			return null;
 		}
-		unset( $p['params']['scheduled_confirm'] );
+		unset( $p['params']['scheduled_confirm'], $p['params']['scheduled_by'] );
 		$now = current_time( 'mysql', true );
 		$wpdb->insert( self::t(), array( 'name' => substr( $p['name'] . ' (copy)', 0, 190 ), 'env_id' => $p['env_id'], 'params' => wp_json_encode( $p['params'] ), 'schedule' => '', 'created_at' => $now, 'updated_at' => $now ) );
 		return self::get( (int) $wpdb->insert_id );
@@ -113,7 +114,7 @@ class Profiles {
 			if ( ! $every || ( $p['last_run'] && strtotime( $p['last_run'] . ' UTC' ) > time() - $every ) ) {
 				continue;
 			}
-			$job = self::run( $p['id'], null, 0 );
+			$job = self::run( $p['id'], null, (int) ( $p['params']['scheduled_by'] ?? 0 ) );
 			if ( is_wp_error( $job ) ) {
 				global $wpdb;
 				$wpdb->update( self::t(), array( 'last_run' => current_time( 'mysql', true ) ), array( 'id' => $p['id'] ) ); // Don't retry every minute.

@@ -42,6 +42,7 @@ class Plugin {
 		global $wpdb;
 		RemoteApi::purge_nonces();
 		Jobs::cleanup_stale();
+		Backups::prune( 3 * DAY_IN_SECONDS ); // Backups made by a peer's swap are pruned here, never by the peer, so a peer cannot flush rollback history quickly.
 		$wpdb->query( $wpdb->prepare( 'DELETE FROM ' . Schema::table( 'log' ) . ' WHERE created_at < %s', gmdate( 'Y-m-d H:i:s', time() - 180 * DAY_IN_SECONDS ) ) ); // phpcs:ignore WordPress.DB.PreparedSQL
 	}
 

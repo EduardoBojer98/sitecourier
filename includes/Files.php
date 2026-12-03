@@ -127,7 +127,7 @@ class Files {
 	}
 
 	public static function read( $root, $rel, $offset, $length ) {
-		$path = Security::safe_path( self::root( $root ), $rel );
+		$path = self::excluded( (string) $rel, array() ) ? false : Security::safe_path( self::root( $root ), $rel );
 		if ( ! $path || ! is_file( $path ) || is_link( $path ) ) {
 			throw new \InvalidArgumentException( 'File not readable.' );
 		}
@@ -166,6 +166,9 @@ class Files {
 
 	/** Append one verified chunk to the staged copy. Resumable: retries rewrite from $offset. */
 	public static function write( $key, $root, $rel, $offset, $b64, $sha, $size, $file_sha ) {
+		if ( self::excluded( (string) $rel, array() ) ) {
+			throw new \InvalidArgumentException( 'This path is never transferred.' ); // Drop-ins, logs, caches, other backups.
+		}
 		$data = base64_decode( (string) $b64, true );
 		if ( false === $data || strlen( $data ) > self::MAX_CHUNK || ! hash_equals( (string) $sha, hash( 'sha256', $data ) ) ) {
 			throw new \InvalidArgumentException( 'Chunk failed verification.' );

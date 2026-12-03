@@ -1,4 +1,5 @@
 <?php
+'cli' === PHP_SAPI || exit; // Dev/test script: never runs over HTTP.
 // Run: wp eval-file .../tests/e2e/authz.php   Enumerates EVERY siteferry/v1/admin route and calls it as
 // anonymous, subscriber, editor (must be 401/403) and as an administrator (must not be 401/403).
 $server = rest_get_server();

@@ -1,4 +1,5 @@
 <?php
+'cli' === PHP_SAPI || exit; // Dev/test script: never runs over HTTP.
 use PHPUnit\Framework\TestCase;
 use SiteFerry\Security;
 
@@ -68,5 +69,18 @@ class SecurityTest extends TestCase {
 		$t = Security::token( 32 );
 		$this->assertMatchesRegularExpression( '/^[A-Za-z0-9_-]{43}$/', $t );
 		$this->assertNotSame( $t, Security::token( 32 ) );
+	}
+
+	public function test_trailing_newline_rejected() {
+		$this->assertFalse( Security::is_job_key( "ab12cd\n" ) );
+		$this->assertFalse( Security::is_identifier( "wp_posts\n" ) );
+	}
+
+	public function test_public_ips_rejects_private_reserved_and_metadata() {
+		foreach ( array( '[::1]', '::ffff:a9fe:a9fe', 'fd00::1', 'fe80::1', '10.0.0.1', '127.0.0.1', '169.254.169.254', '100.64.0.1', '100.100.100.200', '0.0.0.0' ) as $bad ) {
+			$this->assertNull( Security::public_ips( $bad ), $bad );
+		}
+		$this->assertSame( array( '8.8.8.8' ), Security::public_ips( '8.8.8.8' ) );
+		$this->assertSame( array( '2001:4860:4860::8888' ), Security::public_ips( '[2001:4860:4860::8888]' ) );
 	}
 }

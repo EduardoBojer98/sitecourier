@@ -1,4 +1,5 @@
 <?php
+'cli' === PHP_SAPI || exit; // Dev/test script: never runs over HTTP.
 use PHPUnit\Framework\TestCase;
 use SiteFerry\Replacer;
 
@@ -90,5 +91,15 @@ class ReplacerTest extends TestCase {
 
 	public function test_plain_text_that_resembles_scalar_is_replaced() {
 		$this->assertSame( 'i: see https://new.example;', $this->r()->replace( 'i: see http://old.test;' ) );
+	}
+
+	public function test_deeply_nested_serialized_strings_are_bounded() {
+		$v = 'http://old.test';
+		for ( $i = 0; $i < 3000; $i++ ) {
+			$v = 's:' . strlen( $v ) . ':"' . $v . '";';
+		}
+		$r = $this->r();
+		$this->assertSame( $v, $r->replace( $v ) ); // Too deep: left unchanged, never crashes.
+		$this->assertGreaterThan( 0, $r->skipped );
 	}
 }

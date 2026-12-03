@@ -1,4 +1,5 @@
 <?php
+'cli' === PHP_SAPI || exit; // Dev/test script: never runs over HTTP.
 // Run on the DRIVER site (B): wp eval-file .../tests/e2e/attacks.php
 // Crafts hostile requests against the paired site with this site's real connection secret.
 use SiteFerry\Connections;
@@ -54,3 +55,10 @@ sf_send( 'cleanup', array( 'key' => 'abcdef' ) );
 sf_check( 'swap of non-staged table refused', sf_send( 'db_swap', array( 'key' => 'zzzzzz', 'suffixes' => array( 'users' ), 'counts' => array( 'users' => 0 ) ) ), 500, 'missing' );
 sf_check( 'swap of siteferry table refused', sf_send( 'db_swap', array( 'key' => 'zzzzzz', 'suffixes' => array( 'siteferry_environments' ), 'counts' => array() ) ), 400 );
 sf_check( 'huge body rejected', sf_send( 'info', array( 'x' => str_repeat( 'a', 9 * 1024 * 1024 ) ) ), 413 );
+// Regression tests for audit findings.
+sf_check( 'swap of SiteFerry table, mixed case, refused', sf_send( 'db_swap', array( 'key' => 'zzzzzz', 'suffixes' => array( 'SiteFerry_environments' ), 'counts' => array() ) ), 400 );
+$opts = sf_send( 'db_rows', array( 'suffix' => 'options', 'limit' => 5000 ) );
+echo ( 200 === (int) $opts[0] && false === strpos( $opts[1], 'siteferry_site_key' ) && false === strpos( $opts[1], 'siteferry_storage' ) && false !== strpos( $opts[1], 'siteurl' ) ? 'PASS' : 'FAIL' ) . "  options export omits SiteFerry's own options\n";
+sf_check( 'drop-in write refused', sf_send( 'files_write', array( 'key' => 'abcdef', 'root' => 'content', 'path' => 'object-cache.php', 'offset' => 0, 'data' => base64_encode( '<?php' ), 'sha' => hash( 'sha256', '<?php' ), 'size' => 5 ) ), 400, 'never transferred' );
+sf_check( 'debug.log read refused', sf_send( 'files_read', array( 'root' => 'content', 'path' => 'debug.log' ) ), 400 );
+sf_check( 'error reply carries no SQL detail', sf_send( 'db_insert', array( 'key' => 'zzzzzz', 'suffix' => 'posts', 'columns' => array( 'nope' ), 'rows' => array( array( 1 ) ) ) ), 500 );

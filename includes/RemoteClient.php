@@ -37,14 +37,29 @@ class RemoteClient {
 			}
 			return $allowed;
 		};
+		// Resolve once, check every address, then pin curl to it so DNS cannot change between check and connect.
+		$pin = null;
+		if ( ! Security::host_allowed( $host ) ) {
+			$ips = Security::public_ips( $host );
+			if ( ! $ips ) {
+				throw new RemoteError( 'The other site resolves to a private or reserved address.' );
+			}
+			$scheme = (string) wp_parse_url( $base, PHP_URL_SCHEME );
+			$entry  = $host . ':' . ( $port ? $port : ( 'https' === $scheme ? 443 : 80 ) ) . ':' . ( false !== strpos( $ips[0], ':' ) ? '[' . $ips[0] . ']' : $ips[0] );
+			$pin    = static function ( $ch ) use ( $entry ) {
+				curl_setopt( $ch, CURLOPT_RESOLVE, array( $entry ) ); // phpcs:ignore WordPress.WP.AlternativeFunctions
+			};
+			add_action( 'http_api_curl', $pin );
+		}
 		// Narrow, per-request exceptions to WordPress's SSRF guard, only for hosts listed in wp-config.
 		add_filter( 'http_request_host_is_external', $ext, 10, 2 );
 		add_filter( 'http_allowed_safe_ports', $ports, 10, 2 );
 		$resp = wp_safe_remote_post(
 			$base . '/?rest_route=' . rawurlencode( $route ),
 			array(
-				'timeout'     => 60,
-				'redirection' => 0,
+				'timeout'             => 60,
+				'redirection'         => 0,
+				'limit_response_size' => 16 * MB_IN_BYTES,
 				'sslverify'   => true,
 				'body'        => $body,
 				'user-agent'  => 'SiteFerry/' . SITEFERRY_VERSION,
@@ -59,6 +74,9 @@ class RemoteClient {
 		);
 		remove_filter( 'http_request_host_is_external', $ext, 10 );
 		remove_filter( 'http_allowed_safe_ports', $ports, 10 );
+		if ( $pin ) {
+			remove_action( 'http_api_curl', $pin );
+		}
 
 		if ( is_wp_error( $resp ) ) {
 			throw new RemoteError( 'Could not reach the other site: ' . $resp->get_error_message(), true );

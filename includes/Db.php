@@ -37,10 +37,15 @@ class Db {
 			),
 			ARRAY_A
 		);
-		$out  = array();
+		$names = array_flip( array_column( $rows, 'n' ) );
+		$out   = array();
 		foreach ( $rows as $r ) {
+			// Another WordPress install whose prefix starts with ours (wp_ vs wp_shop_) shares this database: never touch its tables.
+			if ( preg_match( '/^(' . preg_quote( $w->prefix, '/' ) . '[A-Za-z0-9]+_)/', $r['n'], $m ) && isset( $names[ $m[1] . 'options' ], $names[ $m[1] . 'posts' ] ) ) {
+				continue;
+			}
 			$suffix = substr( $r['n'], strlen( $w->prefix ) );
-			if ( '' === $suffix || 0 === strpos( $suffix, 'siteferry_' ) || ! Security::is_identifier( $r['n'] ) ) {
+			if ( '' === $suffix || 0 === stripos( $suffix, 'siteferry_' ) || ! Security::is_identifier( $r['n'] ) ) {
 				continue;
 			}
 			$out[ $suffix ] = array(
@@ -60,6 +65,11 @@ class Db {
 
 	public static function count( $name ) {
 		return (int) self::wpdb()->get_var( 'SELECT COUNT(*) FROM ' . self::q( $name ) ); // phpcs:ignore WordPress.DB.PreparedSQL
+	}
+
+	/** SiteFerry's own options (site key, pairing, storage name) never leave the site. */
+	public static function own_rows_filter( $suffix ) {
+		return 'options' === $suffix ? "`option_name` NOT LIKE 'siteferry\\_%'" : '';
 	}
 
 	/** Structured, engine-neutral description of a table. */
@@ -147,7 +157,7 @@ class Db {
 			'engine'    => $t['ENGINE'],
 			'collation' => $t['TABLE_COLLATION'],
 			'pk'        => isset( $idx['PRIMARY'] ) ? array_column( $idx['PRIMARY']['cols'], 0 ) : array(),
-			'rows'      => $with_count ? self::count( $name ) : null,
+			'rows'      => $with_count ? ( self::own_rows_filter( $suffix ) ? (int) $w->get_var( 'SELECT COUNT(*) FROM ' . self::q( $name ) . ' WHERE ' . self::own_rows_filter( $suffix ) ) : self::count( $name ) ) : null, // phpcs:ignore WordPress.DB.PreparedSQL
 		);
 	}
 
@@ -306,8 +316,9 @@ class Db {
 		$cols  = implode( ',', array_map( array( __CLASS__, 'q' ), array_column( $schema['columns'], 'name' ) ) );
 		$limit = max( 1, min( 5000, (int) $limit ) );
 		$pk    = $schema['pk'];
+		$own   = self::own_rows_filter( $schema['suffix'] );
 		if ( $pk ) {
-			$where = '';
+			$where = $own ? " WHERE $own" : '';
 			if ( is_array( $cursor ) && count( $cursor ) === count( $pk ) ) {
 				$ors = array();
 				foreach ( $pk as $i => $col ) {
@@ -318,11 +329,11 @@ class Db {
 					$and[] = self::q( $col ) . ' > ' . self::literal( $cursor[ $i ] );
 					$ors[] = '(' . implode( ' AND ', $and ) . ')';
 				}
-				$where = ' WHERE ' . implode( ' OR ', $ors );
+				$where = ' WHERE (' . implode( ' OR ', $ors ) . ')' . ( $own ? " AND $own" : '' );
 			}
 			$sql = "SELECT $cols FROM $table$where ORDER BY " . implode( ',', array_map( array( __CLASS__, 'q' ), $pk ) ) . " LIMIT $limit";
 		} else {
-			$sql = "SELECT $cols FROM $table LIMIT $limit OFFSET " . max( 0, (int) $cursor );
+			$sql = "SELECT $cols FROM $table" . ( $own ? " WHERE $own" : '' ) . " LIMIT $limit OFFSET " . max( 0, (int) $cursor );
 		}
 		$rows   = $w->get_results( $sql, ARRAY_N ); // phpcs:ignore WordPress.DB.PreparedSQL -- identifiers validated, values escaped.
 		if ( $w->last_error ) {
@@ -381,7 +392,7 @@ class Db {
 	public static function import_session() {
 		$w = self::wpdb();
 		$w->query( 'SET SESSION FOREIGN_KEY_CHECKS = 0' );
-		$w->query( "SET SESSION sql_mode = CONCAT_WS(',', NULLIF(@@SESSION.sql_mode, ''), 'NO_AUTO_VALUE_ON_ZERO')" );
+		$w->query( "SET SESSION sql_mode = CONCAT_WS(',', NULLIF(REPLACE(@@SESSION.sql_mode, 'NO_BACKSLASH_ESCAPES', ''), ''), 'NO_AUTO_VALUE_ON_ZERO')" ); // Escaping below assumes backslash escapes.
 	}
 
 	/** Insert decoded rows into $table using escaped literals; batches by statement size. */
@@ -395,7 +406,8 @@ class Db {
 		$flush = static function () use ( &$buf, &$len, $head, $w ) {
 			if ( $buf ) {
 				if ( false === $w->query( $head . implode( ',', $buf ) ) ) { // phpcs:ignore WordPress.DB.PreparedSQL
-					throw new \RuntimeException( 'Database insert failed: ' . $w->last_error );
+					Log::add( 'error', 'db_insert_failed', substr( $w->last_error, 0, 500 ) ); // Detail stays local; may quote row data.
+					throw new \RuntimeException( 'Database insert failed (details in the activity log of the receiving site).' );
 				}
 			}
 			$buf = array();
@@ -448,7 +460,7 @@ class Db {
 		$renames = array();
 		$tables  = array();
 		foreach ( $suffixes as $s ) {
-			if ( ! Security::is_identifier( $s ) || 0 === strpos( $s, 'siteferry_' ) ) {
+			if ( ! Security::is_identifier( $s ) || 0 === stripos( $s, 'siteferry_' ) ) {
 				throw new \InvalidArgumentException( 'Invalid table.' );
 			}
 			$tmp  = self::key_table( 't', $key, $s );

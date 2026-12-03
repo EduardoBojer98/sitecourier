@@ -47,7 +47,7 @@ class Ops {
 	}
 
 	public static function suffix( $s, $must_exist = true ) {
-		if ( ! Security::is_identifier( $s ) || 0 === strpos( $s, 'siteferry_' ) ) {
+		if ( ! Security::is_identifier( $s ) || 0 === stripos( $s, 'siteferry_' ) ) {
 			throw new \InvalidArgumentException( 'Invalid table.' );
 		}
 		if ( $must_exist && ! isset( Db::tables()[ $s ] ) ) {
@@ -144,7 +144,8 @@ class Ops {
 		$wpdb->query( 'DROP TABLE IF EXISTS ' . Db::q( $tmp ) ); // phpcs:ignore WordPress.DB.PreparedSQL
 		$sql = Db::build_create( $tmp, is_array( $a['schema'] ?? null ) ? $a['schema'] : array(), $names );
 		if ( false === $wpdb->query( $sql ) ) { // phpcs:ignore WordPress.DB.PreparedSQL -- built from validated parts.
-			throw new \RuntimeException( 'Could not create table for ' . $suffix . ': ' . $wpdb->last_error );
+			Log::add( 'error', 'db_create_failed', $suffix . ': ' . substr( $wpdb->last_error, 0, 500 ) );
+			throw new \RuntimeException( 'Could not create table for ' . $suffix . ' (details in the activity log of the receiving site).' );
 		}
 		return array( 'ok' => true );
 	}
@@ -181,7 +182,6 @@ class Ops {
 		}
 		$r    = Db::swap( $key, $sufs, array_map( 'intval', (array) ( $a['counts'] ?? array() ) ) );
 		$id   = Backups::record( $key, 'pre-migration', (string) ( $a['label'] ?? '' ), $r['tables'], $r['verified'] );
-		Backups::prune();
 		return array(
 			'backup_id' => $id,
 			'verified'  => $r['verified'],
@@ -218,7 +218,9 @@ class Ops {
 	public static function op_files_finalize( array $a ) {
 		$key = self::key( $a );
 		$r   = Files::finalize( $key, (array) ( $a['items'] ?? array() ), (array) ( $a['deletes'] ?? array() ) );
-		Backups::record( $key, 'pre-migration', (string) ( $a['label'] ?? '' ), null, true );
+		if ( Backups::by_key( $key ) || Files::backup_size( $key )['files'] || is_file( Storage::dir() . "/backup/$key/created.txt" ) ) {
+			Backups::record( $key, 'pre-migration', (string) ( $a['label'] ?? '' ), null, true ); // Only when something was actually backed up.
+		}
 		return $r;
 	}
 

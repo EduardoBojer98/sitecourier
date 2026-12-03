@@ -45,13 +45,13 @@ class Replacer {
 	 * @param int   $count incremented by the number of replacements made.
 	 * @return mixed
 	 */
-	public function replace( $value, &$count = 0 ) {
+	public function replace( $value, &$count = 0, $depth = 0 ) {
 		if ( ! $this->regex || ! is_string( $value ) || '' === $value ) {
 			return $value;
 		}
 		if ( self::looks_serialized( $value ) ) {
 			$pos = 0;
-			$out = $this->walk( $value, $pos, $count, 0 );
+			$out = $this->walk( $value, $pos, $count, $depth );
 			if ( null !== $out && strlen( $value ) === $pos ) {
 				return $out;
 			}
@@ -120,7 +120,7 @@ class Replacer {
 					return null;
 				}
 				++$pos;
-				$new = $this->replace( $str, $count ); // Recurses into double-serialized strings.
+				$new = $this->replace( $str, $count, $depth + 1 ); // Recurses into double-serialized strings; depth is shared so nesting is bounded.
 				return 's:' . strlen( $new ) . ':"' . $new . '";';
 			case 'a':
 				$pos += 2;

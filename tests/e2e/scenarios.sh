@@ -54,6 +54,9 @@ K=$(wpa siteferry key --scopes=db:read,files:read)
 BAD=$(echo "$K" | sed 's/.$/X/')
 for i in 1 2 3 4 5; do wpb siteferry connect "$BAD" >/dev/null; done
 has "code burned after 5 wrong tries" "$(wpb siteferry connect "$K")" "Pairing failed"
+AID=$(wpa siteferry envs --format=json | grep -o '"id": [0-9]*' | head -1 | tr -dc 0-9)
+has "re-pairing onto an active connection refused" "$(K2=$(wpa siteferry key --scopes=db:read) && wpb siteferry connect "$K2" --name='Site A')" "Pairing failed"
+wpa siteferry revoke $AID >/dev/null  # an active connection must be revoked before the same site can pair again
 K=$(wpa siteferry key --scopes=db:read,files:read)
 has "read-only pairing accepted" "$(wpb siteferry connect "$K" --name='Site A')" "Requested connection"
 has "pending until approved" "$(wpb siteferry ping 1)" "pending"
@@ -66,7 +69,8 @@ wpa siteferry revoke $AID >/dev/null
 has "revoked connection rejected" "$(wpb siteferry ping 1)" "revoked"
 wpa eval "update_option('siteferry_pairing', array('hash'=>SiteFerry\Security::hash('x'),'expires'=>time()-1,'scopes'=>array('db:read'),'tries'=>0));" >/dev/null
 has "expired code rejected" "$(wpb siteferry connect "$(wpb eval 'echo "sf1.".rtrim(strtr(base64_encode(json_encode(array("u"=>"http://sitea.localtest.me:8081","c"=>"x"))),"+/","-_"),"=");')")" "Pairing failed"
-K=$(wpa siteferry key) && wpb siteferry connect "$K" --name='Site A' --type=staging >/dev/null && wpa siteferry approve $AID >/dev/null
+wpa eval 'global $wpdb; $wpdb->query("delete from wp_options where option_name like \"%siteferry_rl_%\"");' >/dev/null  # per-IP pairing limit (10 per 15 min) is exercised above
+K=$(wpa siteferry key --scopes=db:read,db:write,files:read,files:write,backup) && wpb siteferry connect "$K" --name='Site A' --type=staging >/dev/null && wpa siteferry approve $AID >/dev/null
 has "full access restored" "$(wpb siteferry ping 1)" "active"
 
 echo "== production approval"

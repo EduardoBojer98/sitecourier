@@ -223,6 +223,7 @@
 		return page('Dashboard', 'Move WordPress sites safely between servers.',
 			incoming.map((e) => h('div', { class: 'sf-notice sf-notice--warn sf-incoming', role: 'alert' },
 				h('p', null, h('strong', null, e.name || 'A site'), ' (', e.url, ') wants to connect to this site and asked for: ', (e.scopes || []).join(', ') || 'no permissions', '.'),
+				h('p', { class: 'sf-help' }, 'Name and address are what the other site says about itself. The request came from IP ' + (e.request_ip || 'unknown') + '. Approve only if you just created this key for it.'),
 				h('div', { class: 'sf-actions' },
 					btn('Approve', { kind: 'primary', attrs: { onclick: onclickRun(async () => { await api('POST', '/environments/' + e.id + '/approve'); toast('Connection approved.', 'success'); reload(); }) } }),
 					btn('Reject', { kind: 'danger', attrs: { onclick: () => typedModal({ title: 'Reject connection', text: 'Reject the request from ' + e.name + '?', expected: 'reject', label: 'Reject', onConfirm: async () => { await api('POST', '/environments/' + e.id + '/reject'); reload(); } }) } })))),
@@ -388,11 +389,13 @@
 				const res = it.action === 'conflict' ? select([['use_source', 'Use source'], ['keep', 'Keep destination']], 'use_source', (ev) => { const c = choose.get(it.key); c.resolve = ev.target.value; if (c.resolve === 'keep') { c.on = false; cb.checked = false; } }, 'Conflict choice') : null;
 				return tr(cb, it.title || it.key, it.post_type, badge(it.action, it.action === 'conflict' ? 'danger' : it.action === 'delete' ? 'warn' : 'info'), when(it.source_modified), when(it.dest_modified), res);
 			});
+			const confirmIn = h('input', { class: 'sf-input', type: 'text', autocomplete: 'off', spellcheck: 'false', placeholder: scan.confirm_host });
 			mount(out, table(['Include', 'Title', 'Type', 'Change', 'Source modified', 'Destination modified', 'If conflict'], rows),
+				field('Type ' + scan.confirm_host + ' to confirm (destination posts are overwritten or moved to Trash)', confirmIn),
 				h('div', { class: 'sf-actions' }, btn('Apply selected changes', { kind: 'primary', attrs: { onclick: onclickRun(async () => {
 					const items = scan.items.filter((it) => choose.get(it.key).on).map((it) => ({ key: it.key, action: it.action === 'conflict' ? 'update' : it.action }));
 					if (!items.length) { throw new Error('Nothing selected.'); }
-					const r = await api('POST', '/sync/' + e.id + '/apply', { direction: dir.value, token: scan.token, items });
+					const r = await api('POST', '/sync/' + e.id + '/apply', { direction: dir.value, token: scan.token, items, confirm: confirmIn.value });
 					toast('Sync applied (' + items.length + ' items).', 'success'); mount(out, kv(Object.keys(r || {}).filter((k) => typeof r[k] !== 'object').map((k) => [label(k), r[k]])));
 				}) } })));
 		}
