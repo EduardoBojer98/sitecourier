@@ -1,6 +1,6 @@
 <div align="center">
 
-# ⛴️ SiteCourier
+# 📦 SiteCourier
 
 **Secure, self-hosted WordPress migrations, backups and environment management.**
 
@@ -12,7 +12,7 @@ Push, pull and clone sites between local, staging and production: no account, no
 ![License](https://img.shields.io/badge/license-GPL--2.0--or--later-16a34a)
 ![Status](https://img.shields.io/badge/status-pre--release-f59e0b)
 
-[Features](#-features) · [Quick start](#-quick-start) · [How it works](#-how-it-works) · [WP-CLI](#-wp-cli) · [Security](#-security) · [Development](#-development)
+[Download](https://github.com/EduardoBojer98/sitecourier/releases/latest) · [Features](#-features) · [Quick start](#-quick-start) · [How it works](#-how-it-works) · [WP-CLI](#-wp-cli) · [Security](#-security) · [Development](#-development)
 
 </div>
 
@@ -50,7 +50,7 @@ Push, pull and clone sites between local, staging and production: no account, no
 - MySQL 5.7+ or MariaDB 10.3+.
 - HTTPS on the site being called.
 
-1. **Install** the release zip on **both** sites: *Plugins → Add New → Upload*, then activate.
+1. **Install** the [latest release zip](https://github.com/EduardoBojer98/sitecourier/releases/latest) (`sitecourier-x.y.z.zip`) on **both** sites: *Plugins → Add New → Upload*, then activate.
 2. **Create a key** on the site you want to connect *to* (usually live): *SiteCourier → Connect → Let another site connect*.
    - The key works once and expires after 15 minutes.
    - It grants read access by default.
