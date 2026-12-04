@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 . "$(dirname "$0")/lib.sh"
-P=/var/www/html/wp-content/plugins/siteferry/tests/e2e
+P=/var/www/html/wp-content/plugins/sitecourier/tests/e2e
 R=$RANDOM
 # reset fixtures so the scenario is repeatable
-for S in a b; do "$DEV/wp" $S eval 'foreach(array("Sync new on B","Seed post 5") as $n){ foreach(get_posts(array("title"=>$n,"post_type"=>"post","post_status"=>array("publish","trash","draft"),"numberposts"=>-1)) as $p) wp_delete_post($p->ID,true);} wp_insert_post(array("post_title"=>"Seed post 5","post_name"=>"seed-post-5","post_status"=>"publish")); delete_option("siteferry_sync_1_push");' >/dev/null 2>&1; done
+for S in a b; do "$DEV/wp" $S eval 'foreach(array("Sync new on B","Seed post 5") as $n){ foreach(get_posts(array("title"=>$n,"post_type"=>"post","post_status"=>array("publish","trash","draft"),"numberposts"=>-1)) as $p) wp_delete_post($p->ID,true);} wp_insert_post(array("post_title"=>"Seed post 5","post_name"=>"seed-post-5","post_status"=>"publish")); delete_option("sitecourier_sync_1_push");' >/dev/null 2>&1; done
 OUT=$(wpb eval-file $P/sync.php)
 wpb eval 'foreach(array(2,4) as $n){$p=get_page_by_path("seed-post-$n",OBJECT,"post"); wp_update_post(array("ID"=>$p->ID,"post_content"=>"B edit $n '$R' ".home_url("/z")));} wp_insert_post(array("post_title"=>"Sync new on B","post_name"=>"sync-new-on-b","post_status"=>"publish","post_content"=>home_url("/new"))); wp_delete_post(get_page_by_path("seed-post-5",OBJECT,"post")->ID,true);' >/dev/null
 wpa eval 'foreach(array(3,4) as $n){$p=get_page_by_path("seed-post-$n",OBJECT,"post"); wp_update_post(array("ID"=>$p->ID,"post_content"=>"A edit $n '$R'"));}' >/dev/null

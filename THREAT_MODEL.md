@@ -1,4 +1,4 @@
-# SiteFerry — Threat Model (STRIDE)
+# SiteCourier — Threat Model (STRIDE)
 
 Version 1, 2026-12-03. Re-review whenever an entry point is added.
 
@@ -14,8 +14,8 @@ Version 1, 2026-12-03. Re-review whenever an entry point is added.
 | Audit log | evidence; must not hold secrets |
 
 ## 2. Trust boundaries & entry points
-1. Browser → **Admin REST** `siteferry/v1/admin/*` (cookie + nonce + capability).
-2. Peer → **Remote REST** `siteferry/v1/remote/*` (HMAC signature + scope), and `remote/pair` (one-time code).
+1. Browser → **Admin REST** `sitecourier/v1/admin/*` (cookie + nonce + capability).
+2. Peer → **Remote REST** `sitecourier/v1/remote/*` (HMAC signature + scope), and `remote/pair` (one-time code).
 3. Driver → peer **outbound HTTP** (SSRF surface).
 4. **Remote data** → DB importer, file writer, replacer (untrusted input even from a paired peer).
 5. **WP-CLI** (shell user is trusted, same as wp-config editor).
@@ -26,7 +26,7 @@ Version 1, 2026-12-03. Re-review whenever an entry point is added.
 
 | # | STRIDE | Threat | Control |
 |---|---|---|---|
-| T1 | E | Non-admin (editor, shop manager, subscriber) calls admin routes | one `permission_callback` = `current_user_can(siteferry_capability)` on every admin route; automated test enumerates all routes as anon + subscriber + editor |
+| T1 | E | Non-admin (editor, shop manager, subscriber) calls admin routes | one `permission_callback` = `current_user_can(sitecourier_capability)` on every admin route; automated test enumerates all routes as anon + subscriber + editor |
 | T2 | S | CSRF against admin routes | `wp_rest` nonce required by core cookie auth; destructive jobs also need server-checked typed confirmation |
 | T3 | S/E | Compromised admin account | inherent (admin can already install plugins); production approval by a **second** admin optional; audit log |
 | T4 | S | Stolen pairing code | 15 min expiry, single use, 5 wrong tries burns it, per-IP rate limit, stored hashed, **owner must approve** request (shows the self-asserted name/URL plus the request IP); a request claiming the UUID of a non-revoked connection is refused |
@@ -38,7 +38,7 @@ Version 1, 2026-12-03. Re-review whenever an entry point is added.
 | T10 | E | Object injection via serialized data | `Replacer` never calls `unserialize()` |
 | T11 | I | Remote reads arbitrary files (`/etc/passwd`, `wp-config.php`) | reads limited to known roots under `wp-content`; same validator; `wp-config.php` never readable |
 | T12 | I | Backups/staging fetched over the web | random dir name, `.htaccess` deny, `index.php`, `web.config`; files not guessable; never in uploads |
-| T13 | S/I | SSRF: admin or peer makes us call internal services / cloud metadata | `wp_safe_remote_request`, no redirects, URL scheme/port checks, metadata IPs always blocked, private hosts only via wp-config `SITEFERRY_ALLOWED_HOSTS` |
+| T13 | S/I | SSRF: admin or peer makes us call internal services / cloud metadata | `wp_safe_remote_request`, no redirects, URL scheme/port checks, metadata IPs always blocked, private hosts only via wp-config `SITECOURIER_ALLOWED_HOSTS` |
 | T14 | I | Secrets in logs/errors | log API never takes headers/secrets; remote errors return generic messages; diagnostics redact |
 | T15 | D | Flood pair/remote endpoints, huge bodies | rate limits (per IP for pair, per key otherwise), body/chunk caps, rows per batch cap, job lock |
 | T16 | T | Partial import corrupts destination | temp tables + row-count check + one atomic `RENAME`; files staged then moved with backup |
@@ -50,11 +50,11 @@ Version 1, 2026-12-03. Re-review whenever an entry point is added.
 | T22 | I | Multisite/other blogs' tables leaked | multisite unsupported, activation refused |
 
 ## 4. Residual risks (accepted, documented)
-- **Any write scope is equivalent to administrator access plus code execution on the granting site.** `db:write` can replace `users`, `usermeta` and `options` (create an admin, change `active_plugins`; WordPress later unserializes imported options), `files:write` can place PHP code (only drop-ins, logs, caches and SiteFerry's own folders are refused), `backup` can restore any old backup. A pull or sync source likewise controls the data it sends. Grant write scopes only to peers you trust as much as the site itself; production sites should grant read scopes only and be pulled from.
+- **Any write scope is equivalent to administrator access plus code execution on the granting site.** `db:write` can replace `users`, `usermeta` and `options` (create an admin, change `active_plugins`; WordPress later unserializes imported options), `files:write` can place PHP code (only drop-ins, logs, caches and SiteCourier's own folders are refused), `backup` can restore any old backup. A pull or sync source likewise controls the data it sends. Grant write scopes only to peers you trust as much as the site itself; production sites should grant read scopes only and be pulled from.
 - Production approval, typed confirmation and env type are enforced by the driver site's admins; a single admin there can relabel an environment or turn approval off (logged).
 - Backups created by a peer's swap are pruned only by the receiving site's daily job and never when younger than 3 days, so a peer cannot quickly flush rollback history; disk use can grow meanwhile.
-- SSRF: public hosts are resolved once, every A/AAAA address must be public, and curl is pinned to the checked address. Hosts listed in `SITEFERRY_ALLOWED_HOSTS` skip the private-range check by design.
+- SSRF: public hosts are resolved once, every A/AAAA address must be public, and curl is pinned to the checked address. Hosts listed in `SITECOURIER_ALLOWED_HOSTS` skip the private-range check by design.
 - Two installs sharing one database: tables of a nested prefix (`wp_shop_` under `wp_`) are skipped when they look like a WordPress install; `sf*` work tables are not prefixed per install.
 - Rotating WordPress salts invalidates stored secrets (re-pair).
-- `SITEFERRY_ALLOWED_HOSTS` with plain HTTP exposes traffic on that network; for LAN/dev only.
+- `SITECOURIER_ALLOWED_HOSTS` with plain HTTP exposes traffic on that network; for LAN/dev only.
 - `.htaccess` is ignored by nginx; protection there relies on the random directory name and `index.php` (documented nginx rule in README).

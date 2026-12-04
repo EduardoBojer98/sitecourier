@@ -1,5 +1,5 @@
 <?php
-namespace SiteFerry;
+namespace SiteCourier;
 
 defined( 'ABSPATH' ) || exit;
 
@@ -35,12 +35,12 @@ class Profiles {
 		global $wpdb;
 		$name = substr( sanitize_text_field( $in['name'] ?? '' ), 0, 190 );
 		if ( '' === $name ) {
-			return new \WP_Error( 'siteferry_profile', __( 'Give the profile a name.', 'siteferry' ) );
+			return new \WP_Error( 'sitecourier_profile', __( 'Give the profile a name.', 'sitecourier' ) );
 		}
 		$params = (array) ( $in['params'] ?? array() );
 		$env    = Connections::get( (int) ( $params['env_id'] ?? 0 ) );
 		if ( ! $env || 'outgoing' !== $env['direction'] ) {
-			return new \WP_Error( 'siteferry_profile', __( 'Choose a connected environment.', 'siteferry' ) );
+			return new \WP_Error( 'sitecourier_profile', __( 'Choose a connected environment.', 'sitecourier' ) );
 		}
 		$schedule = isset( self::SCHEDULES[ $in['schedule'] ?? '' ] ) ? (string) ( $in['schedule'] ?? '' ) : '';
 		unset( $params['confirm'], $params['scheduled_confirm'], $params['scheduled_by'] );
@@ -48,7 +48,7 @@ class Profiles {
 			// Scheduling pre-authorises unattended runs, so it needs the same typed confirmation as a manual run.
 			$host = 'pull' === ( $params['direction'] ?? '' ) ? wp_parse_url( home_url(), PHP_URL_HOST ) : wp_parse_url( $env['url'], PHP_URL_HOST );
 			if ( strtolower( trim( (string) ( $in['confirm'] ?? '' ) ) ) !== strtolower( (string) $host ) ) {
-				return new \WP_Error( 'siteferry_confirm', sprintf( /* translators: %s host */ __( 'To schedule unattended runs, type the destination domain: %s', 'siteferry' ), $host ) );
+				return new \WP_Error( 'sitecourier_confirm', sprintf( /* translators: %s host */ __( 'To schedule unattended runs, type the destination domain: %s', 'sitecourier' ), $host ) );
 			}
 			$params['scheduled_confirm'] = $host;
 			$params['scheduled_by']      = get_current_user_id(); // Scheduled jobs count as created by this admin, so they cannot approve them.
@@ -92,7 +92,7 @@ class Profiles {
 		global $wpdb;
 		$p = self::get( $id );
 		if ( ! $p ) {
-			return new \WP_Error( 'siteferry_profile', 'Profile not found.' );
+			return new \WP_Error( 'sitecourier_profile', 'Profile not found.' );
 		}
 		$in               = $p['params'];
 		$in['type']       = 'migrate';

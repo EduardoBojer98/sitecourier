@@ -1,5 +1,5 @@
 <?php
-namespace SiteFerry;
+namespace SiteCourier;
 
 defined( 'ABSPATH' ) || exit;
 
@@ -11,13 +11,14 @@ class Settings {
 		'notify_success'      => false,
 		'notify_failure'      => true,
 		'rows_per_batch'      => 1000,
-		'chunk_bytes'         => 2097152,
+		'chunk_bytes'         => 4194304,
 		'time_budget'         => 20,
 		'mode'                => 'beginner',
+		'offsite_auto'        => array(),
 	);
 
 	public static function all() {
-		return array_merge( self::DEFAULTS, array_intersect_key( (array) get_option( 'siteferry_settings', array() ), self::DEFAULTS ) );
+		return array_merge( self::DEFAULTS, array_intersect_key( (array) get_option( 'sitecourier_settings', array() ), self::DEFAULTS ) );
 	}
 
 	public static function get( $k ) {
@@ -31,7 +32,9 @@ class Settings {
 				continue;
 			}
 			$d = self::DEFAULTS[ $k ];
-			if ( is_bool( $d ) ) {
+			if ( is_array( $d ) ) {
+				$s[ $k ] = array_values( array_filter( array_map( 'sanitize_key', (array) $v ), array( Offsite::class, 'get' ) ) );
+			} elseif ( is_bool( $d ) ) {
 				$s[ $k ] = (bool) $v;
 			} elseif ( is_int( $d ) ) {
 				$s[ $k ] = max( 1, (int) $v );
@@ -44,7 +47,7 @@ class Settings {
 		$s['chunk_bytes']    = min( Files::MAX_CHUNK, max( 65536, $s['chunk_bytes'] ) );
 		$s['rows_per_batch'] = min( 5000, $s['rows_per_batch'] );
 		$s['time_budget']    = min( 60, max( 5, $s['time_budget'] ) );
-		update_option( 'siteferry_settings', $s, false );
+		update_option( 'sitecourier_settings', $s, false );
 		return $s;
 	}
 }

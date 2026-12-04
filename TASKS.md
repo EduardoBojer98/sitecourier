@@ -25,7 +25,7 @@ Status keys: `[x]` done + tested · `[~]` in progress · `[ ]` open. A box is ti
 ## Phase 3 — Auth & connections
 - [x] Pairing code, pair request, approval, revoke
 - [x] HMAC signing, replay, rate limits, scopes
-- [x] SSRF/URL validation + `SITEFERRY_ALLOWED_HOSTS`
+- [x] SSRF/URL validation + `SITECOURIER_ALLOWED_HOSTS`
 - [x] Environments CRUD, client/project, diagnostics (ping)
 
 ## Phase 4 — Engine

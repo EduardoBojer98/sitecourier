@@ -1,5 +1,5 @@
 <?php
-namespace SiteFerry;
+namespace SiteCourier;
 
 /**
  * Literal search/replace that is safe for PHP-serialized data.

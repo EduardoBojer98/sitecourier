@@ -1,6 +1,6 @@
 <?php
 'cli' === PHP_SAPI || exit; // Dev/test script: never runs over HTTP.
-use SiteFerry\Sync;
+use SiteCourier\Sync;
 $r  = Sync::scan( 1, 'push', array( 'post' ) );
 $by = array();
 foreach ( $r['items'] as $i ) { $by[ $i['key'] ] = $i['action']; }

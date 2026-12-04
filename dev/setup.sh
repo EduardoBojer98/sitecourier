@@ -10,7 +10,7 @@ inst() { ./wp "$1" core install --url="http://site$1.localtest.me:$2" --title="S
 for s in a b; do
   ./wp $s user get editor >/dev/null 2>&1 || ./wp $s user create editor editor@example.test --role=editor --user_pass=editor
   ./wp $s user get sub >/dev/null 2>&1 || ./wp $s user create sub sub@example.test --role=subscriber --user_pass=sub
-  ./wp $s plugin activate siteferry
+  ./wp $s plugin activate sitecourier
   ./wp $s rewrite structure '/%postname%/' --hard >/dev/null
 done
 echo ready

@@ -1,5 +1,5 @@
 <?php
-namespace SiteFerry;
+namespace SiteCourier;
 
 defined( 'ABSPATH' ) || exit;
 
@@ -158,7 +158,7 @@ class Sync {
 		$types             = array_values( array_filter( $types, 'is_string' ) ) ?: array( 'post', 'page' );
 		$a                 = $src->call( 'sync_index', array( 'post_types' => $types ) );
 		$b                 = $dst->call( 'sync_index', array( 'post_types' => $types ) );
-		$base              = (array) get_option( "siteferry_sync_{$env_id}_{$direction}", array() );
+		$base              = (array) get_option( "sitecourier_sync_{$env_id}_{$direction}", array() );
 		$items             = array();
 		foreach ( $a as $k => $s ) {
 			$d  = $b[ $k ] ?? null;
@@ -188,7 +188,7 @@ class Sync {
 			}
 		}
 		$token = Security::token( 16 );
-		set_transient( 'siteferry_sync_' . $token, array( 'env' => (int) $env_id, 'dir' => $direction, 'types' => $types, 'items' => wp_list_pluck( $items, 'action', 'key' ) ), HOUR_IN_SECONDS );
+		set_transient( 'sitecourier_sync_' . $token, array( 'env' => (int) $env_id, 'dir' => $direction, 'types' => $types, 'items' => wp_list_pluck( $items, 'action', 'key' ) ), HOUR_IN_SECONDS );
 		return array( 'items' => $items, 'token' => $token, 'confirm_host' => self::dest_host( $env_id, $direction ), 'unsupported' => 'Comments, users, menus, media files and WooCommerce orders are not synced; IDs inside custom fields are not remapped.' );
 	}
 
@@ -202,13 +202,13 @@ class Sync {
 		if ( strtolower( trim( (string) $confirm ) ) !== self::dest_host( $env_id, $direction ) ) {
 			throw new \RuntimeException( 'To confirm, type the destination domain: ' . self::dest_host( $env_id, $direction ) );
 		}
-		$scan = get_transient( 'siteferry_sync_' . (string) $token );
+		$scan = get_transient( 'sitecourier_sync_' . (string) $token );
 		if ( ! $scan || (int) $scan['env'] !== (int) $env_id || $scan['dir'] !== $direction ) {
 			throw new \RuntimeException( 'Scan expired. Scan again.' );
 		}
 		list( $src, $dst, $env ) = self::sides( $env_id, $direction );
 		$rep                     = new Replacer( Replacer::pairs_for( $src->call( 'info' ), $dst->call( 'info' ) ) );
-		$base                    = (array) get_option( "siteferry_sync_{$env_id}_{$direction}", array() );
+		$base                    = (array) get_option( "sitecourier_sync_{$env_id}_{$direction}", array() );
 		$done                    = array( 'created' => 0, 'updated' => 0, 'trashed' => 0 );
 		foreach ( $chosen as $c ) {
 			$k   = (string) ( $c['key'] ?? '' );
@@ -248,8 +248,8 @@ class Sync {
 				$base[ $k ] = array( $x['hash'], $ib[ $k ]['hash'] );
 			}
 		}
-		update_option( "siteferry_sync_{$env_id}_{$direction}", $base, false );
-		delete_transient( 'siteferry_sync_' . $token );
+		update_option( "sitecourier_sync_{$env_id}_{$direction}", $base, false );
+		delete_transient( 'sitecourier_sync_' . $token );
 		Log::add( 'info', 'sync_applied', sprintf( 'Content sync (%s) with "%s": %d created, %d updated, %d trashed.', $direction, $env['name'], $done['created'], $done['updated'], $done['trashed'] ) );
 		return $done;
 	}

@@ -1,7 +1,7 @@
 <?php
 'cli' === PHP_SAPI || exit; // Dev/test script: never runs over HTTP.
 use PHPUnit\Framework\TestCase;
-use SiteFerry\Replacer;
+use SiteCourier\Replacer;
 
 class Obj { public $url = 'http://old.test/x'; public $n = array( 'http://old.test' ); }
 

@@ -1,5 +1,5 @@
 <?php
-namespace SiteFerry;
+namespace SiteCourier;
 
 defined( 'ABSPATH' ) || exit;
 
@@ -7,10 +7,10 @@ defined( 'ABSPATH' ) || exit;
 class Storage {
 
 	public static function dir() {
-		$name = get_option( 'siteferry_storage' );
-		if ( ! $name || ! preg_match( '/^siteferry-storage-[A-Za-z0-9]{16}$/', $name ) ) {
-			$name = 'siteferry-storage-' . wp_generate_password( 16, false );
-			update_option( 'siteferry_storage', $name, false );
+		$name = get_option( 'sitecourier_storage' );
+		if ( ! $name || ! preg_match( '/^(sitecourier|siteferry)-storage-[A-Za-z0-9]{16}$/', $name ) ) {
+			$name = 'sitecourier-storage-' . wp_generate_password( 16, false );
+			update_option( 'sitecourier_storage', $name, false );
 		}
 		return WP_CONTENT_DIR . '/' . $name;
 	}
@@ -18,7 +18,7 @@ class Storage {
 	public static function ensure() {
 		$dir = self::dir();
 		if ( ! is_dir( $dir ) && ! wp_mkdir_p( $dir ) ) {
-			throw new \RuntimeException( 'Cannot create the SiteFerry storage directory in wp-content.' );
+			throw new \RuntimeException( 'Cannot create the SiteCourier storage directory in wp-content.' );
 		}
 		@chmod( $dir, 0700 ); // phpcs:ignore WordPress.PHP.NoSilencedErrors -- best effort on hosts that refuse.
 		$guards = array(
@@ -47,7 +47,7 @@ class Storage {
 
 	/** Directories no API path may ever touch. */
 	public static function protected_dirs() {
-		$dirs = array( realpath( SITEFERRY_DIR ) );
+		$dirs = array( realpath( SITECOURIER_DIR ) );
 		$s    = realpath( self::dir() );
 		if ( $s ) {
 			$dirs[] = $s;

@@ -1,17 +1,17 @@
-/* SiteFerry admin dashboard. Vanilla ES2018, no build step. All DOM is built with h(); server data is only ever set as text. */
+/* SiteCourier admin dashboard. Vanilla ES2018, no build step. All DOM is built with h(); server data is only ever set as text. */
 (function () {
 	'use strict';
 
-	const SF = window.SiteFerry;
-	const app = document.getElementById('siteferry-app');
+	const SF = window.SiteCourier;
+	const app = document.getElementById('sitecourier-app');
 	if (!SF || !app || !window.wp || !window.wp.apiFetch) {
-		if (app) { app.textContent = 'SiteFerry could not start (missing scripts).'; }
+		if (app) { app.textContent = 'SiteCourier could not start (missing scripts).'; }
 		return;
 	}
-	const wrap = app.closest('.siteferry-wrap') || app;
+	const wrap = app.closest('.sitecourier-wrap') || app;
 
 	/* ---------- DOM helper ---------- */
-	const SAFE_ATTR = /^(id|class|type|name|placeholder|for|role|title|rows|cols|min|max|step|colspan|tabindex|autocomplete|rel|target|aria-[a-z-]+|data-[a-z-]+)$/;
+	const SAFE_ATTR = /^(id|class|type|name|placeholder|for|role|title|rows|cols|min|max|step|colspan|tabindex|autocomplete|rel|target|accept|aria-[a-z-]+|data-[a-z-]+)$/;
 	const PROPS = ['value', 'disabled', 'checked', 'readOnly', 'selected', 'required', 'open'];
 
 	/** Only http(s) URLs from `new URL()` are allowed as external hrefs; internal hash links start with "#/". */
@@ -79,7 +79,11 @@
 	function api(method, path, data) {
 		const o = { url: SF.root + path, method, headers: { 'X-WP-Nonce': SF.nonce } };
 		if (data !== undefined) { o.data = data; }
-		return window.wp.apiFetch(o);
+		return window.wp.apiFetch(o).then((r) => { if (r && r.relogin && r.id) { try { sessionStorage.setItem('sf_relogin_' + r.id, r.relogin); } catch (e) { /* private mode */ } } return r; });
+	}
+	async function upload(path, file) {
+		const fd = new FormData(); fd.append('file', file);
+		return window.wp.apiFetch({ url: SF.root + path, method: 'POST', headers: { 'X-WP-Nonce': SF.nonce }, body: fd });
 	}
 	const errMsg = (e) => (e && e.message) || 'Something went wrong.';
 	const errStatus = (e) => (e && e.data && e.data.status) || 0;
@@ -163,7 +167,7 @@
 	const table = (head, rows) => h('div', { class: 'sf-tablewrap' }, h('table', { class: 'sf-table' }, h('thead', null, h('tr', null, head.map((x) => h('th', { scope: 'col' }, x)))), h('tbody', null, rows)));
 	const tr = (...cells) => h('tr', null, cells.map((c) => h('td', null, c)));
 	const kv = (pairs) => h('dl', { class: 'sf-kv' }, pairs.filter((p) => p[1] !== undefined).map((p) => [h('dt', null, p[0]), h('dd', null, p[1] instanceof Node ? p[1] : fmt(p[1]))]));
-	const check = (lab, checked, onchange, extra) => h('label', { class: 'sf-check' }, h('input', Object.assign({ type: 'checkbox', checked: !!checked, onchange }, extra)), h('span', null, lab));
+	const check = (lab, checked, onchange, extra, help) => h('label', { class: 'sf-check' }, h('input', Object.assign({ type: 'checkbox', checked: !!checked, onchange }, extra)), h('span', null, lab, help ? h('span', { class: 'sf-help' }, help) : null));
 	const select = (opts, val, onchange, lab) => h('select', { class: 'sf-input', onchange, 'aria-label': lab }, opts.map((o) => { const v = Array.isArray(o) ? o[0] : o; const t = Array.isArray(o) ? o[1] : label(o); const el = h('option', { value: v }, t); el.selected = v === val; return el; }));
 	const page = (title, sub, ...kids) => [h('header', { class: 'sf-pagehead' }, h('h1', null, title), sub ? h('p', { class: 'sf-muted' }, sub) : null), kids];
 	const go = (hash) => { window.location.hash = hash; };
@@ -180,7 +184,7 @@
 		['history', 'History', 'Everything that happened'], ['settings', 'Settings', 'Preferences'], ['diagnostics', 'Diagnostics', 'Health checks'],
 	];
 	const main = h('main', { class: 'sf-main', id: 'sf-main', tabindex: '-1' });
-	const nav = h('nav', { class: 'sf-nav', 'aria-label': 'SiteFerry' });
+	const nav = h('nav', { class: 'sf-nav', 'aria-label': 'SiteCourier' });
 	const modeBox = h('div', { class: 'sf-mode', role: 'group', 'aria-label': 'Interface mode' });
 
 	function drawChrome(route) {
@@ -285,7 +289,7 @@
 				const env = await api('POST', '/environments/connect', { connection: f.connection.value.trim(), name: f.name.value.trim(), env_type: f.env_type.value, client: f.client.value.trim(), project: f.project.value.trim() });
 				f.connection.value = '';
 				const st2 = h('span', null, badge(env.status));
-				mount(after, notice('Request sent to ' + env.url + '. Approve it on the other site (SiteFerry > Dashboard), then check the status here.', 'info'), h('p', null, 'Status: ', st2),
+				mount(after, notice('Request sent to ' + env.url + '. Approve it on the other site (SiteCourier > Dashboard), then check the status here.', 'info'), h('p', null, 'Status: ', st2),
 					h('div', { class: 'sf-actions' }, btn('Check status', { kind: 'primary', attrs: { onclick: onclickRun(async () => { const r = await api('POST', '/environments/' + env.id + '/ping'); mount(st2, badge(r.status)); if (r.status === 'active') { toast('Connected.', 'success'); } else { toast(r.message || 'Still waiting for approval on the other site.'); } }) } }), link('Open environments', '#/environments')));
 			}); } },
 				field('Connection key', f.connection), field('Name', f.name, 'For example "Client staging".'), field('Type', f.env_type), field('Client (optional)', f.client), field('Project (optional)', f.project),
@@ -415,9 +419,11 @@
 		['db', 'Database only', 'Posts, pages, settings and users. No files.'],
 		['media', 'Media only', 'The uploads folder (images, PDFs...).'],
 		['themes_plugins', 'Themes & plugins', 'Code only. No content.'],
+		['custom', 'Custom selection', 'Pick tables, the active theme or other themes, and active, inactive or specific plugins.'],
 	];
+	const ROOT_HELP = { uploads: 'Images, PDFs and other files from the Media Library.', themes: 'Theme folders in wp-content/themes.', plugins: 'Plugin folders in wp-content/plugins. Activation state comes with the database.', 'mu-plugins': 'Must-use plugins that load automatically (wp-content/mu-plugins).', languages: 'Translation files for WordPress, themes and plugins.' };
 	let wiz = null;
-	const newWiz = () => ({ step: 1, env_id: 0, direction: 'pull', preset: 'everything', db: true, tsel: null, roots: { uploads: true, themes: true, plugins: true, 'mu-plugins': true, languages: true }, sub: { themes: null, plugins: null }, exclude: '', reps: [], rows: settings.rows_per_batch || 1000, chunkMb: Math.round((settings.chunk_bytes || 2097152) / 1048576 * 100) / 100, mirror: false, guids: false, profileId: 0, name: '', schedule: '', label: '' });
+	const newWiz = () => ({ step: 1, env_id: 0, direction: 'pull', preset: 'everything', db: true, tsel: null, roots: { uploads: true, themes: true, plugins: true, 'mu-plugins': true, languages: true }, sub: { themes: null, plugins: null }, pick: { themes: 'all', plugins: 'all' }, exclude: '', reps: [], rows: settings.rows_per_batch || 1000, chunkMb: Math.round((settings.chunk_bytes || 2097152) / 1048576 * 100) / 100, mirror: false, guids: false, profileId: 0, name: '', schedule: '', label: '' });
 	const inspectCache = {};
 
 	function components(w) {
@@ -440,7 +446,7 @@
 		const c = pr.components || {};
 		w.env_id = Number(pr.env_id) || 0; w.direction = pr.direction === 'push' ? 'push' : 'pull'; w.preset = 'custom'; w.db = !!c.db;
 		w.roots = {}; w.sub = { themes: null, plugins: null };
-		ROOTS.forEach((r) => { const v = (c.files || {})[r[0]]; w.roots[r[0]] = !!v; if (Array.isArray(v)) { w.sub[r[0]] = new Set(v); } });
+		ROOTS.forEach((r) => { const v = (c.files || {})[r[0]]; w.roots[r[0]] = !!v; if (Array.isArray(v)) { w.sub[r[0]] = new Set(v); w.pick[r[0]] = 'pick'; } });
 		w.pendingTables = Array.isArray(c.tables) ? c.tables : null;
 		w.exclude = (pr.exclude || []).join('\n'); w.reps = (pr.replacements || []).map((r) => [r[0], r[1]]);
 		const o = pr.options || {};
@@ -474,19 +480,19 @@
 		}
 		function step1() {
 			const s = sides();
-			const dirs = h('div', { class: 'sf-radios', role: 'radiogroup', 'aria-label': 'Direction' }, [['push', 'Copy this site to… (Push)', 'Send this site to the other environment.'], ['pull', 'Bring a site here (Pull)', 'Copy the other environment onto this site.']].map((d) => h('label', { class: 'sf-radio' }, h('input', { type: 'radio', name: 'dir', checked: w.direction === d[0], onchange: () => { w.direction = d[0]; w.tsel = null; draw(); } }), h('span', null, h('strong', null, d[1]), h('span', { class: 'sf-help' }, d[2])))));
-			return card('1. Source & destination', field('Other environment', select(envs.map((e) => [String(e.id), e.name + ' (' + hostOf(e.url) + ')']), String(w.env_id), (ev) => { w.env_id = Number(ev.target.value); w.tsel = null; draw(); }, 'Environment')), dirs,
+			const dirs = h('div', { class: 'sf-radios', role: 'radiogroup', 'aria-label': 'Direction' }, [['push', 'Copy this site to… (Push)', 'Send this site to the other environment.'], ['pull', 'Bring a site here (Pull)', 'Copy the other environment onto this site.']].map((d) => h('label', { class: 'sf-radio' }, h('input', { type: 'radio', name: 'dir', checked: w.direction === d[0], onchange: () => { w.direction = d[0]; w.tsel = null; w.sub = { themes: null, plugins: null }; w.pick = { themes: 'all', plugins: 'all' }; draw(); } }), h('span', null, h('strong', null, d[1]), h('span', { class: 'sf-help' }, d[2])))));
+			return card('1. Source & destination', field('Other environment', select(envs.map((e) => [String(e.id), e.name + ' (' + hostOf(e.url) + ')']), String(w.env_id), (ev) => { w.env_id = Number(ev.target.value); w.tsel = null; w.sub = { themes: null, plugins: null }; w.pick = { themes: 'all', plugins: 'all' }; draw(); }, 'Environment')), dirs,
 				h('div', { class: 'sf-flow' }, h('div', null, h('span', { class: 'sf-label' }, 'From'), h('strong', null, s.from)), h('span', { 'aria-hidden': 'true' }, '→'), h('div', { class: 'sf-flow__to' }, h('span', { class: 'sf-label' }, 'Will be overwritten'), h('strong', null, s.to))),
 				nav2(false, () => { w.step = 2; draw(); }));
 		}
 
-		function checklist(items, selSet, onChange) {
-			return h('div', { class: 'sf-checklist' }, items.map((it) => check(it, selSet.has(it), (ev) => { ev.target.checked ? selSet.add(it) : selSet.delete(it); onChange(); })));
+		function checklist(items, selSet, onChange, active) {
+			return h('div', { class: 'sf-checklist' }, items.map((it) => check(active && active.includes(it) ? [it, ' ', h('span', { class: 'sf-tag sf-tag--ok' }, 'active')] : it, selSet.has(it), (ev) => { ev.target.checked ? selSet.add(it) : selSet.delete(it); onChange(); })));
 		}
 		function step2() {
 			const simple = mode === 'beginner' && w.preset !== 'custom';
 			if (simple) {
-				return card('2. What to migrate', h('div', { class: 'sf-radios', role: 'radiogroup' }, PRESETS.map((x) => h('label', { class: 'sf-radio' }, h('input', { type: 'radio', name: 'preset', checked: w.preset === x[0], onchange: () => { w.preset = x[0]; } }), h('span', null, h('strong', null, x[1]), h('span', { class: 'sf-help' }, x[2]))))),
+				return card('2. What to migrate', h('div', { class: 'sf-radios', role: 'radiogroup' }, PRESETS.map((x) => h('label', { class: 'sf-radio' }, h('input', { type: 'radio', name: 'preset', checked: w.preset === x[0], onchange: () => { w.preset = x[0]; if (x[0] === 'custom') { draw(); } } }), h('span', null, h('strong', null, x[1]), h('span', { class: 'sf-help' }, x[2]))))),
 					nav2(true, () => { w.step = 3; draw(); }));
 			}
 			const adv = h('div');
@@ -500,27 +506,35 @@
 				const tbl = h('div');
 				const drawTables = () => mount(tbl, h('div', { class: 'sf-actions' }, btn('Select all', { attrs: { onclick: () => { w.tsel = new Set(tabs); drawTables(); } } }), btn('Select none', { attrs: { onclick: () => { w.tsel = new Set(); drawTables(); } } }), h('span', { class: 'sf-muted' }, w.tsel.size + ' of ' + tabs.length + ' tables')), checklist(tabs, w.tsel, () => {}));
 				drawTables();
-				const subset = (root, items) => {
+				// Themes: all / active (+ parent) / pick. Plugins: all / active / inactive / pick. Lists come from the source site.
+				const subset = (root, items, active, modes) => {
 					const box = h('div');
-					const d = () => { const all = !w.sub[root]; mount(box, h('div', { class: 'sf-radios' }, h('label', { class: 'sf-radio' }, h('input', { type: 'radio', name: 'sub-' + root, checked: all, onchange: () => { w.sub[root] = null; d(); } }), h('span', null, 'All ' + root)), h('label', { class: 'sf-radio' }, h('input', { type: 'radio', name: 'sub-' + root, checked: !all, onchange: () => { w.sub[root] = w.sub[root] || new Set(); d(); } }), h('span', null, 'Only selected'))), all ? null : checklist(items, w.sub[root], () => {})); };
+					const set = (m) => { w.pick[root] = m; w.sub[root] = m === 'all' ? null : m === 'active' ? new Set(active) : m === 'inactive' ? new Set(items.filter((x) => !active.includes(x))) : new Set(w.sub[root] || active); d(); };
+					const d = () => {
+						const m = w.pick[root];
+						mount(box, h('div', { class: 'sf-radios sf-radios--inline', role: 'radiogroup', 'aria-label': root }, modes.map((o) => h('label', { class: 'sf-radio' }, h('input', { type: 'radio', name: 'sub-' + root, checked: m === o[0], onchange: () => set(o[0]) }), h('span', null, o[1])))),
+							m === 'pick' ? checklist(items, w.sub[root], () => {}, active) : m !== 'all' ? h('p', { class: 'sf-help' }, w.sub[root].size ? 'Will copy: ' + [...w.sub[root]].join(', ') : 'Nothing matches on the source site.') : null);
+					};
 					d(); return box;
 				};
 				const themes = src.themes || [];
 				const plugins = [...new Set((src.plugins || []).map((x) => String(x).split('/')[0]))];
-				mount(adv, h('fieldset', { class: 'sf-fieldset' }, h('legend', null, 'Database'), check('Include the database', w.db, (ev) => { w.db = ev.target.checked; tbl.hidden = !w.db; }), (tbl.hidden = !w.db, tbl)),
-					h('fieldset', { class: 'sf-fieldset' }, h('legend', null, 'Files'), ROOTS.map((r) => h('div', null, check(r[1], w.roots[r[0]], (ev) => { w.roots[r[0]] = ev.target.checked; }), r[0] === 'themes' ? h('details', null, h('summary', null, 'Choose specific themes'), subset('themes', themes)) : r[0] === 'plugins' ? h('details', null, h('summary', null, 'Choose specific plugins'), subset('plugins', plugins)) : null))));
+				const actThemes = [...new Set([src.stylesheet, src.template].filter(Boolean))];
+				const actPlugins = [...new Set((src.active || []).map((x) => String(x).split('/')[0]))];
+				mount(adv, h('fieldset', { class: 'sf-fieldset' }, h('legend', null, 'Database'), check('Include the database', w.db, (ev) => { w.db = ev.target.checked; tbl.hidden = !w.db; }, null, 'Posts, pages, users, settings and plugin data. Untick tables you want to keep as they are on the destination.'), (tbl.hidden = !w.db, tbl)),
+					h('fieldset', { class: 'sf-fieldset' }, h('legend', null, 'Files'), ROOTS.map((r) => h('div', null, check(r[1], w.roots[r[0]], (ev) => { w.roots[r[0]] = ev.target.checked; }, null, ROOT_HELP[r[0]]), r[0] === 'themes' ? h('div', { class: 'sf-sub' }, subset('themes', themes, actThemes, [['all', 'All themes'], ['active', 'Active theme only'], ['pick', 'Choose themes']])) : r[0] === 'plugins' ? h('div', { class: 'sf-sub' }, subset('plugins', plugins, actPlugins, [['all', 'All plugins'], ['active', 'Active plugins'], ['inactive', 'Inactive plugins'], ['pick', 'Choose plugins']])) : null))));
 			};
 			const rep = h('div');
 			const drawReps = () => mount(rep, w.reps.map((r, i) => h('div', { class: 'sf-row' }, h('input', { class: 'sf-input', type: 'text', placeholder: 'Find', 'aria-label': 'Replace from', value: r[0], oninput: (ev) => { r[0] = ev.target.value; } }), h('input', { class: 'sf-input', type: 'text', placeholder: 'Replace with', 'aria-label': 'Replace with', value: r[1], oninput: (ev) => { r[1] = ev.target.value; } }), btn('Remove', { attrs: { onclick: () => { w.reps.splice(i, 1); drawReps(); } } }))), btn('Add replacement', { attrs: { onclick: () => { w.reps.push(['', '']); drawReps(); } } }));
 			drawReps();
 			const ex = h('textarea', { class: 'sf-input sf-mono', rows: 3, placeholder: 'wp-content/uploads/cache/**\n*.log', oninput: (ev) => { w.exclude = ev.target.value; } }); ex.value = w.exclude;
-			mount(extra, field('Exclude files (one pattern per line)', ex), h('fieldset', { class: 'sf-fieldset' }, h('legend', null, 'Extra replacements (find and replace in the database)'), h('p', { class: 'sf-help' }, 'Site addresses are replaced automatically.'), rep),
+			mount(extra, field('Exclude files (one pattern per line)', ex, 'Paths relative to the site root. * matches inside a folder, ** across folders. Caches, logs and other backups are always skipped.'), h('fieldset', { class: 'sf-fieldset' }, h('legend', null, 'Extra replacements (find and replace in the database)'), h('p', { class: 'sf-help' }, 'Site addresses (http/https, escaped and serialized forms) are replaced automatically. Add anything else here, e.g. an old email domain.'), rep),
 				h('fieldset', { class: 'sf-fieldset' }, h('legend', null, 'Options'),
-					field('Rows per batch', h('input', { class: 'sf-input', type: 'number', min: 10, max: 5000, value: w.rows, oninput: (ev) => { w.rows = ev.target.value; } })), field('Upload chunk size (MB)', h('input', { class: 'sf-input', type: 'number', min: 0.0625, step: 'any', value: w.chunkMb, oninput: (ev) => { w.chunkMb = ev.target.value; } })),
-					check('Mirror deletions (delete files on the destination that do not exist on the source)', w.mirror, (ev) => { w.mirror = ev.target.checked; }), check('Also replace GUIDs', w.guids, (ev) => { w.guids = ev.target.checked; })));
+					field('Rows per batch', h('input', { class: 'sf-input', type: 'number', min: 10, max: 5000, value: w.rows, oninput: (ev) => { w.rows = ev.target.value; } }), 'Database rows sent per request. Higher is faster; lower it only if the other host times out or runs out of memory.'), field('Transfer chunk size (MB)', h('input', { class: 'sf-input', type: 'number', min: 0.0625, max: 4, step: 'any', value: w.chunkMb, oninput: (ev) => { w.chunkMb = ev.target.value; } }), 'Data per request, up to 4 MB. Small files are bundled together up to this size, big files are split into pieces of it. Lower it only if the host rejects large requests.'),
+					check('Mirror deletions', w.mirror, (ev) => { w.mirror = ev.target.checked; }, null, 'Delete files on the destination that do not exist on the source. They are backed up first.'), check('Also replace GUIDs', w.guids, (ev) => { w.guids = ev.target.checked; }, null, 'Rewrite post GUIDs to the new address. Usually leave off: feed readers use GUIDs as permanent IDs.')));
 			if (w.preset !== 'custom') { w.preset = 'custom'; }
 			loadInspect();
-			return card('2. What to migrate', mode === 'beginner' ? notice('This profile uses custom settings, so the advanced options are shown.') : null, adv, extra, nav2(true, () => { const c = components(w); if (!c.db && !Object.keys(c.files).length) { throw new Error('Select at least one thing to migrate.'); } if (c.db && c.tables && !c.tables.length) { throw new Error('Select at least one table or turn the database off.'); } w.step = 3; draw(); }));
+			return card('2. What to migrate', mode === 'beginner' ? notice(w.profileId ? 'This profile uses custom settings, so the advanced options are shown.' : 'Custom selection: choose exactly what to copy.') : null, adv, extra, nav2(true, () => { const c = components(w); if (!c.db && !Object.keys(c.files).length) { throw new Error('Select at least one thing to migrate.'); } if (c.db && c.tables && !c.tables.length) { throw new Error('Select at least one table or turn the database off.'); } ['themes', 'plugins'].forEach((r) => { if (w.roots[r] && w.pick[r] !== 'all' && w.sub[r] && !w.sub[r].size) { throw new Error('No ' + r + ' selected. Choose at least one or untick ' + r + '.'); } }); w.step = 3; draw(); }));
 		}
 
 		function summary() {
@@ -621,6 +635,8 @@
 			if (['paused', 'failed'].includes(st)) { a.push(act('resume', 'Resume', 'primary')); }
 			if (st === 'awaiting_approval') { a.push(act('approve', 'Approve', 'primary')); }
 			if (!FINAL.includes(st) && !written) { a.push(btn('Cancel job', { kind: 'danger', attrs: { onclick: () => typedModal({ title: 'Cancel job', text: 'Stop this job and clean up temporary files?', expected: 'cancel', label: 'Cancel job', onConfirm: async () => { job = Object.assign(job, await api('POST', '/jobs/' + id + '/cancel')); actKey = ''; refresh(); } }) } })); }
+			if (job.type === 'export' && st === 'completed' && !(job.params && job.params.remove_zip)) { a.push(link('Download zip', SF.root + '/jobs/' + id + '/download?_wpnonce=' + encodeURIComponent(SF.nonce), 'primary')); }
+			if (job.type === 'import' && st === 'completed' && job.report && job.report.backup_id) { a.push(link('Go to backups', '#/backups', 'primary')); }
 			if (job.type === 'migrate' && job.report && job.report.backup_id && !job.dry_run) {
 				const env = envs.find((e) => e.id === Number(job.env_id)), host = destHost(env, job.params.direction);
 				a.push(btn('Roll back', { kind: 'danger', attrs: { onclick: () => typedModal({ title: 'Roll back', text: 'Restore ' + host + ' to the backup taken before this job. Newer changes there are lost.', expected: host, label: 'Roll back', onConfirm: async (v) => { const j = await api('POST', '/jobs/' + id + '/rollback', { confirm: v }); go('#/jobs/' + j.id); } }) } }));
@@ -631,7 +647,7 @@
 		function drawDetail() {
 			const r = job.report || {}, out = [];
 			if (r.source) { out.push(kv([row('Source', r.source), row('Destination', r.destination)].filter(Boolean))); }
-			const pairs = [row('Backup taken', r.backup_id ? '#' + r.backup_id + (r.backup_verified || r.verified ? ' (verified)' : ' (not verified)') : null), row('Replacements made', r.replacements_made), row('Files installed', r.files_installed), row('Files replaced', r.files_replaced), row('Files deleted', r.files_deleted), r.files ? row('Files to transfer', r.files.to_transfer + ' (' + bytes(r.files.bytes) + ')' + (r.files.to_delete ? ', ' + (Array.isArray(r.files.to_delete) ? r.files.to_delete.length : r.files.to_delete) + ' to delete' : '')) : null, row('Estimated database size', r.db_bytes_estimated ? bytes(r.db_bytes_estimated) : null), row('Skipped serialized values', r.serialized_skipped)].filter(Boolean);
+			const pairs = [row('Backup taken', r.backup_id ? '#' + r.backup_id + (r.backup_verified || r.verified ? ' (verified)' : ' (not verified)') : null), row('Replacements made', r.replacements_made), row('Files installed', r.files_installed), row('Files replaced', r.files_replaced), row('Files deleted', r.files_deleted), r.files ? row('Files to transfer', r.files.to_transfer + ' (' + bytes(r.files.bytes) + ')' + (r.files.to_delete ? ', ' + (Array.isArray(r.files.to_delete) ? r.files.to_delete.length : r.files.to_delete) + ' to delete' : '')) : null, row('Estimated database size', r.db_bytes_estimated ? bytes(r.db_bytes_estimated) : null), row('Zip size', r.zip_bytes ? bytes(r.zip_bytes) : null), row('Copied to', (r.uploaded || []).join(', ')), row('Skipped serialized values', r.serialized_skipped)].filter(Boolean);
 			if (pairs.length) { out.push(kv(pairs)); }
 			if (r.warnings && r.warnings.length) { out.push(h('h3', null, 'Warnings'), h('ul', { class: 'sf-list' }, r.warnings.map((x) => h('li', null, badge('warning'), ' ', x)))); }
 			if (r.validation && r.validation.length) { out.push(h('h3', null, 'Validation'), h('ul', { class: 'sf-list' }, r.validation.map((x) => h('li', null, x)))); }
@@ -648,11 +664,18 @@
 		function refresh() {
 			drawHead(); drawBars(); drawActions(); drawDetail();
 			const pr = job.progress || {};
-			mount(prog, label(job.status) + ' — ' + label(job.stage) + (pr.bytes_total > 0 ? ', ' + Math.floor(pr.bytes_done / pr.bytes_total * 100) + '% of data' : ''));
+			mount(prog, label(job.status) + ' — ' + label(job.stage) + (pr.bytes_total > 0 && !job.dry_run ? ', ' + Math.floor(pr.bytes_done / pr.bytes_total * 100) + '% of data' : ''), pr.current && !FINAL.includes(job.status) ? h('span', { class: 'sf-help sf-mono sf-break' }, 'Now: ' + pr.current) : null);
 		}
 		function authLost(e) {
 			const s = errStatus(e);
 			if ((s === 401 || s === 403) && job.params && job.params.direction === 'pull') {
+				let tok = null; try { tok = sessionStorage.getItem('sf_relogin_' + id); sessionStorage.removeItem('sf_relogin_' + id); } catch (x) { /* private mode */ }
+				if (tok) {
+					mount(msg, notice('The database was replaced. Signing you back in…', 'info'));
+					const fd = new FormData(); fd.append('action', 'sitecourier_relogin'); fd.append('token', tok);
+					fetch(SF.ajax, { method: 'POST', body: fd, credentials: 'same-origin' }).then((r) => r.json()).then((r) => { if (r && r.success) { location.reload(); } else { mount(msg, notice((r && r.data && r.data.message) || 'Please log in again.', 'warn'), h('p', null, h('a', { class: 'sf-btn sf-btn--primary', href: SF.site.home.replace(/\/$/, '') + '/wp-login.php' }, 'Go to login'))); } }).catch(() => {});
+					return true;
+				}
 				const lg = safeUrl(SF.site.home.replace(/\/$/, '') + '/wp-login.php');
 				mount(msg, notice("This site's database was replaced. Log in again with an account from the source site.", 'info'), lg ? h('p', null, h('a', { class: 'sf-btn sf-btn--primary', href: lg }, 'Go to login')) : null);
 				return true;
@@ -705,8 +728,18 @@
 	}
 
 	/* ====================== Backups ====================== */
+	function pickTargets(targets, onPick) {
+		const sel = new Set(targets.filter((t) => t.connected).map((t) => t.id));
+		modal('Copy to offsite storage', h('div', null, h('p', null, 'Choose where to upload the backup zip.'), targets.map((t) => check(t.name + ' (' + (OFFSITE[t.type] ? OFFSITE[t.type][0] : t.type) + ')', sel.has(t.id), (ev) => { ev.target.checked ? sel.add(t.id) : sel.delete(t.id); }, t.connected ? null : { disabled: true }, t.connected ? null : 'Not connected yet (Settings → Offsite storage).'))),
+			(close) => { const ok = h('button', { type: 'button', class: 'sf-btn sf-btn--primary' }, 'Upload'); ok.addEventListener('click', () => run(ok, async () => { if (!sel.size) { throw new Error('Choose at least one storage.'); } await onPick([...sel]); close(); })); return [h('button', { type: 'button', class: 'sf-btn', onclick: close }, 'Cancel'), ok]; });
+	}
+	function offsiteFiles(t) {
+		const box = h('div', null, h('p', { class: 'sf-muted' }, 'Loading…'));
+		api('GET', '/offsite/' + t.id + '/files').then((files) => mount(box, files.length ? table(['File', 'Size', 'Uploaded', ''], files.map((f) => tr(h('span', { class: 'sf-break' }, f.name), bytes(f.size), when(f.modified), btn('Import', { attrs: { title: 'Download this zip and add it to the backup list. Nothing is restored until you click Restore.', onclick: onclickRun(async () => { const j = await api('POST', '/jobs', { type: 'import', from: { target: t.id, id: f.id } }); go('#/jobs/' + j.id); }) } })))) : h('p', { class: 'sf-muted' }, 'No backup zips there yet.'))).catch((e) => mount(box, notice(errMsg(e), 'danger')));
+		return box;
+	}
 	async function backups() {
-		const list = await api('GET', '/backups');
+		const [list, targets] = await Promise.all([api('GET', '/backups'), api('GET', '/offsite').catch(() => [])]);
 		const reload = () => render();
 		const rootSel = new Set(['themes', 'plugins', 'mu-plugins']);
 		let db = true;
@@ -715,10 +748,17 @@
 			h('div', { class: 'sf-actions' }, btn('Create backup', { kind: 'primary', attrs: { onclick: onclickRun(async () => { if (!db && !rootSel.size) { throw new Error('Choose something to back up.'); } const j = await api('POST', '/jobs', { type: 'backup', db, roots: [...rootSel] }); go('#/jobs/' + j.id); }) } })));
 		const rows = list.map((b) => tr('#' + b.id, label(b.kind), b.label || '-', when(b.created_at), badge(b.verified ? 'verified' : 'pending', b.verified ? 'success' : 'warn'), String((b.tables || []).length), b.files ? Number(b.files.files || 0).toLocaleString() + ' (' + bytes(b.files.bytes) + ')' : '0', badge(b.status),
 			h('div', { class: 'sf-actions sf-actions--wrap' },
+				b.status === 'available' ? btn('Download zip', { attrs: { title: 'Build a portable zip of this backup (database + files) to download or import on another site.', onclick: onclickRun(async () => { const j = await api('POST', '/jobs', { type: 'export', backup_id: b.id }); go('#/jobs/' + j.id); }) } }) : null,
+				b.status === 'available' && targets.length ? btn('Copy offsite', { attrs: { title: 'Upload this backup to your offsite storage.', onclick: () => pickTargets(targets, async (ids) => { const j = await api('POST', '/jobs', { type: 'export', backup_id: b.id, upload_to: ids, remove_zip: true }); go('#/jobs/' + j.id); }) } }) : null,
 				btn('Verify', { attrs: { onclick: onclickRun(async () => { const r = await api('POST', '/backups/' + b.id + '/verify'); toast('Backup #' + b.id + (r.verified ? ' is verified.' : ' failed verification.'), r.verified ? 'success' : 'error'); reload(); }) } }),
 				btn('Restore', { kind: 'danger', attrs: { onclick: () => typedModal({ title: 'Restore backup #' + b.id, text: 'This replaces the current database and files of this site with the backup.', expected: SF.site.host, label: 'Restore', onConfirm: async (v) => { const j = await api('POST', '/jobs', { type: 'restore', backup_id: b.id, confirm: v }); go('#/jobs/' + j.id); } }) } }),
 				btn('Delete', { kind: 'danger', attrs: { onclick: () => typedModal({ title: 'Delete backup #' + b.id, text: 'This permanently deletes the backup.', expected: 'delete', label: 'Delete', onConfirm: async () => { await api('DELETE', '/backups/' + b.id, { confirm: 'delete' }); reload(); } }) } }))));
-		return page('Backups', 'SiteFerry takes one automatically before every migration.', create, card('Your backups', list.length ? table(['ID', 'Kind', 'Label', 'Created', 'Verified', 'Tables', 'Files', 'Status', 'Actions'], rows) : empty('No backups yet. Create one above.')));
+		const file = h('input', { type: 'file', accept: '.zip,application/zip', class: 'sf-input' });
+		const imp = card('Import a backup', h('p', { class: 'sf-muted' }, 'Upload a SiteCourier backup zip (from "Download zip" on any site). It is added to the list below; nothing changes until you click Restore.'),
+			field('Backup zip', file, 'Max upload size on this server: ' + bytes(SF.max_upload) + '. For bigger files, copy them to offsite storage and import from there.'),
+			h('div', { class: 'sf-actions' }, btn('Upload and import', { kind: 'primary', attrs: { onclick: onclickRun(async () => { if (!file.files[0]) { throw new Error('Choose a zip file first.'); } const j = await upload('/backups/import', file.files[0]); go('#/jobs/' + j.id); }) } })));
+		const remote = targets.filter((t) => t.connected).map((t) => card('In ' + t.name, offsiteFiles(t)));
+		return page('Backups', 'SiteCourier takes one automatically before every migration.', create, imp, card('Your backups', list.length ? table(['ID', 'Kind', 'Label', 'Created', 'Verified', 'Tables', 'Files', 'Status', 'Actions'], rows) : empty('No backups yet. Create one above.')), remote);
 	}
 
 	/* ====================== Profiles ====================== */
@@ -769,7 +809,42 @@
 			field('Notification email', f.notify_email), lbl(f.notify_success, 'Email me when a job finishes'), lbl(f.notify_failure, 'Email me when a job fails'),
 			mode === 'advanced' ? [field('Rows per batch', f.rows_per_batch, 'Max 5000.'), field('Upload chunk size (MB)', f.chunk_mb), field('Time budget per step (seconds)', f.time_budget, 'Between 5 and 60. Lower it on slow hosts.')] : h('p', { class: 'sf-help' }, 'Switch to Advanced mode to change batch size, chunk size and time budget.'),
 			h('div', { class: 'sf-actions' }, h('button', { type: 'submit', class: 'sf-btn sf-btn--primary' }, 'Save settings'))),
-			h('p', { class: 'sf-privacy' }, 'SiteFerry sends no telemetry. It only talks to sites you connect.')));
+			h('p', { class: 'sf-privacy' }, 'SiteCourier sends no telemetry. It only talks to sites you connect.')), await offsiteCard(s));
+	}
+
+	const OFFSITE = {
+		gdrive: ['Google Drive', 'In Google Cloud Console create an OAuth client (type "Web application"), enable the Google Drive API and add the redirect URI below. SiteCourier only sees files it created.', [['client_id', 'Client ID'], ['client_secret', 'Client secret', true]]],
+		dropbox: ['Dropbox', 'In the Dropbox App Console create an app ("App folder" access, files.content.write + files.content.read) and add the redirect URI below.', [['client_id', 'App key'], ['client_secret', 'App secret', true]]],
+		s3: ['S3-compatible', 'Amazon S3, Backblaze B2, Cloudflare R2, Wasabi, DigitalOcean Spaces or MinIO. Use a key that can only access this bucket.', [['endpoint', 'Endpoint (leave empty for Amazon S3)', false, 'e.g. https://s3.eu-central-003.backblazeb2.com or https://<account>.r2.cloudflarestorage.com'], ['region', 'Region', false, 'e.g. eu-central-1. R2: auto.'], ['bucket', 'Bucket'], ['access_key', 'Access key ID'], ['secret_key', 'Secret access key', true], ['prefix', 'Folder in the bucket', false, 'Optional, e.g. backups/mysite']]],
+		webdav: ['WebDAV', 'Nextcloud, ownCloud, Synology/QNAP NAS or any WebDAV server. Nextcloud: use an app password.', [['url', 'Folder address', false, 'e.g. https://cloud.example.com/remote.php/dav/files/me/Backups'], ['username', 'Username'], ['password', 'Password', true]]],
+	};
+	async function offsiteCard(s) {
+		const list = await api('GET', '/offsite').catch(() => []);
+		const q = parseHash().query;
+		const auto = new Set(s.offsite_auto || []);
+		const form = h('div');
+		const drawForm = (t) => {
+			const type = t ? t.type : (form.dataset.type || 'gdrive'), def = OFFSITE[type], vals = {};
+			const name = h('input', { class: 'sf-input', type: 'text', value: t ? t.name : def[0] });
+			mount(form, h('fieldset', { class: 'sf-fieldset' }, h('legend', null, t ? 'Edit ' + t.name : 'Add storage'),
+				t ? null : field('Type', select(Object.keys(OFFSITE).map((k) => [k, OFFSITE[k][0]]), type, (ev) => { form.dataset.type = ev.target.value; drawForm(null); }, 'Storage type')),
+				h('p', { class: 'sf-help' }, def[1]),
+				['gdrive', 'dropbox'].includes(type) ? field('Redirect URI', h('input', { class: 'sf-input sf-mono', type: 'text', readOnly: true, value: SF.admin_page }), 'Paste this into the app settings at ' + def[0] + '.') : null,
+				field('Name', name, 'Shown in SiteCourier only.'),
+				def[2].map((d) => { const i = h('input', { class: 'sf-input', type: d[2] ? 'password' : 'text', autocomplete: 'off', value: t ? (t.fields[d[0]] || '') : '' }); vals[d[0]] = i; return field(d[1], i, d[3] || (d[2] && t ? 'Leave as is to keep the saved value.' : null)); }),
+				h('div', { class: 'sf-actions' }, btn(t ? 'Save' : 'Add storage', { kind: 'primary', attrs: { onclick: onclickRun(async () => { const fields = {}; Object.keys(vals).forEach((k) => { fields[k] = vals[k].value; }); await api('POST', '/offsite', { id: t ? t.id : '', type, name: name.value, fields }); toast('Storage saved.', 'success'); render(); }) } }), t ? btn('Cancel', { attrs: { onclick: () => drawForm(null) } }) : null)));
+		};
+		drawForm(null);
+		const rows = list.map((t) => tr(h('strong', null, t.name), OFFSITE[t.type] ? OFFSITE[t.type][0] : t.type, badge(!t.connected ? 'not connected' : ['gdrive', 'dropbox'].includes(t.type) ? 'connected' : 'configured', t.connected ? 'success' : 'warn'),
+			check('Auto', auto.has(t.id), (ev) => { ev.target.checked ? auto.add(t.id) : auto.delete(t.id); run(null, async () => { settings = await api('POST', '/settings', { offsite_auto: [...auto] }); toast('Saved.', 'success'); }); }, { 'aria-label': 'Copy every new backup to ' + t.name }),
+			h('div', { class: 'sf-actions sf-actions--wrap' },
+				['gdrive', 'dropbox'].includes(t.type) ? btn(t.connected ? 'Reconnect' : 'Connect', { kind: t.connected ? null : 'primary', attrs: { onclick: onclickRun(async () => { const r = await api('POST', '/offsite/' + t.id + '/authorize'); const u = safeUrl(r.url); if (u) { location.href = u; } }) } }) : null,
+				t.connected ? btn('Test', { attrs: { onclick: onclickRun(async () => { const f = await api('GET', '/offsite/' + t.id + '/files'); toast(t.name + ' works (' + f.length + ' backup zip(s) there).', 'success'); }) } }) : null,
+				btn('Edit', { attrs: { onclick: () => drawForm(t) } }),
+				btn('Delete', { kind: 'danger', attrs: { onclick: () => typedModal({ title: 'Remove ' + t.name, text: 'SiteCourier forgets this storage. Files already uploaded stay there.', expected: 'delete', label: 'Remove', onConfirm: async () => { await api('DELETE', '/offsite/' + t.id); render(); } }) } }))));
+		return card('Offsite storage', h('p', { class: 'sf-muted' }, 'Keep copies of your backups somewhere other than this server. Tick "Auto" to upload every new backup automatically.'),
+			q.get('offsite') === '1' ? notice('Storage connected.', 'success') : q.get('offsite') === '0' ? notice('Connecting failed. Check the client ID, secret and redirect URI, then try again (details in History).', 'danger') : null,
+			list.length ? table(['Name', 'Type', 'Status', 'Copy new backups', 'Actions'], rows) : h('p', { class: 'sf-muted' }, 'No offsite storage yet.'), form);
 	}
 
 	/* ====================== Diagnostics ====================== */
@@ -784,9 +859,8 @@
 	}
 
 	/* ====================== boot ====================== */
-	const siteBadge = typeBadge(SF.site.env_type);
 	mount(app,
-		h('header', { class: 'sf-top' }, h('a', { class: 'sf-brand', href: '#/' }, 'SiteFerry'), h('span', { class: 'sf-site' }, SF.site.name || SF.site.host), siteBadge, h('span', { class: 'sf-spacer' }), modeBox),
+		h('header', { class: 'sf-top' }, h('a', { class: 'sf-brand', href: '#/' }, 'SiteCourier'), h('span', { class: 'sf-site' }, SF.site.name || SF.site.host), h('span', { class: 'sf-spacer' }), modeBox),
 		h('div', { class: 'sf-body' }, nav, main), toasts);
 
 	api('GET', '/settings').then((s) => { settings = s; mode = s.mode === 'advanced' ? 'advanced' : 'beginner'; }).catch(fail).then(() => {

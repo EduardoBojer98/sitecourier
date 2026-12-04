@@ -5,7 +5,7 @@ x-wp: &wp
   volumes: []
 x-cfg: &cfg |
   define('WP_ENVIRONMENT_TYPE', 'local');
-  define('SITEFERRY_ALLOWED_HOSTS', 'sitea.localtest.me,siteb.localtest.me');
+  define('SITECOURIER_ALLOWED_HOSTS', 'sitea.localtest.me,siteb.localtest.me');
   define('WP_DEBUG_LOG', true); define('WP_DEBUG_DISPLAY', false); define('AUTOMATIC_UPDATER_DISABLED', true);
   if (in_array($$_SERVER['HTTP_HOST'] ?? '', array('localhost:8081','localhost:8082'), true)) { define('WP_HOME', 'http://' . $$_SERVER['HTTP_HOST']); define('WP_SITEURL', WP_HOME); } // Browser UI testing only.
 services:
@@ -21,14 +21,14 @@ services:
     <<: *wp
     command: bash -c "sed -i -e 's/^Listen 80$$/Listen 8081/' -e 's/:80>/:8081>/' /etc/apache2/ports.conf /etc/apache2/sites-enabled/000-default.conf && exec docker-entrypoint.sh apache2-foreground"
     environment: { WORDPRESS_DB_HOST: db-a, WORDPRESS_DB_USER: wp, WORDPRESS_DB_PASSWORD: devpass, WORDPRESS_DB_NAME: wp, WORDPRESS_TABLE_PREFIX: wp_, WORDPRESS_DEBUG: 1, WORDPRESS_CONFIG_EXTRA: *cfg }
-    volumes: [wp-a:/var/www/html, ../:/var/www/html/wp-content/plugins/siteferry:ro]
+    volumes: [wp-a:/var/www/html, ../:/var/www/html/wp-content/plugins/sitecourier:ro]
     ports: ["8081:8081"]
     networks: { net-a: { aliases: [sitea.localtest.me] } }
   site-b:
     <<: *wp
     command: bash -c "sed -i -e 's/^Listen 80$$/Listen 8082/' -e 's/:80>/:8082>/' /etc/apache2/ports.conf /etc/apache2/sites-enabled/000-default.conf && exec docker-entrypoint.sh apache2-foreground"
     environment: { WORDPRESS_DB_HOST: db-b, WORDPRESS_DB_USER: wp, WORDPRESS_DB_PASSWORD: devpass, WORDPRESS_DB_NAME: wp, WORDPRESS_TABLE_PREFIX: bx_, WORDPRESS_DEBUG: 1, WORDPRESS_CONFIG_EXTRA: *cfg }
-    volumes: [wp-b:/var/www/html, ../:/var/www/html/wp-content/plugins/siteferry:ro]
+    volumes: [wp-b:/var/www/html, ../:/var/www/html/wp-content/plugins/sitecourier:ro]
     ports: ["8082:8082"]
     networks: { net-b: { aliases: [siteb.localtest.me] } }
   gateway:
@@ -39,14 +39,14 @@ services:
     image: wordpress:cli-php8.1
     user: "33:33"
     environment: { WORDPRESS_DB_HOST: db-a, WORDPRESS_DB_USER: wp, WORDPRESS_DB_PASSWORD: devpass, WORDPRESS_DB_NAME: wp, WORDPRESS_TABLE_PREFIX: wp_, WORDPRESS_DEBUG: 1, WORDPRESS_CONFIG_EXTRA: *cfg }
-    volumes: [wp-a:/var/www/html, ../:/var/www/html/wp-content/plugins/siteferry:ro]
+    volumes: [wp-a:/var/www/html, ../:/var/www/html/wp-content/plugins/sitecourier:ro]
     networks: { net-a: {} }
     profiles: [cli]
   cli-b:
     image: wordpress:cli-php8.1
     user: "33:33"
     environment: { WORDPRESS_DB_HOST: db-b, WORDPRESS_DB_USER: wp, WORDPRESS_DB_PASSWORD: devpass, WORDPRESS_DB_NAME: wp, WORDPRESS_TABLE_PREFIX: bx_, WORDPRESS_DEBUG: 1, WORDPRESS_CONFIG_EXTRA: *cfg }
-    volumes: [wp-b:/var/www/html, ../:/var/www/html/wp-content/plugins/siteferry:ro]
+    volumes: [wp-b:/var/www/html, ../:/var/www/html/wp-content/plugins/sitecourier:ro]
     networks: { net-b: {} }
     profiles: [cli]
 volumes: { wp-a: {}, wp-b: {} }

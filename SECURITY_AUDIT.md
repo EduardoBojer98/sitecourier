@@ -1,9 +1,9 @@
-# SiteFerry security audit (v0.1.0)
+# SiteCourier security audit (v0.1.0)
 
 Date: 2026-12-03. Two independent reviewers, neither of whom wrote the engine, audited the code. The lead then checked every finding against the code, fixed it and re-tested.
 
 ## Scope
-- All of `includes/`, `siteferry.php`, `uninstall.php`, and the DOM builder plus data sinks in `assets/admin.js`.
+- All of `includes/`, `sitecourier.php`, `uninstall.php`, and the DOM builder plus data sinks in `assets/admin.js`.
 - Threat model: `THREAT_MODEL.md`.
 
 **Attacker positions considered:**
@@ -39,7 +39,7 @@ Every Medium finding is fixed. So are most Lows. The rest are documented as acce
 | M1 | Medium | `dry_run` on restore jobs skipped production approval and the busy lock, then restored for real | `dry_run` only applies to migrations | `audit.php`: "restore job cannot be a dry run" |
 | M2 / F5 | Medium | A peer could create fake backup records and trigger pruning, deleting real rollbacks | `files_finalize` records only when something was actually backed up. Peer swaps no longer prune. A daily prune on the receiving site never removes backups younger than 3 days | code review; rollback and scenarios suites |
 | M3 | Medium | Content sync apply had no typed confirmation | server-side typed destination host; the UI asks for it | `sync2.php`: "apply requires typed destination host" |
-| M4 / F16 | Medium | `db_rows` on `options` sent SiteFerry's own options (site key, pairing hash, storage dir name) to `db:read` peers | `Db::own_rows_filter`: rows and counts exclude `siteferry\_%` | `attacks.php`: "options export omits SiteFerry's own options" |
+| M4 / F16 | Medium | `db_rows` on `options` sent SiteCourier's own options (site key, pairing hash, storage dir name) to `db:read` peers | `Db::own_rows_filter`: rows and counts exclude `sitecourier\_%` | `attacks.php`: "options export omits SiteCourier's own options" |
 | M5 / F9 | Medium | SSRF gaps: IPv6 literals, AAAA-only names, DNS rebinding, 100.64/10, mapped IPv4 | `Security::public_ips()` checks every A/AAAA address (no private, reserved, shared or metadata ranges). `RemoteClient` pins curl to the checked IP (`CURLOPT_RESOLVE`). Responses capped at 16 MB | unit `test_public_ips_rejects_private_reserved_and_metadata` |
 | F4 | Medium (doc) | The threat model said `db:write` "can't run code" | text corrected: any write scope is equivalent to admin plus code execution. New keys default to read-only scopes | `THREAT_MODEL.md` §4 |
 | F6 | Medium (precondition) | Another install with a nested prefix (`wp_shop_`) in the same DB was visible and replaceable | `Db::tables()` skips nested-prefix tables that look like a WordPress install | code review (see residual risk for `sf*` work tables) |
@@ -53,7 +53,7 @@ Every Medium finding is fixed. So are most Lows. The rest are documented as acce
 | F15 / LOW-1 | Low | SQL error text (may quote row data) returned to peers | generic message to the peer; detail written to the local activity log | `attacks.php`: "error reply carries no SQL detail" |
 | F17 | Info | Dev/test PHP reachable over HTTP in a git checkout | every dev/test script exits unless run from CLI; excluded from release zip via `.gitattributes` | release zip listing |
 | F19 / LOW-2 | Info | ENUM/SET literal parsing assumed backslash escapes | `import_session` removes `NO_BACKSLASH_ESCAPES` | code review |
-| F20 / LOW-3 | Info | Case-insensitive table or file names bypassed the `siteferry_` and own-dir guards | `stripos` / `strcasecmp` | `attacks.php`: "mixed case refused" |
+| F20 / LOW-3 | Info | Case-insensitive table or file names bypassed the `sitecourier_` and own-dir guards | `stripos` / `strcasecmp` | `attacks.php`: "mixed case refused" |
 | LOW-6 | Low | Peer `info` stored unbounded | capped at 64 KB | code review |
 | LOW-8 | Low | `$` accepted a trailing newline in identifier, uuid and job-key checks | `D` modifier | unit `test_trailing_newline_rejected` |
 

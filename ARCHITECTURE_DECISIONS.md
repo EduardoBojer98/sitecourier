@@ -41,11 +41,11 @@ Why: rows can come from a remote site; `unserialize()` on untrusted data allows 
 Alternatives: Action Scheduler; long requests.
 Why: no dependency; short budgeted steps survive shared hosting limits; three tick sources share one engine.
 
-## ADR-011 Capability `manage_options` (filterable via `siteferry_capability`), enforced in every route callback
+## ADR-011 Capability `manage_options` (filterable via `sitecourier_capability`), enforced in every route callback
 Why: spec requires administrators only; a dedicated custom cap would need role management UI. Every admin route uses one `permission_callback`; remote routes never accept cookie auth.
 
 ## ADR-012 Test harness: Docker Compose with two real WordPress sites
-Why: honest end-to-end evidence. `site-b` plays "local": it can reach `site-a` but `site-a` cannot reach it. Plain HTTP + private Docker IPs are allowed there only via `SITEFERRY_ALLOWED_HOSTS` in the harness wp-config.
+Why: honest end-to-end evidence. `site-b` plays "local": it can reach `site-a` but `site-a` cannot reach it. Plain HTTP + private Docker IPs are allowed there only via `SITECOURIER_ALLOWED_HOSTS` in the harness wp-config.
 
 ## ADR-013 Synchronization scoped to posts/pages/CPT content with conflict detection
 Why: generic bidirectional DB sync is unsafe (IDs, WooCommerce orders). v1 supports a clearly defined subset and warns elsewhere.

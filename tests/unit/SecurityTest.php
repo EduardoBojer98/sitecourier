@@ -1,7 +1,7 @@
 <?php
 'cli' === PHP_SAPI || exit; // Dev/test script: never runs over HTTP.
 use PHPUnit\Framework\TestCase;
-use SiteFerry\Security;
+use SiteCourier\Security;
 
 class SecurityTest extends TestCase {
 	private static $root;

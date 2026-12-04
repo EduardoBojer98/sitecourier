@@ -1,6 +1,6 @@
 <?php
 'cli' === PHP_SAPI || exit; // Dev/test script: never runs over HTTP.
-// Synthetic test content (run with: ./wp <site> eval-file /var/www/html/wp-content/plugins/siteferry/dev/seed.php)
+// Synthetic test content (run with: ./wp <site> eval-file /var/www/html/wp-content/plugins/sitecourier/dev/seed.php)
 global $wpdb;
 $home = home_url();
 for ( $i = 1; $i <= 30; $i++ ) {

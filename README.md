@@ -1,12 +1,12 @@
 <div align="center">
 
-# ⛴️ SiteFerry
+# ⛴️ SiteCourier
 
 **Secure, self-hosted WordPress migrations, backups and environment management.**
 
 Push, pull and clone sites between local, staging and production: no account, no cloud relay, no telemetry.
 
-![Version](https://img.shields.io/badge/version-0.1.0-2563eb)
+![Version](https://img.shields.io/badge/version-0.2.0-2563eb)
 ![WordPress](https://img.shields.io/badge/WordPress-6.2%2B-21759b?logo=wordpress&logoColor=white)
 ![PHP](https://img.shields.io/badge/PHP-7.4%2B-777bb4?logo=php&logoColor=white)
 ![License](https://img.shields.io/badge/license-GPL--2.0--or--later-16a34a)
@@ -19,7 +19,7 @@ Push, pull and clone sites between local, staging and production: no account, no
 ---
 
 > [!NOTE]
-> **0.1.0 is a pre-release.** Every feature below is implemented and covered by the tests in [`TESTING.md`](TESTING.md).
+> **0.2.0 is a pre-release.** Every feature below is implemented and covered by the tests in [`TESTING.md`](TESTING.md).
 > It has been tested on two real WordPress sites in Docker, but not yet on third-party hosting (cPanel, Plesk, managed hosts).
 > Read [`SECURITY_AUDIT.md`](SECURITY_AUDIT.md) before using it on production.
 
@@ -34,6 +34,8 @@ Push, pull and clone sites between local, staging and production: no account, no
 | 🗄️ **Atomic database import** | Data goes into staging tables first and its row counts are checked. It is then swapped in with a single `RENAME`, and the old tables become an instant backup. No SQL from the other site is ever executed. |
 | ⏯️ **Resumable jobs** | Work runs in short steps that save their position. You can close the tab and come back; a killed job resumes exactly where it stopped. The browser, WP-Cron and WP-CLI all drive the same engine. |
 | ⏪ **Backups & one-click rollback** | Every migration keeps a verified backup. Restoring first saves the current state as a new backup, so nothing is lost. Manual backups and retention are included. |
+| ☁️ **Offsite backups** | Download any backup as a portable zip, import one on another site, or copy backups automatically to Google Drive, Dropbox, any S3-compatible storage (AWS, Backblaze B2, Cloudflare R2, Wasabi, DigitalOcean Spaces, MinIO) or WebDAV (Nextcloud, ownCloud, NAS). |
+| ⚡ **Fast transfers** | Small files travel in bundles of up to 4 MB, four requests at a time, gzip-compressed. Jobs keep running after you close the tab. |
 | 🔍 **Dry run** | Preview the tables, rows, files, bytes, sample replacements and warnings before anything changes. |
 | 🛡️ **Production guardrails** | Type the destination domain to start (checked on the server). Get warnings about posts, users or WooCommerce orders that exist only on the destination. Optionally require approval from a second admin. |
 | 🗂️ **Agency-ready** | Environments grouped by client and project, side-by-side comparison, saved profiles and schedules, history, an audit log, e-mail notifications and developer hooks. |
@@ -49,7 +51,7 @@ Push, pull and clone sites between local, staging and production: no account, no
 - HTTPS on the site being called.
 
 1. **Install** the release zip on **both** sites: *Plugins → Add New → Upload*, then activate.
-2. **Create a key** on the site you want to connect *to* (usually live): *SiteFerry → Connect → Let another site connect*.
+2. **Create a key** on the site you want to connect *to* (usually live): *SiteCourier → Connect → Let another site connect*.
    - The key works once and expires after 15 minutes.
    - It grants read access by default.
 3. **Paste the key** on the other site: *Connect → Connect to another site*.
@@ -57,6 +59,9 @@ Push, pull and clone sites between local, staging and production: no account, no
 5. **Migrate.** *Migrate → choose the environment → Copy this site to… / Bring a site here → review → type the destination domain → start.*
 
 Something looks wrong afterwards? Open the job and click **Roll back**.
+
+> [!IMPORTANT]
+> **Upgrading from SiteFerry?** This plugin was called SiteFerry until 0.1.x. Upload SiteCourier, deactivate SiteFerry, activate SiteCourier, then delete the SiteFerry folder. Connections, jobs, backups and settings carry over automatically. Update **both** connected sites: SiteFerry and SiteCourier cannot talk to each other.
 
 ## 🧭 How it works
 
@@ -78,13 +83,13 @@ The hosting site **never** opens a connection to your laptop. Both directions ar
 | Local → Hosting | Pair local with hosting, **push** | Local can reach the hosting URL over HTTPS |
 | Hosting → Local | Pair local with hosting, **pull** | Same; hosting never connects to you |
 | Hosting A → Hosting B | Either side pairs, then push or pull | The called site uses HTTPS |
-| Local A → Local B | Either side pairs | List both hosts in `SITEFERRY_ALLOWED_HOSTS` |
+| Local A → Local B | Either side pairs | List both hosts in `SITECOURIER_ALLOWED_HOSTS` |
 | Neither reachable | Not supported directly | Expose one through a tunnel you control (Cloudflare Tunnel, Tailscale Funnel, ngrok) |
 
 Private, loopback and plain-HTTP hosts are blocked by default (SSRF protection). For development only, allow specific hosts in `wp-config.php` on the calling site:
 
 ```php
-define( 'SITEFERRY_ALLOWED_HOSTS', 'mysite.local,staging.lan' );
+define( 'SITECOURIER_ALLOWED_HOSTS', 'mysite.local,staging.lan' );
 ```
 
 Cloud metadata addresses are always blocked, and TLS certificate checks are never disabled.
@@ -92,33 +97,33 @@ Cloud metadata addresses are always blocked, and TLS certificate checks are neve
 ## 🧑‍💻 WP-CLI
 
 ```bash
-wp siteferry key --scopes=db:read,files:read        # on the server: one-time connection key
-wp siteferry connect <key> --name="Live" --type=production
-wp siteferry approve <id>                            # on the server
-wp siteferry migrate <env> --direction=pull --db --files=uploads,themes,plugins --dry-run
-wp siteferry migrate <env> --direction=push --db --tables=options,posts --yes
-wp siteferry jobs | wp siteferry job <id> | wp siteferry run <id>
-wp siteferry job_action pause|resume|cancel|approve <id>
-wp siteferry rollback <job-id> --yes
-wp siteferry backup --roots=themes,plugins | wp siteferry backups | wp siteferry restore <id> --yes
-wp siteferry profile list | wp siteferry profile run <id> --yes
+wp sitecourier key --scopes=db:read,files:read        # on the server: one-time connection key
+wp sitecourier connect <key> --name="Live" --type=production
+wp sitecourier approve <id>                            # on the server
+wp sitecourier migrate <env> --direction=pull --db --files=uploads,themes,plugins --dry-run
+wp sitecourier migrate <env> --direction=push --db --tables=options,posts --yes
+wp sitecourier jobs | wp sitecourier job <id> | wp sitecourier run <id>
+wp sitecourier job_action pause|resume|cancel|approve <id>
+wp sitecourier rollback <job-id> --yes
+wp sitecourier backup --roots=themes,plugins | wp sitecourier backups | wp sitecourier restore <id> --yes
+wp sitecourier profile list | wp sitecourier profile run <id> --yes
 ```
 
 <details>
 <summary><b>Developer hooks</b></summary>
 
 - **Filters:**
-  - `siteferry_capability` (default `manage_options`)
-  - `siteferry_excluded_tables`
-  - `siteferry_replacements`
-  - `siteferry_job_params`
-  - `siteferry_time_budget`
-  - `siteferry_allow_self_approval`
+  - `sitecourier_capability` (default `manage_options`)
+  - `sitecourier_excluded_tables`
+  - `sitecourier_replacements`
+  - `sitecourier_job_params`
+  - `sitecourier_time_budget`
+  - `sitecourier_allow_self_approval`
 - **Actions:**
-  - `siteferry_job_started`
-  - `siteferry_job_completed`
-  - `siteferry_job_failed`
-  - `siteferry_after_swap`
+  - `sitecourier_job_started`
+  - `sitecourier_job_completed`
+  - `sitecourier_job_failed`
+  - `sitecourier_after_swap`
 
 </details>
 
@@ -131,9 +136,9 @@ wp siteferry profile list | wp siteferry profile run <id> --yes
   - Production sites should grant read scopes only and be *pulled from*.
 - **Secrets** are stored AES-256-GCM encrypted, with keys derived from your WordPress salts. If you change the salts, reconnect the sites.
 - **Path safety.** Paths reject traversal and symlinks. Drop-ins, logs, caches and other backup plugins' files are never transferred.
-- **Backups** live in `wp-content/siteferry-storage-<random>/`, with Apache and IIS deny rules. **On nginx, add:**
+- **Backups** live in `wp-content/sitecourier-storage-<random>/`, with Apache and IIS deny rules. **On nginx, add:**
   ```nginx
-  location ~* /wp-content/siteferry-storage- { deny all; }
+  location ~* /wp-content/sitecourier-storage- { deny all; }
   ```
 - **Independent audit.** Two independent reviews found no Critical or High issues, and all Medium findings are fixed. See [`SECURITY_AUDIT.md`](SECURITY_AUDIT.md) and [`THREAT_MODEL.md`](THREAT_MODEL.md).
 
@@ -146,15 +151,17 @@ Found a vulnerability? Please follow [`SECURITY.md`](SECURITY.md).
 - WooCommerce and other plugin data move with their tables during a migration. They are replaced, not merged.
 - Content sync covers posts, pages and CPTs only. It does not sync comments, users, menus, orders or media files, and it does not remap IDs inside custom fields.
 - Files are compared by size and modification time.
-- Each file chunk is a separate request, so sites with tens of thousands of small uploads take a while.
-- Uninstalling deletes all SiteFerry data, **including its backups**.
+- Large files (over the chunk size) are still sent one piece at a time.
+- WebDAV uploads the zip in one request, so very large backups need a long PHP time limit there; the other offsite providers upload in resumable 8 MB pieces.
+- Building a backup zip happens in one step; very large file backups may need a higher time budget.
+- Uninstalling deletes all SiteCourier data, **including its backups**.
 
 ## 🛠️ Development
 
 ```bash
 composer install && composer test    # unit tests
 dev/setup.sh                         # two WordPress sites in Docker with one-way networking
-dev/wp b eval-file /var/www/html/wp-content/plugins/siteferry/dev/seed.php
+dev/wp b eval-file /var/www/html/wp-content/plugins/sitecourier/dev/seed.php
 tests/e2e/pull.sh && tests/e2e/rollback.sh && tests/e2e/resume.sh \
   && tests/e2e/scenarios.sh && tests/e2e/sync.sh && tests/e2e/security.sh
 ```

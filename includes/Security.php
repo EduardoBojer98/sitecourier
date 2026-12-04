@@ -1,5 +1,5 @@
 <?php
-namespace SiteFerry;
+namespace SiteCourier;
 
 defined( 'ABSPATH' ) || exit;
 
@@ -13,7 +13,7 @@ class Security {
 	/* ---------- Authorization ---------- */
 
 	public static function capability() {
-		return (string) apply_filters( 'siteferry_capability', 'manage_options' );
+		return (string) apply_filters( 'sitecourier_capability', 'manage_options' );
 	}
 
 	public static function can() {
@@ -29,7 +29,7 @@ class Security {
 
 	private static function enc_key() {
 		$salt = ( defined( 'AUTH_KEY' ) ? AUTH_KEY : '' ) . ( defined( 'SECURE_AUTH_KEY' ) ? SECURE_AUTH_KEY : '' );
-		return hash_hmac( 'sha256', 'siteferry-enc-v1|' . get_option( 'siteferry_site_key' ), $salt, true );
+		return hash_hmac( 'sha256', 'siteferry-enc-v1|' . get_option( 'sitecourier_site_key' ), $salt, true ); // Label kept from the old name: changing it would make every stored secret unreadable.
 	}
 
 	/** AES-256-GCM; output = base64(iv12 . tag16 . ciphertext). */
@@ -55,7 +55,7 @@ class Security {
 
 	/** Keyed hash for values we only need to compare (pairing codes). */
 	public static function hash( $value ) {
-		return hash_hmac( 'sha256', $value, (string) get_option( 'siteferry_site_key' ) );
+		return hash_hmac( 'sha256', $value, (string) get_option( 'sitecourier_site_key' ) );
 	}
 
 	public static function signature( $secret, $method, $route, $ts, $nonce, $body ) {
@@ -66,7 +66,7 @@ class Security {
 
 	/** Fixed-window counter. Returns false when the bucket is over $max. */
 	public static function rate_ok( $bucket, $max, $window ) {
-		$key = 'siteferry_rl_' . md5( $bucket . '|' . intdiv( time(), $window ) ); // Fixed window: hits never extend the lockout.
+		$key = 'sitecourier_rl_' . md5( $bucket . '|' . intdiv( time(), $window ) ); // Fixed window: hits never extend the lockout.
 		$n   = (int) get_transient( $key ) + 1;
 		set_transient( $key, $n, $window );
 		return $n <= $max;
@@ -87,7 +87,7 @@ class Security {
 	 * Validate a relative path supplied by a peer or user and resolve it under $root.
 	 * Rejects absolute paths, traversal, NUL, control chars, symlinks and protected names.
 	 *
-	 * @param bool $guard false only for paths inside SiteFerry's own storage.
+	 * @param bool $guard false only for paths inside SiteCourier's own storage.
 	 * @return string|false absolute path (may not exist yet) or false.
 	 */
 	public static function safe_path( $root, $rel, $guard = true ) {
@@ -115,7 +115,7 @@ class Security {
 			}
 		}
 		foreach ( $guard ? Storage::protected_dirs() : array() as $deny ) {
-			// Case-insensitive: on macOS/Windows "plugins/SiteFerry" is the same directory.
+			// Case-insensitive: on macOS/Windows "plugins/SiteCourier" is the same directory.
 			if ( 0 === strcasecmp( $abs, $deny ) || 0 === stripos( $abs, $deny . DIRECTORY_SEPARATOR ) || 0 === stripos( $deny, $abs . DIRECTORY_SEPARATOR ) ) {
 				return false;
 			}
@@ -136,10 +136,10 @@ class Security {
 
 	/** Hosts the site owner explicitly allowed (wp-config) to be private and/or plain HTTP. */
 	public static function allowed_hosts() {
-		if ( ! defined( 'SITEFERRY_ALLOWED_HOSTS' ) ) {
+		if ( ! defined( 'SITECOURIER_ALLOWED_HOSTS' ) ) {
 			return array();
 		}
-		return array_filter( array_map( 'strtolower', array_map( 'trim', explode( ',', (string) SITEFERRY_ALLOWED_HOSTS ) ) ) );
+		return array_filter( array_map( 'strtolower', array_map( 'trim', explode( ',', (string) SITECOURIER_ALLOWED_HOSTS ) ) ) );
 	}
 
 	public static function host_allowed( $host ) {
@@ -154,23 +154,23 @@ class Security {
 	public static function peer_url( $url ) {
 		$p = wp_parse_url( trim( (string) $url ) );
 		if ( ! $p || empty( $p['host'] ) || empty( $p['scheme'] ) || isset( $p['user'] ) || isset( $p['pass'] ) || isset( $p['query'] ) || isset( $p['fragment'] ) ) {
-			return new \WP_Error( 'siteferry_url', __( 'Enter a full site address like https://example.com.', 'siteferry' ) );
+			return new \WP_Error( 'sitecourier_url', __( 'Enter a full site address like https://example.com.', 'sitecourier' ) );
 		}
 		$host    = strtolower( $p['host'] );
 		$allowed = self::host_allowed( $host );
 		if ( 'https' !== $p['scheme'] && ! ( 'http' === $p['scheme'] && $allowed ) ) {
-			return new \WP_Error( 'siteferry_https', __( 'The other site must use HTTPS. For local development hosts, list them in SITEFERRY_ALLOWED_HOSTS in wp-config.php.', 'siteferry' ) );
+			return new \WP_Error( 'sitecourier_https', __( 'The other site must use HTTPS. For local development hosts, list them in SITECOURIER_ALLOWED_HOSTS in wp-config.php.', 'sitecourier' ) );
 		}
 		if ( ! preg_match( '/^[a-z0-9.-]+$|^\[[0-9a-f:]+\]$/', $host ) ) {
-			return new \WP_Error( 'siteferry_url', __( 'Invalid host name.', 'siteferry' ) );
+			return new \WP_Error( 'sitecourier_url', __( 'Invalid host name.', 'sitecourier' ) );
 		}
 		if ( self::is_metadata_host( $host ) || ( ! $allowed && ! self::public_ips( $host ) ) ) {
-			return new \WP_Error( 'siteferry_ssrf', __( 'This address is private, reserved or does not resolve. For local development hosts, list them in SITEFERRY_ALLOWED_HOSTS in wp-config.php.', 'siteferry' ) );
+			return new \WP_Error( 'sitecourier_ssrf', __( 'This address is private, reserved or does not resolve. For local development hosts, list them in SITECOURIER_ALLOWED_HOSTS in wp-config.php.', 'sitecourier' ) );
 		}
 		$port = isset( $p['port'] ) ? ':' . (int) $p['port'] : '';
 		$path = isset( $p['path'] ) ? rtrim( $p['path'], '/' ) : '';
 		if ( preg_match( '#(^|/)\.\.?(/|$)#', $path ) ) {
-			return new \WP_Error( 'siteferry_url', __( 'Invalid path.', 'siteferry' ) );
+			return new \WP_Error( 'sitecourier_url', __( 'Invalid path.', 'sitecourier' ) );
 		}
 		return $p['scheme'] . '://' . $host . $port . $path;
 	}

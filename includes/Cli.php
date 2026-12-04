@@ -1,12 +1,12 @@
 <?php
-namespace SiteFerry;
+namespace SiteCourier;
 
 use WP_CLI;
 
 defined( 'ABSPATH' ) || exit;
 
 /**
- * Manage SiteFerry migrations, environments and backups.
+ * Manage SiteCourier migrations, environments and backups.
  */
 class Cli {
 
@@ -27,7 +27,7 @@ class Cli {
 	}
 
 	/**
-	 * Show this site's SiteFerry identity and environment.
+	 * Show this site's SiteCourier identity and environment.
 	 *
 	 * [--format=<format>]
 	 * : table or json.
@@ -76,7 +76,7 @@ class Cli {
 				)
 			)
 		);
-		WP_CLI::success( sprintf( 'Requested connection to %s (environment #%d). Approve it on that site, then run: wp siteferry ping %d', $r['url'], $r['id'], $r['id'] ) );
+		WP_CLI::success( sprintf( 'Requested connection to %s (environment #%d). Approve it on that site, then run: wp sitecourier ping %d', $r['url'], $r['id'], $r['id'] ) );
 	}
 
 	/**
@@ -124,7 +124,7 @@ class Cli {
 	 * Push to or pull from a connected environment.
 	 *
 	 * <env-id>
-	 * : Environment id (see wp siteferry envs).
+	 * : Environment id (see wp sitecourier envs).
 	 *
 	 * --direction=<direction>
 	 * : push or pull

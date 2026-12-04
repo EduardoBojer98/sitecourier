@@ -1,5 +1,5 @@
 <?php
-namespace SiteFerry;
+namespace SiteCourier;
 
 defined( 'ABSPATH' ) || exit;
 
@@ -63,7 +63,7 @@ class Connections {
 		$scopes = self::clean_scopes( $scopes ) ?: array( 'db:read', 'files:read' ); // Least privilege by default.
 		$code   = Security::token( 24 );
 		update_option(
-			'siteferry_pairing',
+			'sitecourier_pairing',
 			array(
 				'hash'    => Security::hash( $code ),
 				'expires' => time() + self::CODE_TTL,
@@ -81,7 +81,7 @@ class Connections {
 	}
 
 	public static function cancel_code() {
-		delete_option( 'siteferry_pairing' );
+		delete_option( 'sitecourier_pairing' );
 	}
 
 	/**
@@ -91,25 +91,25 @@ class Connections {
 	 */
 	public static function accept_pair( array $b, $ip ) {
 		global $wpdb;
-		$fail = new \WP_Error( 'siteferry_pair', 'Pairing failed. Generate a new connection key and try again.', array( 'status' => 403 ) );
+		$fail = new \WP_Error( 'sitecourier_pair', 'Pairing failed. Generate a new connection key and try again.', array( 'status' => 403 ) );
 		if ( ! Security::rate_ok( 'pair-ip:' . $ip, 10, 900 ) || ! Security::rate_ok( 'pair-all', 60, 900 ) ) {
-			return new \WP_Error( 'siteferry_rate', 'Too many attempts.', array( 'status' => 429 ) );
+			return new \WP_Error( 'sitecourier_rate', 'Too many attempts.', array( 'status' => 429 ) );
 		}
-		$p = get_option( 'siteferry_pairing' );
+		$p = get_option( 'sitecourier_pairing' );
 		if ( ! is_array( $p ) || empty( $p['hash'] ) || time() > (int) $p['expires'] ) {
 			return $fail;
 		}
 		if ( ! is_string( $b['code'] ?? null ) || ! hash_equals( $p['hash'], Security::hash( $b['code'] ) ) ) {
 			$p['tries'] = (int) $p['tries'] + 1;
-			$p['tries'] >= self::CODE_TRIES ? delete_option( 'siteferry_pairing' ) : update_option( 'siteferry_pairing', $p, false );
+			$p['tries'] >= self::CODE_TRIES ? delete_option( 'sitecourier_pairing' ) : update_option( 'sitecourier_pairing', $p, false );
 			Log::add( 'warning', 'pairing_failed', 'Invalid connection key attempt from ' . $ip . '.' );
 			return $fail;
 		}
-		delete_option( 'siteferry_pairing' ); // One use only.
+		delete_option( 'sitecourier_pairing' ); // One use only.
 		$uuid   = $b['env_id'] ?? '';
 		$secret = $b['secret'] ?? '';
 		$url    = Security::peer_url( $b['url'] ?? '' );
-		if ( ! Security::is_uuid( $uuid ) || ! is_string( $secret ) || ! preg_match( '/^[A-Za-z0-9_-]{43}$/', $secret ) || $uuid === get_option( 'siteferry_env_id' ) ) {
+		if ( ! Security::is_uuid( $uuid ) || ! is_string( $secret ) || ! preg_match( '/^[A-Za-z0-9_-]{43}$/', $secret ) || $uuid === get_option( 'sitecourier_env_id' ) ) {
 			return $fail;
 		}
 		if ( is_wp_error( $url ) ) {
@@ -135,7 +135,7 @@ class Connections {
 		Log::add( 'warning', 'pairing_requested', sprintf( 'Connection request from "%s" (%s, IP %s) waits for approval.', $row['name'], $row['url'], $ip ) );
 		return array(
 			'status' => 'pending',
-			'env_id' => get_option( 'siteferry_env_id' ),
+			'env_id' => get_option( 'sitecourier_env_id' ),
 			'name'   => get_bloginfo( 'name' ),
 			'scopes' => $p['scopes'],
 		);
@@ -157,7 +157,7 @@ class Connections {
 		global $wpdb;
 		$c = self::parse_connection( $connection );
 		if ( ! $c ) {
-			return new \WP_Error( 'siteferry_conn', __( 'That is not a valid SiteFerry connection key.', 'siteferry' ) );
+			return new \WP_Error( 'sitecourier_conn', __( 'That is not a valid SiteCourier connection key.', 'sitecourier' ) );
 		}
 		$url = Security::peer_url( $c['u'] );
 		if ( is_wp_error( $url ) ) {
@@ -170,7 +170,7 @@ class Connections {
 				'pair',
 				array(
 					'code'   => $c['c'],
-					'env_id' => get_option( 'siteferry_env_id' ),
+					'env_id' => get_option( 'sitecourier_env_id' ),
 					'name'   => get_bloginfo( 'name' ),
 					'url'    => home_url(),
 					'secret' => $secret,
@@ -179,10 +179,10 @@ class Connections {
 				null
 			);
 		} catch ( \Exception $e ) {
-			return new \WP_Error( 'siteferry_conn', $e->getMessage() );
+			return new \WP_Error( 'sitecourier_conn', $e->getMessage() );
 		}
 		if ( ! Security::is_uuid( $r['env_id'] ?? null ) ) {
-			return new \WP_Error( 'siteferry_conn', __( 'The other site sent an invalid reply.', 'siteferry' ) );
+			return new \WP_Error( 'sitecourier_conn', __( 'The other site sent an invalid reply.', 'sitecourier' ) );
 		}
 		$row      = array(
 			'env_uuid'   => $r['env_id'],
@@ -209,15 +209,15 @@ class Connections {
 		global $wpdb;
 		$env = self::get( $id );
 		if ( ! $env || 'outgoing' !== $env['direction'] || 'revoked' === $env['status'] ) {
-			return new \WP_Error( 'siteferry_env', __( 'Unknown or revoked environment.', 'siteferry' ) );
+			return new \WP_Error( 'sitecourier_env', __( 'Unknown or revoked environment.', 'sitecourier' ) );
 		}
 		try {
 			$info = RemoteClient::call( $env, 'info', array() );
 		} catch ( RemoteError $e ) {
 			if ( 'pending' === $e->remote_code ) {
-				return array( 'status' => 'pending', 'message' => __( 'Waiting for approval on the other site.', 'siteferry' ) );
+				return array( 'status' => 'pending', 'message' => __( 'Waiting for approval on the other site.', 'sitecourier' ) );
 			}
-			return new \WP_Error( 'siteferry_ping', $e->getMessage() );
+			return new \WP_Error( 'sitecourier_ping', $e->getMessage() );
 		}
 		$wpdb->update(
 			self::t(),

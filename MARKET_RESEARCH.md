@@ -45,7 +45,7 @@ Free relay service: vendor servers pull from source and push to destination. Nee
 
 ### 3.1 WP-CLI `search-replace` [V]
 SQL replace by default, PHP for serialized columns; `--precise` forces PHP for all columns; `--recurse-objects` on by default; `--dry-run`, `--export`, `--skip-columns`. Doesn't change primary keys; skips tables without a PK.
-**Lesson:** replace in PHP with serialization handling; always offer a dry run. (SiteFerry goes further: no `unserialize()` at all — ADR-009.)
+**Lesson:** replace in PHP with serialization handling; always offer a dry run. (SiteCourier goes further: no `unserialize()` at all — ADR-009.)
 
 ### 3.2 interconnect-it Search-Replace-DB [V, README]
 Standalone script, dry run, include/exclude, regex, batch size. v4.1 stopped pre-filling DB credentials because a forgotten script is a risk — standalone entry points are a hazard.
@@ -55,7 +55,7 @@ Core since WP 5.6, per-user, Basic auth, HTTPS by default. They grant a full use
 
 ## 4. Feature comparison
 
-| Capability | WP Migrate | Duplicator | AIO WP Migration | BlogVault | Migrate Guru | **SiteFerry (target)** |
+| Capability | WP Migrate | Duplicator | AIO WP Migration | BlogVault | Migrate Guru | **SiteCourier (target)** |
 |---|---|---|---|---|---|---|
 | Model | Push/pull | Archive + installer | Archive | SaaS relay | SaaS relay | Push/pull, P2P |
 | External server | No | No (cloud optional) | No | Yes [U] | Yes [U] | **No** |

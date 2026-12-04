@@ -1,5 +1,5 @@
 <?php
-namespace SiteFerry;
+namespace SiteCourier;
 
 defined( 'ABSPATH' ) || exit;
 
@@ -26,7 +26,7 @@ class Db {
 		return false !== stripos( (string) self::wpdb()->get_var( 'SELECT VERSION()' ), 'mariadb' );
 	}
 
-	/** Base tables of this site (by prefix), excluding SiteFerry's own tables. suffix => info. */
+	/** Base tables of this site (by prefix), excluding SiteCourier's own tables. suffix => info. */
 	public static function tables() {
 		$w    = self::wpdb();
 		$rows = $w->get_results(
@@ -45,7 +45,7 @@ class Db {
 				continue;
 			}
 			$suffix = substr( $r['n'], strlen( $w->prefix ) );
-			if ( '' === $suffix || 0 === stripos( $suffix, 'siteferry_' ) || ! Security::is_identifier( $r['n'] ) ) {
+			if ( '' === $suffix || 0 === stripos( $suffix, 'sitecourier_' ) || ! Security::is_identifier( $r['n'] ) ) {
 				continue;
 			}
 			$out[ $suffix ] = array(
@@ -67,15 +67,15 @@ class Db {
 		return (int) self::wpdb()->get_var( 'SELECT COUNT(*) FROM ' . self::q( $name ) ); // phpcs:ignore WordPress.DB.PreparedSQL
 	}
 
-	/** SiteFerry's own options (site key, pairing, storage name) never leave the site. */
+	/** SiteCourier's own options (site key, pairing, storage name) never leave the site. */
 	public static function own_rows_filter( $suffix ) {
-		return 'options' === $suffix ? "`option_name` NOT LIKE 'siteferry\\_%'" : '';
+		return 'options' === $suffix ? "`option_name` NOT LIKE 'sitecourier\\_%'" : '';
 	}
 
 	/** Structured, engine-neutral description of a table. */
-	public static function schema( $suffix, $with_count = true ) {
+	public static function schema( $suffix, $with_count = true, $table = null ) {
 		$w     = self::wpdb();
-		$name  = $w->prefix . $suffix;
+		$name  = $table ? $table : $w->prefix . $suffix; // $table: a physical name such as a backup table.
 		$maria = self::is_mariadb();
 		$cols  = array();
 		$meta  = $w->get_results( $w->prepare( 'SELECT COLUMN_NAME, COLUMN_TYPE, COLLATION_NAME, IS_NULLABLE, COLUMN_DEFAULT, EXTRA FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = %s ORDER BY ORDINAL_POSITION', $name ), ARRAY_A );
@@ -312,7 +312,7 @@ class Db {
 	 */
 	public static function rows( array $schema, $cursor, $limit ) {
 		$w     = self::wpdb();
-		$table = self::q( $w->prefix . $schema['suffix'] );
+		$table = self::q( $schema['table'] ?? $w->prefix . $schema['suffix'] );
 		$cols  = implode( ',', array_map( array( __CLASS__, 'q' ), array_column( $schema['columns'], 'name' ) ) );
 		$limit = max( 1, min( 5000, (int) $limit ) );
 		$pk    = $schema['pk'];
@@ -460,7 +460,7 @@ class Db {
 		$renames = array();
 		$tables  = array();
 		foreach ( $suffixes as $s ) {
-			if ( ! Security::is_identifier( $s ) || 0 === stripos( $s, 'siteferry_' ) ) {
+			if ( ! Security::is_identifier( $s ) || 0 === stripos( $s, 'sitecourier_' ) ) {
 				throw new \InvalidArgumentException( 'Invalid table.' );
 			}
 			$tmp  = self::key_table( 't', $key, $s );
@@ -503,27 +503,27 @@ class Db {
 		);
 	}
 
-	/** Keep this site's own SiteFerry state and activation after its options table was replaced. */
+	/** Keep this site's own SiteCourier state and activation after its options table was replaced. */
 	private static function after_swap( array $tables, $key ) {
 		$w = self::wpdb();
 		if ( isset( $tables['options'] ) && $tables['options']['backup'] ) {
 			$live = self::q( $tables['options']['live'] );
 			$bak  = self::q( $tables['options']['backup'] );
-			$like = $w->esc_like( 'siteferry_' ) . '%';
+			$like = $w->esc_like( 'sitecourier_' ) . '%';
 			$w->query( $w->prepare( "DELETE FROM $live WHERE option_name LIKE %s", $like ) ); // phpcs:ignore WordPress.DB.PreparedSQL
 			$w->query( $w->prepare( "INSERT INTO $live (option_name, option_value, autoload) SELECT option_name, option_value, autoload FROM $bak WHERE option_name LIKE %s", $like ) ); // phpcs:ignore WordPress.DB.PreparedSQL
 		}
 		wp_cache_flush();
 		if ( isset( $tables['options'] ) ) {
 			$active = (array) get_option( 'active_plugins', array() );
-			$me     = plugin_basename( SITEFERRY_FILE );
+			$me     = plugin_basename( SITECOURIER_FILE );
 			if ( ! in_array( $me, $active, true ) ) {
 				$active[] = $me;
 				update_option( 'active_plugins', array_values( $active ) );
 			}
 			delete_option( 'rewrite_rules' );
 		}
-		do_action( 'siteferry_after_swap', $tables, $key );
+		do_action( 'sitecourier_after_swap', $tables, $key );
 	}
 
 	/** Swap a backup's tables back in. Current tables become backup $new_key, so nothing is lost. */

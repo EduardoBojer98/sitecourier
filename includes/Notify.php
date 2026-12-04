@@ -1,5 +1,5 @@
 <?php
-namespace SiteFerry;
+namespace SiteCourier;
 
 defined( 'ABSPATH' ) || exit;
 
@@ -12,8 +12,8 @@ class Notify {
 		if ( ! $to || $j['dry_run'] || ( $ok && ! $s['notify_success'] ) || ( ! $ok && ! $s['notify_failure'] ) ) {
 			return;
 		}
-		$subject = sprintf( '[%s] SiteFerry job #%d %s', wp_specialchars_decode( get_bloginfo( 'name' ), ENT_QUOTES ), $j['id'], $ok ? 'completed' : 'failed' );
-		$body    = sprintf( "Job #%d (%s) %s.\n\n%s\n\nDetails: %s\n", $j['id'], $j['type'], $ok ? 'completed' : 'failed', $ok ? '' : 'Error: ' . $j['error'], admin_url( 'admin.php?page=siteferry#/jobs/' . $j['id'] ) );
+		$subject = sprintf( '[%s] SiteCourier job #%d %s', wp_specialchars_decode( get_bloginfo( 'name' ), ENT_QUOTES ), $j['id'], $ok ? 'completed' : 'failed' );
+		$body    = sprintf( "Job #%d (%s) %s.\n\n%s\n\nDetails: %s\n", $j['id'], $j['type'], $ok ? 'completed' : 'failed', $ok ? '' : 'Error: ' . $j['error'], admin_url( 'admin.php?page=sitecourier#/jobs/' . $j['id'] ) );
 		wp_mail( $to, $subject, $body );
 	}
 }

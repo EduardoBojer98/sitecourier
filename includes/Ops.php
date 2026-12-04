@@ -1,5 +1,5 @@
 <?php
-namespace SiteFerry;
+namespace SiteCourier;
 
 defined( 'ABSPATH' ) || exit;
 
@@ -21,6 +21,8 @@ class Ops {
 		'files_manifest' => 'files:read',
 		'files_read'     => 'files:read',
 		'files_write'    => 'files:write',
+		'files_read_many'  => 'files:read',
+		'files_write_many' => 'files:write',
 		'files_finalize' => 'files:write',
 		'cleanup'        => 'db:write',
 		'sync_index'     => 'db:read',
@@ -47,7 +49,7 @@ class Ops {
 	}
 
 	public static function suffix( $s, $must_exist = true ) {
-		if ( ! Security::is_identifier( $s ) || 0 === stripos( $s, 'siteferry_' ) ) {
+		if ( ! Security::is_identifier( $s ) || 0 === stripos( $s, 'sitecourier_' ) ) {
 			throw new \InvalidArgumentException( 'Invalid table.' );
 		}
 		if ( $must_exist && ! isset( Db::tables()[ $s ] ) ) {
@@ -69,9 +71,10 @@ class Ops {
 		$posts = $wpdb->get_row( "SELECT COUNT(*) n, MAX(post_modified_gmt) m FROM {$wpdb->posts} WHERE post_status NOT IN ('auto-draft','inherit','trash')", ARRAY_A );
 		$orders = Db::table_exists( $wpdb->prefix . 'wc_orders' ) ? (int) $wpdb->get_var( "SELECT COUNT(*) FROM {$wpdb->prefix}wc_orders" ) : (int) $wpdb->get_var( "SELECT COUNT(*) FROM {$wpdb->posts} WHERE post_type = 'shop_order'" );
 		return array(
-			'protocol'     => SITEFERRY_PROTOCOL,
-			'version'      => SITEFERRY_VERSION,
-			'env_id'       => get_option( 'siteferry_env_id' ),
+			'protocol'     => SITECOURIER_PROTOCOL,
+			'features'     => array_values( array_filter( array( 'batch', function_exists( 'gzdecode' ) ? 'gzip' : '' ) ) ),
+			'version'      => SITECOURIER_VERSION,
+			'env_id'       => get_option( 'sitecourier_env_id' ),
 			'name'         => get_bloginfo( 'name' ),
 			'home'         => home_url(),
 			'siteurl'      => site_url(),
@@ -133,7 +136,7 @@ class Ops {
 		$key    = self::key( $a );
 		$suffix = self::suffix( $a['suffix'] ?? null, false );
 		if ( 0 === strpos( $wpdb->prefix, 'sf' ) && preg_match( '/^sf[tbo][a-z0-9]{6}_/', $wpdb->prefix ) ) {
-			throw new \RuntimeException( 'Table prefix collides with SiteFerry work tables.' );
+			throw new \RuntimeException( 'Table prefix collides with SiteCourier work tables.' );
 		}
 		$names = array();
 		foreach ( (array) ( $a['names'] ?? array() ) as $s ) {
@@ -213,6 +216,42 @@ class Ops {
 
 	public static function op_files_write( array $a ) {
 		return Files::write( self::key( $a ), self::str( $a, 'root' ), self::str( $a, 'path' ), (int) ( $a['offset'] ?? 0 ), self::str( $a, 'data' ), self::str( $a, 'sha' ), (int) ( $a['size'] ?? -1 ), (string) ( $a['file_sha'] ?? '' ) );
+	}
+
+	/** Whole small files in one round trip, up to MAX_CHUNK bytes in total. Stops at the first file that does not fit. */
+	public static function op_files_read_many( array $a ) {
+		$out  = array();
+		$left = Files::MAX_CHUNK;
+		foreach ( array_slice( (array) ( $a['items'] ?? array() ), 0, 500 ) as $it ) {
+			if ( ! is_array( $it ) || ! is_string( $it[0] ?? null ) || ! is_string( $it[1] ?? null ) ) {
+				throw new \InvalidArgumentException( 'Invalid item.' );
+			}
+			try {
+				$r = Files::read( $it[0], $it[1], 0, $left );
+			} catch ( \InvalidArgumentException $e ) {
+				$out[] = array( 'missing' => true );
+				continue;
+			}
+			if ( $r['size'] > $left ) {
+				break; // Too big for what is left; the caller sends it on its own.
+			}
+			$r['file_sha'] = $r['sha']; // Whole file read: hash what was actually sent.
+			$left         -= $r['size'];
+			$out[]         = $r;
+		}
+		return array( 'files' => $out );
+	}
+
+	/** Several whole files (offset 0) staged in one round trip. */
+	public static function op_files_write_many( array $a ) {
+		$key = self::key( $a );
+		$n   = 0;
+		foreach ( array_slice( (array) ( $a['items'] ?? array() ), 0, 500 ) as $it ) {
+			$it = (array) $it;
+			Files::write( $key, self::str( $it, 'root' ), self::str( $it, 'path' ), 0, self::str( $it, 'data' ), self::str( $it, 'sha' ), (int) ( $it['size'] ?? -1 ), self::str( $it, 'sha' ) );
+			++$n;
+		}
+		return array( 'written' => $n );
 	}
 
 	public static function op_files_finalize( array $a ) {

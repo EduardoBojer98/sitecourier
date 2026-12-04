@@ -1,4 +1,4 @@
-# SiteFerry — Project Brief
+# SiteCourier — Project Brief
 
 **Vision.** A free, open-source, self-hosted WordPress migration and environment manager: beginner-simple, developer-grade, security-first. No account, no telemetry, no external service.
 

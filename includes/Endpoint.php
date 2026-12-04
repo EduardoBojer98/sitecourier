@@ -1,5 +1,5 @@
 <?php
-namespace SiteFerry;
+namespace SiteCourier;
 
 defined( 'ABSPATH' ) || exit;
 
@@ -24,5 +24,17 @@ class Endpoint {
 
 	public function call( $op, array $args = array() ) {
 		return $this->env ? RemoteClient::call( $this->env, $op, $args ) : Ops::run( $op, $args );
+	}
+
+	/** The same operation with several argument sets; a remote peer gets them as parallel requests. */
+	public function many( $op, array $list ) {
+		if ( $this->env ) {
+			return RemoteClient::call_many( $this->env, $op, $list );
+		}
+		$out = array();
+		foreach ( $list as $args ) {
+			$out[] = Ops::run( $op, $args );
+		}
+		return $out;
 	}
 }

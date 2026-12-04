@@ -1,5 +1,5 @@
 <?php
-namespace SiteFerry;
+namespace SiteCourier;
 
 defined( 'ABSPATH' ) || exit;
 
@@ -11,7 +11,7 @@ class Files {
 	const MAX_CHUNK = 4194304;
 
 	/** Environment-specific files never copied between sites. */
-	const ALWAYS_EXCLUDE = array( 'cache', 'upgrade', 'upgrade-temp-backup', 'object-cache.php', 'advanced-cache.php', 'db.php', 'debug.log', '.git', '.svn', 'node_modules', '.DS_Store', 'wflogs', 'ai1wm-backups', 'updraft', 'backups-dup-lite', 'backups-dup-pro', 'wpvivid_backups', 'siteferry-storage-*' );
+	const ALWAYS_EXCLUDE = array( 'cache', 'upgrade', 'upgrade-temp-backup', 'object-cache.php', 'advanced-cache.php', 'db.php', 'debug.log', '.git', '.svn', 'node_modules', '.DS_Store', 'wflogs', 'ai1wm-backups', 'updraft', 'backups-dup-lite', 'backups-dup-pro', 'wpvivid_backups', 'sitecourier-storage-*', 'siteferry-storage-*' ); // Old name: folders adopted from SiteFerry keep it.
 
 	public static function roots() {
 		$up = wp_upload_dir( null, false );

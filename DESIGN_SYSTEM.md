@@ -1,8 +1,8 @@
-# SiteFerry design system
+# SiteCourier design system
 
-Source of truth: `assets/admin.css` (all rules under `.siteferry-wrap`) and `assets/admin.js`. No fonts, icons, libraries or CDNs.
+Source of truth: `assets/admin.css` (all rules under `.sitecourier-wrap`) and `assets/admin.js`. No fonts, icons, libraries or CDNs.
 
-## Colors (CSS custom properties on `.siteferry-wrap`)
+## Colors (CSS custom properties on `.sitecourier-wrap`)
 
 | Token | Value | Use |
 |---|---|---|
@@ -30,7 +30,7 @@ Source of truth: `assets/admin.css` (all rules under `.siteferry-wrap`) and `ass
 
 ## Components
 
-- **Top bar** `.sf-top`: product name, site name, environment type badge, Beginner/Advanced segmented control (`.sf-mode`, `aria-pressed`).
+- **Top bar** `.sf-top`: product name, site name, Beginner/Advanced segmented control (`.sf-mode`, `aria-pressed`).
 - **Card** `.sf-card`; **grid** `.sf-grid` (auto-fit, min 300px).
 - **Button** `.sf-btn` (+ `--primary`, `--danger`), 36px min height. Disabled and `aria-busy` while a request runs.
 - **Badge** `.sf-badge` (+ `--success|warn|danger|info`): dot plus text label, never color alone. `--type` for environment types.

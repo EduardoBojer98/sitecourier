@@ -1,9 +1,9 @@
 # Privacy
 
-**SiteFerry sends no telemetry.** It never contacts the project maintainers or any third-party service.
+**SiteCourier sends no telemetry.** It never contacts the project maintainers or any third-party service.
 
 ## Network traffic
-SiteFerry only makes HTTP requests to sites **you** connect it to, and only when you (or a job/schedule you created) ask it to:
+SiteCourier only makes HTTP requests to sites **you** connect it to, and only when you (or a job/schedule you created) ask it to:
 - the pairing request to the site whose connection key you pasted;
 - signed requests to connected sites to read or write the data you selected.
 

@@ -1,14 +1,14 @@
 <?php
-namespace SiteFerry;
+namespace SiteCourier;
 
 defined( 'ABSPATH' ) || exit;
 
 /**
- * Admin REST API (siteferry/v1/admin/*) used by the dashboard. Cookie auth + wp_rest nonce (core) and
- * the SiteFerry capability on EVERY route via one permission callback.
+ * Admin REST API (sitecourier/v1/admin/*) used by the dashboard. Cookie auth + wp_rest nonce (core) and
+ * the SiteCourier capability on EVERY route via one permission callback.
  */
 class AdminApi {
-	const NS = 'siteferry/v1';
+	const NS = 'sitecourier/v1';
 
 	public static function can() {
 		return Security::can();
@@ -24,7 +24,7 @@ class AdminApi {
 					try {
 						$res = call_user_func( $cb, $r );
 					} catch ( \Exception $e ) {
-						$res = new \WP_Error( 'siteferry_error', $e->getMessage(), array( 'status' => 500 ) );
+						$res = new \WP_Error( 'sitecourier_error', $e->getMessage(), array( 'status' => 500 ) );
 					}
 					if ( is_wp_error( $res ) && ! isset( $res->get_error_data()['status'] ) ) {
 						$res->add_data( array( 'status' => 400 ) );
@@ -81,16 +81,58 @@ class AdminApi {
 		} );
 		self::route( "/backups$id", 'DELETE', static function ( $r ) {
 			if ( 'delete' !== ( $r['confirm'] ?? '' ) ) {
-				return new \WP_Error( 'siteferry_confirm', __( 'Type "delete" to confirm permanent deletion.', 'siteferry' ) );
+				return new \WP_Error( 'sitecourier_confirm', __( 'Type "delete" to confirm permanent deletion.', 'sitecourier' ) );
 			}
 			return array( 'deleted' => Backups::delete( (int) $r['id'] ) );
+		} );
+		self::route( '/backups/import', 'POST', static function ( $r ) {
+			$f = $r->get_file_params()['file'] ?? null;
+			if ( ! $f || UPLOAD_ERR_OK !== (int) $f['error'] || ! is_uploaded_file( $f['tmp_name'] ) ) {
+				return new \WP_Error( 'sitecourier_upload', sprintf( 'Upload failed. This server accepts files up to %s; for bigger backups use offsite storage or WP-CLI.', size_format( wp_max_upload_size() ) ) );
+			}
+			$k = strtolower( wp_generate_password( 6, false ) );
+			if ( ! move_uploaded_file( $f['tmp_name'], Storage::path( 'work', $k ) . '/import.zip' ) ) {
+				return new \WP_Error( 'sitecourier_upload', 'Could not store the upload.' );
+			}
+			return Jobs::create( array( 'type' => 'import', 'upload' => $k ) );
+		} );
+		self::route( "/jobs$id/download", 'GET', static function ( $r ) {
+			$j    = Jobs::get( (int) $r['id'] );
+			$path = $j && 'completed' === $j['status'] ? Archive::zip_path( $j ) : null;
+			if ( ! $path ) {
+				return new \WP_Error( 'sitecourier_download', 'This download is no longer available.', array( 'status' => 404 ) );
+			}
+			nocache_headers();
+			header( 'Content-Type: application/zip' );
+			header( 'Content-Length: ' . filesize( $path ) );
+			header( 'Content-Disposition: attachment; filename="' . sanitize_file_name( wp_parse_url( home_url(), PHP_URL_HOST ) . '-backup-' . (int) $j['params']['backup_id'] . '.zip' ) . '"' );
+			while ( ob_get_level() ) {
+				ob_end_clean();
+			}
+			readfile( $path ); // phpcs:ignore WordPress.WP.AlternativeFunctions
+			exit;
+		} );
+		self::route( '/offsite', 'GET', array( Offsite::class, 'all' ) );
+		self::route( '/offsite', 'POST', static function ( $r ) {
+			return Offsite::save( (array) $r->get_json_params() );
+		} );
+		self::route( '/offsite/(?P<oid>[a-z0-9]+)', 'DELETE', static function ( $r ) {
+			return array( 'deleted' => Offsite::delete( (string) $r['oid'] ) );
+		} );
+		self::route( '/offsite/(?P<oid>[a-z0-9]+)/authorize', 'POST', static function ( $r ) {
+			$u = Offsite::authorize_url( (string) $r['oid'] );
+			return is_wp_error( $u ) ? $u : array( 'url' => $u, 'redirect_uri' => Offsite::redirect_uri() );
+		} );
+		self::route( '/offsite/(?P<oid>[a-z0-9]+)/files', 'GET', static function ( $r ) {
+			$t = Offsite::get( (string) $r['oid'] );
+			return $t ? Offsite::files( $t ) : new \WP_Error( 'sitecourier_offsite', 'Storage not found.', array( 'status' => 404 ) );
 		} );
 		self::route( '/profiles', 'GET', array( Profiles::class, 'all' ) );
 		self::route( '/profiles', 'POST', static function ( $r ) {
 			return Profiles::save( (array) $r->get_json_params() );
 		} );
 		self::route( "/profiles$id", 'PUT,PATCH', static function ( $r ) {
-			return Profiles::get( (int) $r['id'] ) ? Profiles::save( (array) $r->get_json_params(), (int) $r['id'] ) : new \WP_Error( 'siteferry_profile', 'Not found.', array( 'status' => 404 ) );
+			return Profiles::get( (int) $r['id'] ) ? Profiles::save( (array) $r->get_json_params(), (int) $r['id'] ) : new \WP_Error( 'sitecourier_profile', 'Not found.', array( 'status' => 404 ) );
 		} );
 		self::route( "/profiles$id", 'DELETE', static function ( $r ) {
 			return array( 'deleted' => Profiles::delete( (int) $r['id'] ) );
@@ -119,17 +161,17 @@ class AdminApi {
 	}
 
 	public static function status() {
-		$pairing = get_option( 'siteferry_pairing' );
+		$pairing = get_option( 'sitecourier_pairing' );
 		return array(
 			'site'         => array(
-				'env_id'   => get_option( 'siteferry_env_id' ),
+				'env_id'   => get_option( 'sitecourier_env_id' ),
 				'name'     => get_bloginfo( 'name' ),
 				'home'     => home_url(),
 				'host'     => wp_parse_url( home_url(), PHP_URL_HOST ),
 				'env_type' => wp_get_environment_type(),
 				'wp'       => get_bloginfo( 'version' ),
 				'php'      => PHP_VERSION,
-				'version'  => SITEFERRY_VERSION,
+				'version'  => SITECOURIER_VERSION,
 			),
 			'environments' => Connections::all(),
 			'jobs'         => Jobs::all( array( 'limit' => 10 ) ),
@@ -149,7 +191,7 @@ class AdminApi {
 			$c[] = array( 'id' => $id, 'ok' => (bool) $ok, 'label' => $label, 'help' => $help );
 		};
 		$add( 'openssl', function_exists( 'openssl_encrypt' ) && in_array( 'aes-256-gcm', openssl_get_cipher_methods(), true ), 'OpenSSL with AES-256-GCM', 'Required to store connection secrets.' );
-		$add( 'https', is_ssl() || 0 === strpos( home_url(), 'https://' ), 'Site uses HTTPS', 'Other sites can only connect to this one over HTTPS (except hosts in SITEFERRY_ALLOWED_HOSTS).' );
+		$add( 'https', is_ssl() || 0 === strpos( home_url(), 'https://' ), 'Site uses HTTPS', 'Other sites can only connect to this one over HTTPS (except hosts in SITECOURIER_ALLOWED_HOSTS).' );
 		$add( 'storage', is_writable( Storage::ensure() ), 'Private storage directory is writable' );
 		$add( 'cron', ! ( defined( 'DISABLE_WP_CRON' ) && DISABLE_WP_CRON ), 'WP-Cron enabled', 'Without WP-Cron, keep the job page open or use WP-CLI (or a real cron calling wp-cron.php).' );
 		$add( 'memory', wp_convert_hr_to_bytes( (string) ini_get( 'memory_limit' ) ) >= 64 * MB_IN_BYTES || -1 === (int) ini_get( 'memory_limit' ), 'PHP memory ≥ 64 MB' );
@@ -166,7 +208,7 @@ class AdminApi {
 			'info'          => $info,
 			'checks'        => self::checks(),
 			'allowed_hosts' => Security::allowed_hosts(),
-			'cron_next'     => wp_next_scheduled( 'siteferry_tick' ),
+			'cron_next'     => wp_next_scheduled( 'sitecourier_tick' ),
 			'storage'       => basename( Storage::dir() ),
 			'budget'        => Jobs::budget(),
 		);
@@ -176,11 +218,11 @@ class AdminApi {
 		$id = (int) $r['id'];
 		switch ( $r['action'] ) {
 			case 'approve':
-				return Connections::approve( $id ) ? Connections::public_row( Connections::get( $id ) ) : new \WP_Error( 'siteferry_env', 'Nothing to approve.' );
+				return Connections::approve( $id ) ? Connections::public_row( Connections::get( $id ) ) : new \WP_Error( 'sitecourier_env', 'Nothing to approve.' );
 			case 'reject':
 				$env = Connections::get( $id );
 				if ( ! $env || 'incoming' !== $env['direction'] ) {
-					return new \WP_Error( 'siteferry_env', 'Not found.' );
+					return new \WP_Error( 'sitecourier_env', 'Not found.' );
 				}
 				Log::add( 'warning', 'connection_rejected', sprintf( 'Connection request from "%s" rejected.', $env['name'] ) );
 				return array( 'deleted' => Connections::delete( $id ) );
@@ -189,13 +231,13 @@ class AdminApi {
 			case 'ping':
 				return Connections::ping( $id );
 		}
-		return new \WP_Error( 'siteferry_env', 'Unknown action.' );
+		return new \WP_Error( 'sitecourier_env', 'Unknown action.' );
 	}
 
 	public static function inspect( \WP_REST_Request $r ) {
 		$env = Connections::get( (int) $r['id'] );
 		if ( ! $env || 'outgoing' !== $env['direction'] || 'active' !== $env['status'] ) {
-			return new \WP_Error( 'siteferry_env', __( 'Environment is not connected.', 'siteferry' ) );
+			return new \WP_Error( 'sitecourier_env', __( 'Environment is not connected.', 'sitecourier' ) );
 		}
 		return array(
 			'remote' => RemoteClient::call( $env, 'info', array() ),
@@ -229,7 +271,7 @@ class AdminApi {
 				'wp'        => array( $a['wp'], $b['wp'] ),
 				'php'       => array( $a['php'], $b['php'] ),
 				'db'        => array( $a['db'], $b['db'] ),
-				'siteferry' => array( $a['version'], $b['version'] ),
+				'sitecourier' => array( $a['version'], $b['version'] ),
 				'prefix'    => array( $a['prefix'], $b['prefix'] ),
 			),
 			'counts'   => array( 'local' => $a['counts'], 'remote' => $b['counts'] ),
@@ -244,7 +286,7 @@ class AdminApi {
 	public static function job( \WP_REST_Request $r ) {
 		$j = Jobs::get( (int) $r['id'] );
 		if ( ! $j ) {
-			return new \WP_Error( 'siteferry_job', 'Not found.', array( 'status' => 404 ) );
+			return new \WP_Error( 'sitecourier_job', 'Not found.', array( 'status' => 404 ) );
 		}
 		unset( $j['state'], $j['lock_token'] );
 		$j['log'] = Log::query( array( 'job_id' => $j['id'], 'limit' => 50 ) );
@@ -255,7 +297,7 @@ class AdminApi {
 	public static function rollback( \WP_REST_Request $r ) {
 		$j = Jobs::get( (int) $r['id'] );
 		if ( ! $j || 'migrate' !== $j['type'] || empty( $j['report']['backup_id'] ) ) {
-			return new \WP_Error( 'siteferry_job', __( 'This job has no backup to roll back to.', 'siteferry' ) );
+			return new \WP_Error( 'sitecourier_job', __( 'This job has no backup to roll back to.', 'sitecourier' ) );
 		}
 		return Jobs::create(
 			array(

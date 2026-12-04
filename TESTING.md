@@ -19,7 +19,7 @@ All results below come from real runs on 2026-12-03, after the security fixes in
 | Pull (hosting → local) | `tests/e2e/pull.sh` | A cannot resolve B. B pulls DB and uploads. Serialized option and post content rewritten to B's URL. `wp_`→`bx_` prefix keys rewritten. The plugin stays active and the connection survives. A local backup is made and retention is applied | **10/10** |
 | Push + rollback | `tests/e2e/rollback.sh` | Push replaces A's content and files. A-only files are kept unless mirror is on. Rollback restores posts and files exactly and removes files the push created. Home URL is unchanged. A pre-restore backup is recorded | **10/10** |
 | Resume after kill | `tests/e2e/resume.sh` | Kill the CLI process mid-transfer (10-row batches, about 205k rows), wait for the stale lock to expire, resume. Exact parent and child counts, no duplicate keys | **5/5** |
-| Security | `tests/e2e/security.sh` (`authz.php` + `attacks.php`) | **Authorization:** all admin routes refused for anonymous, subscriber and editor users (99 calls). **Request tampering:** forged, replayed, re-routed, re-bodied, expired or unknown-key requests are refused. **Injection:** path traversal, symlink, DDL/type injection and evil defaults are refused, as are mixed-case SiteFerry tables. **Data exposure:** SiteFerry options are not exported; drop-in writes and debug.log reads are refused; no SQL detail is returned in errors. Bodies over 8 MB are refused | **36/36** |
+| Security | `tests/e2e/security.sh` (`authz.php` + `attacks.php`) | **Authorization:** all admin routes refused for anonymous, subscriber and editor users (99 calls). **Request tampering:** forged, replayed, re-routed, re-bodied, expired or unknown-key requests are refused. **Injection:** path traversal, symlink, DDL/type injection and evil defaults are refused, as are mixed-case SiteCourier tables. **Data exposure:** SiteCourier options are not exported; drop-in writes and debug.log reads are refused; no SQL detail is returned in errors. Bodies over 8 MB are refused | **36/36** |
 | Sync | `tests/e2e/sync.sh` | Create, update, conflict, move to Trash, destination-only edits untouched, baseline. Apply requires the typed domain; the scan token is single-use | **12/12** |
 | Scenarios | `tests/e2e/scenarios.sh` | **Migrations:** dry run changes nothing; themes-only, plugins-only (not auto-activated), single-table, mirror with deletions. **Backups:** manual backup and restore. **Connections:** codes burn after 5 tries; re-pairing onto an active connection is refused; read-only scopes enforced; pending until approved; revoked and expired codes refused. **Approvals:** production push waits for a second admin and the creator cannot self-approve; typed confirmation is enforced on the server. **Schedules:** a due profile starts and finishes | **39/39** |
 | Audit regressions | `wp eval-file tests/e2e/audit.php` | `Backups::record` returns the backup id; a restore cannot be a dry run; a failed restore leaves the backup available | **3/3** |
@@ -32,13 +32,13 @@ All results below come from real runs on 2026-12-03, after the security fixes in
 - Some e2e scripts were not idempotent: the rollback and pull markers built up across runs, and the pull test assumed a single backup existed. They were fixed to clean up first; these were test bugs, not engine bugs.
 - The scenarios suite was updated for two deliberate security changes:
   - an active connection must be revoked before the same site can pair again;
-  - `wp siteferry key` with no `--scopes` now grants read-only access.
+  - `wp sitecourier key` with no `--scopes` now grants read-only access.
 - After the last pull-only change (retention applied on the driver's own pull), pull, rollback and scenarios were rerun. Resume, security and sync were not rerun after it, because the change does not affect them.
 
 ## Run it yourself
 ```bash
 dev/setup.sh                       # start both sites
-dev/wp b eval-file /var/www/html/wp-content/plugins/siteferry/dev/seed.php
+dev/wp b eval-file /var/www/html/wp-content/plugins/sitecourier/dev/seed.php
 # pair B to A with full scopes (environment #1 on B), then:
 for t in pull rollback resume security sync scenarios; do tests/e2e/$t.sh; done
 ```

@@ -1,5 +1,5 @@
 <?php
-namespace SiteFerry;
+namespace SiteCourier;
 
 defined( 'ABSPATH' ) || exit;
 
@@ -9,30 +9,59 @@ class Schema {
 
 	public static function table( $name ) {
 		global $wpdb;
-		return $wpdb->prefix . 'siteferry_' . $name;
+		return $wpdb->prefix . 'sitecourier_' . $name;
 	}
 
 	public static function activate() {
 		if ( is_multisite() ) {
-			deactivate_plugins( plugin_basename( SITEFERRY_FILE ) );
-			wp_die( esc_html__( 'SiteFerry does not support multisite yet.', 'siteferry' ) );
+			deactivate_plugins( plugin_basename( SITECOURIER_FILE ) );
+			wp_die( esc_html__( 'SiteCourier does not support multisite yet.', 'sitecourier' ) );
 		}
 		self::install();
 	}
 
 	public static function deactivate() {
-		wp_clear_scheduled_hook( 'siteferry_tick' );
-		wp_clear_scheduled_hook( 'siteferry_daily' );
+		wp_clear_scheduled_hook( 'sitecourier_tick' );
+		wp_clear_scheduled_hook( 'sitecourier_daily' );
 	}
 
 	public static function maybe_upgrade() {
-		if ( (int) get_option( 'siteferry_db_version' ) < self::DB_VERSION ) {
+		if ( (int) get_option( 'sitecourier_db_version' ) < self::DB_VERSION ) {
 			self::install();
 		}
 	}
 
+	/**
+	 * This plugin was called SiteFerry before 0.2. Carry its tables and options over once, so connections
+	 * (and their encrypted secrets), jobs, backups and the storage folder survive the rename. Only data with
+	 * our own table layout is touched, never a different plugin that happens to use the old name.
+	 */
+	private static function adopt_old_name() {
+		global $wpdb;
+		$old = $wpdb->prefix . 'siteferry_';
+		if ( ! $wpdb->get_var( $wpdb->prepare( 'SELECT COUNT(*) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = %s AND COLUMN_NAME = %s', $old . 'jobs', 'job_key' ) ) ) {
+			return;
+		}
+		$ren = array();
+		foreach ( array( 'environments', 'jobs', 'log', 'backups', 'profiles', 'nonces' ) as $t ) {
+			if ( Db::table_exists( $old . $t ) && ! Db::table_exists( self::table( $t ) ) ) {
+				$ren[] = Db::q( $old . $t ) . ' TO ' . Db::q( self::table( $t ) );
+			}
+		}
+		if ( $ren ) {
+			$wpdb->query( 'RENAME TABLE ' . implode( ', ', $ren ) ); // phpcs:ignore WordPress.DB.PreparedSQL -- fixed identifiers.
+		}
+		$wpdb->query( $wpdb->prepare( "UPDATE IGNORE {$wpdb->options} SET option_name = CONCAT('sitecourier_', SUBSTRING(option_name, 11)) WHERE option_name LIKE %s", $wpdb->esc_like( 'siteferry_' ) . '%' ) );
+		wp_cache_flush();
+		wp_clear_scheduled_hook( 'siteferry_tick' );
+		wp_clear_scheduled_hook( 'siteferry_daily' );
+	}
+
 	public static function install() {
 		global $wpdb;
+		if ( false === get_option( 'sitecourier_db_version' ) ) {
+			self::adopt_old_name(); // Before dbDelta, so the old tables are renamed instead of new empty ones being created.
+		}
 		require_once ABSPATH . 'wp-admin/includes/upgrade.php';
 		$c = $wpdb->get_charset_collate();
 		dbDelta(
@@ -126,14 +155,14 @@ class Schema {
 ) $c;",
 			)
 		);
-		if ( ! get_option( 'siteferry_env_id' ) ) {
-			add_option( 'siteferry_env_id', wp_generate_uuid4(), '', false );
+		if ( ! get_option( 'sitecourier_env_id' ) ) {
+			add_option( 'sitecourier_env_id', wp_generate_uuid4(), '', false );
 		}
-		if ( ! get_option( 'siteferry_site_key' ) ) {
-			add_option( 'siteferry_site_key', Security::token( 32 ), '', false );
+		if ( ! get_option( 'sitecourier_site_key' ) ) {
+			add_option( 'sitecourier_site_key', Security::token( 32 ), '', false );
 		}
 		Storage::ensure();
-		update_option( 'siteferry_db_version', self::DB_VERSION, false );
+		update_option( 'sitecourier_db_version', self::DB_VERSION, false );
 	}
 
 	/** Called from uninstall.php: removes every table, option, backup table and stored file. */
@@ -153,6 +182,6 @@ class Schema {
 			$wpdb->query( 'DROP TABLE IF EXISTS `' . self::table( $t ) . '`' ); // phpcs:ignore WordPress.DB.PreparedSQL
 		}
 		Storage::remove_all();
-		$wpdb->query( "DELETE FROM {$wpdb->options} WHERE option_name LIKE 'siteferry\\_%' OR option_name LIKE '\\_transient%siteferry%'" );
+		$wpdb->query( "DELETE FROM {$wpdb->options} WHERE option_name LIKE 'sitecourier\\_%' OR option_name LIKE '\\_transient%sitecourier%'" );
 	}
 }

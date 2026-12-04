@@ -12,4 +12,4 @@
 /dist/
 .phpunit.result.cache
 .playwright-mcp/
-siteferry-storage-*/
+sitecourier-storage-*/

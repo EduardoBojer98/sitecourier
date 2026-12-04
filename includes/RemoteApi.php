@@ -1,12 +1,12 @@
 <?php
-namespace SiteFerry;
+namespace SiteCourier;
 
 defined( 'ABSPATH' ) || exit;
 
 /**
  * Inbound site-to-site API. Authenticated only by HMAC signatures (never cookies or WP users).
- *   POST /siteferry/v1/remote/pair        one-time code (public, validated in Connections::accept_pair)
- *   POST /siteferry/v1/remote/op/<op>     signed, scoped operations from Ops
+ *   POST /sitecourier/v1/remote/pair        one-time code (public, validated in Connections::accept_pair)
+ *   POST /sitecourier/v1/remote/op/<op>     signed, scoped operations from Ops
  */
 class RemoteApi {
 	const MAX_BODY = 8388608;
@@ -18,7 +18,7 @@ class RemoteApi {
 
 	public static function register() {
 		register_rest_route(
-			'siteferry/v1',
+			'sitecourier/v1',
 			'/remote/pair',
 			array(
 				'methods'             => 'POST',
@@ -27,7 +27,7 @@ class RemoteApi {
 			)
 		);
 		register_rest_route(
-			'siteferry/v1',
+			'sitecourier/v1',
 			'/remote/op/(?P<op>[a-z_]{2,30})',
 			array(
 				'methods'             => 'POST',
@@ -39,7 +39,7 @@ class RemoteApi {
 	}
 
 	private static function err( $code, $msg, $status ) {
-		return new \WP_Error( 'siteferry_' . $code, $msg, array( 'status' => $status ) );
+		return new \WP_Error( 'sitecourier_' . $code, $msg, array( 'status' => $status ) );
 	}
 
 	public static function pair( \WP_REST_Request $r ) {
@@ -49,7 +49,7 @@ class RemoteApi {
 		$b   = json_decode( $r->get_body(), true );
 		$res = Connections::accept_pair( is_array( $b ) ? $b : array(), Security::client_ip() );
 		if ( ! is_wp_error( $res ) ) {
-			self::$reply = array( (string) $b['secret'], (string) $r->get_header( 'x-siteferry-nonce' ) );
+			self::$reply = array( (string) $b['secret'], (string) $r->get_header( 'x-sitecourier-nonce' ) );
 		}
 		return $res;
 	}
@@ -57,10 +57,10 @@ class RemoteApi {
 	/** permission_callback for every signed route. */
 	public static function verify( \WP_REST_Request $r ) {
 		self::$env = null;
-		$key       = (string) $r->get_header( 'x-siteferry-key' );
-		$ts        = (int) $r->get_header( 'x-siteferry-time' );
-		$nonce     = (string) $r->get_header( 'x-siteferry-nonce' );
-		$sig       = (string) $r->get_header( 'x-siteferry-sig' );
+		$key       = (string) $r->get_header( 'x-sitecourier-key' );
+		$ts        = (int) $r->get_header( 'x-sitecourier-time' );
+		$nonce     = (string) $r->get_header( 'x-sitecourier-nonce' );
+		$sig       = (string) $r->get_header( 'x-sitecourier-sig' );
 		$denied    = self::err( 'auth', 'Request not authorized.', 401 );
 		if ( ! Security::is_uuid( $key ) || ! preg_match( '/^[a-f0-9]{32}$/', $nonce ) || ! preg_match( '/^[a-f0-9]{64}$/', $sig ) ) {
 			return $denied;
@@ -113,7 +113,14 @@ class RemoteApi {
 		if ( ! self::$env ) { // Belt and braces: never run without a verified caller.
 			return self::err( 'auth', 'Request not authorized.', 401 );
 		}
-		$args = json_decode( $r->get_body(), true );
+		$raw = $r->get_body();
+		if ( '1' === $r->get_header( 'x-sitecourier-gzip' ) ) { // Compressed by a peer that saw our 'gzip' feature; signature covered the wire bytes.
+			$raw = function_exists( 'gzdecode' ) ? @gzdecode( $raw, 64 * MB_IN_BYTES ) : false; // phpcs:ignore WordPress.PHP.NoSilencedErrors
+			if ( false === $raw ) {
+				return self::err( 'invalid', 'Could not decompress the request.', 400 );
+			}
+		}
+		$args = json_decode( $raw, true );
 		try {
 			wp_raise_memory_limit( 'admin' );
 			return Ops::run( (string) $r->get_param( 'op' ), is_array( $args ) ? $args : array(), self::$env );
@@ -129,13 +136,19 @@ class RemoteApi {
 
 	/** Emit our own JSON body so the response signature covers the exact bytes sent. */
 	public static function serve( $served, $result, $request, $server ) {
-		if ( $served || ! self::$reply || 0 !== strpos( (string) $request->get_route(), '/siteferry/v1/remote/' ) ) {
+		if ( $served || ! self::$reply || 0 !== strpos( (string) $request->get_route(), '/sitecourier/v1/remote/' ) ) {
 			return $served;
 		}
 		$body = wp_json_encode( $server->response_to_data( $result, false ) );
 		list( $secret, $nonce ) = self::$reply;
 		self::$reply            = null;
-		header( 'X-SiteFerry-Sig: ' . hash_hmac( 'sha256', "response\n" . $nonce . "\n" . hash( 'sha256', $body ), $secret ) );
+		header( 'X-SiteCourier-Sig: ' . hash_hmac( 'sha256', "response\n" . $nonce . "\n" . hash( 'sha256', $body ), $secret ) );
+		$accept = isset( $_SERVER['HTTP_ACCEPT_ENCODING'] ) ? (string) $_SERVER['HTTP_ACCEPT_ENCODING'] : ''; // phpcs:ignore WordPress.Security.ValidatedSanitizedInput
+		if ( strlen( $body ) > 2048 && false !== stripos( $accept, 'gzip' ) && function_exists( 'gzencode' ) && ! ini_get( 'zlib.output_compression' ) && ! headers_sent() ) {
+			header( 'Content-Encoding: gzip' ); // The signature covers the uncompressed body the client sees after decoding.
+			header( 'Vary: Accept-Encoding' );
+			$body = gzencode( $body, 3 );
+		}
 		echo $body; // phpcs:ignore WordPress.Security.EscapeOutput -- JSON API response.
 		return true;
 	}

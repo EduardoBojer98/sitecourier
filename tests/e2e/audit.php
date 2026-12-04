@@ -1,8 +1,8 @@
 <?php
 'cli' === PHP_SAPI || exit; // Dev/test script: never runs over HTTP.
 // Run on any site: wp eval-file .../tests/e2e/audit.php — regression checks for audit findings that need no peer.
-use SiteFerry\Backups;
-use SiteFerry\Jobs;
+use SiteCourier\Backups;
+use SiteCourier\Jobs;
 wp_set_current_user( 1 );
 // F1: record() returns the backup id, not the log row id.
 $key = strtolower( wp_generate_password( 6, false ) );
