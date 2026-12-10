@@ -16,9 +16,6 @@ Move WordPress sites between local, staging and production from your own servers
 
 </div>
 
-> [!NOTE]
-> SiteCourier is a pre-release. Every feature below has automated tests (see [`TESTING.md`](TESTING.md)), run against two WordPress sites in Docker. It has not been tested on third-party hosting such as cPanel, Plesk or managed hosts yet. Read [`SECURITY_AUDIT.md`](SECURITY_AUDIT.md) before you point it at a production site.
-
 ## Features
 
 ### Moving sites
@@ -86,9 +83,6 @@ Requirements:
 If something looks wrong afterwards, open the job and click Roll back.
 
 Installed copies see new stable GitHub releases as a normal WordPress update. The check asks `api.github.com` at most twice a day and sends no site data (see [`PRIVACY.md`](PRIVACY.md)). Turn it off with `define( 'SITECOURIER_DISABLE_UPDATE_CHECK', true );` in `wp-config.php`. For the notice to appear, a release must be published as a full release (not a pre-release), with a zip named `sitecourier-x.y.z.zip` that unpacks to a `sitecourier/` folder.
-
-> [!IMPORTANT]
-> This plugin was called SiteFerry until 0.1.x. To upgrade, upload SiteCourier, deactivate SiteFerry, activate SiteCourier, then delete the SiteFerry folder. Connections, jobs, backups and settings carry over. Update both connected sites, because SiteFerry and SiteCourier cannot talk to each other.
 
 ## How it works
 

@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1544 500">
+<defs><linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#2d66ea"/><stop offset="1" stop-color="#1a3fae"/></linearGradient>
+<pattern id="dots" width="28" height="28" patternUnits="userSpaceOnUse"><circle cx="2" cy="2" r="1.6" fill="#fff" opacity=".07"/></pattern></defs>
+<rect width="1544" height="500" fill="url(#bg)"/><rect width="1544" height="500" fill="url(#dots)"/>
+<g fill="#fff" opacity=".09" transform="translate(30 -46) scale(9)"><path d="M32 11A21 21 0 0 0 32 53V47A15 15 0 0 1 32 17Z"/><rect x="31.5" y="11" width="12.5" height="6"/><circle cx="46" cy="14" r="5.5"/><rect x="31.5" y="47" width="10" height="6"/><path d="M40.5 41.5 54.5 50 40.5 58.5Z"/></g>
+<path d="M520 392 C 610 392 600 250 690 250" fill="none" stroke="#fff" stroke-opacity=".35" stroke-width="5" stroke-dasharray="2 16" stroke-linecap="round"/>
+<g transform="translate(700 186)"><rect width="128" height="128" rx="30" fill="#fff"/><g fill="#2459d6" transform="scale(2)"><path d="M32 11A21 21 0 0 0 32 53V47A15 15 0 0 1 32 17Z"/><rect x="31.5" y="11" width="12.5" height="6"/><circle cx="46" cy="14" r="5.5"/><rect x="31.5" y="47" width="10" height="6"/><path d="M40.5 41.5 54.5 50 40.5 58.5Z"/></g></g>
+<text x="864" y="262" font-family="Inter Display" font-weight="700" font-size="90" fill="#fff" letter-spacing="-1.5">SiteCourier</text>
+<text x="867" y="314" font-family="Inter" font-weight="500" font-size="31" fill="#dfe8ff">Push, pull and clone WordPress sites.</text>
+<text x="867" y="366" font-family="Inter" font-weight="500" font-size="21" fill="#b9cbff" letter-spacing=".5">VERIFIED BACKUPS  ·  ONE-CLICK ROLL BACK  ·  WP-CLI</text>
+</svg>

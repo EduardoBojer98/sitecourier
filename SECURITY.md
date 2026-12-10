@@ -3,7 +3,8 @@
 ## Supported versions
 | Version | Supported |
 |---|---|
-| 0.1.x | Yes (pre-release; fixes land on `main`) |
+| 0.3.x | Yes |
+| < 0.3 | No |
 
 ## Reporting a vulnerability
 Please **do not open a public issue**. Use GitHub's private vulnerability reporting ("Security" tab → "Report a vulnerability") on this repository.
