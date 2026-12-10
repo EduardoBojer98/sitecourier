@@ -72,7 +72,7 @@ class Plugin {
 			array(
 				'timeout'   => 0.01,
 				'blocking'  => false,
-				'sslverify' => apply_filters( 'https_local_ssl_verify', false ), // Same loopback rule as WP-Cron.
+				'sslverify' => apply_filters( 'https_local_ssl_verify', false ), // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- core hook, same loopback rule as WP-Cron.
 				'body'      => array( 'action' => 'sitecourier_kick', 'id' => (int) $id, 'sig' => self::kick_sig( $id ) ),
 			)
 		);
@@ -120,10 +120,10 @@ class Plugin {
 
 	public static function on_relogin() {
 		$ip = isset( $_SERVER['REMOTE_ADDR'] ) ? sanitize_text_field( wp_unslash( $_SERVER['REMOTE_ADDR'] ) ) : '';
-		if ( 'POST' !== ( $_SERVER['REQUEST_METHOD'] ?? '' ) || ! Security::rate_ok( 'relogin:' . $ip, 10, 600 ) ) {
+		if ( 'POST' !== sanitize_text_field( wp_unslash( $_SERVER['REQUEST_METHOD'] ?? '' ) ) || ! Security::rate_ok( 'relogin:' . $ip, 10, 600 ) ) {
 			wp_send_json_error( null, 429 );
 		}
-		$h   = hash( 'sha256', (string) ( $_POST['token'] ?? '' ) ); // phpcs:ignore WordPress.Security.NonceVerification -- the token is the credential.
+		$h   = hash( 'sha256', (string) wp_unslash( $_POST['token'] ?? '' ) ); // phpcs:ignore WordPress.Security.NonceVerification, WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- the token is the credential; only its hash is used.
 		$all = (array) get_option( 'sitecourier_relogin', array() );
 		$e   = $all[ $h ] ?? null;
 		unset( $all[ $h ] );

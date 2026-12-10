@@ -368,7 +368,7 @@ class Jobs {
 			return self::get( $id );
 		}
 		wp_raise_memory_limit( 'admin' );
-		@set_time_limit( max( 60, self::budget() + 30 ) ); // phpcs:ignore WordPress.PHP.NoSilencedErrors
+		@set_time_limit( max( 60, self::budget() + 30 ) ); // phpcs:ignore WordPress.PHP.NoSilencedErrors, Squiz.PHP.DiscouragedFunctions.Discouraged -- long background job steps; some hosts disable it.
 		ignore_user_abort( true );
 		$j = self::get( $id );
 		if ( 'pending' === $j['status'] ) {
