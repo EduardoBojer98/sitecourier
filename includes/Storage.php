@@ -20,7 +20,7 @@ class Storage {
 		if ( ! is_dir( $dir ) && ! wp_mkdir_p( $dir ) ) {
 			throw new \RuntimeException( 'Cannot create the SiteCourier storage directory in wp-content.' );
 		}
-		@chmod( $dir, 0700 ); // phpcs:ignore WordPress.PHP.NoSilencedErrors -- best effort on hosts that refuse.
+		@chmod( $dir, 0700 ); // phpcs:ignore WordPress.PHP.NoSilencedErrors, WordPress.WP.AlternativeFunctions.file_system_operations_chmod -- best effort on hosts that refuse.; plugin-owned storage dir; WP_Filesystem needs credentials, unavailable in background jobs
 		$guards = array(
 			'.htaccess'  => "Require all denied\nDeny from all\n",
 			'web.config' => '<?xml version="1.0"?><configuration><system.webServer><authorization><deny users="*" /></authorization></system.webServer></configuration>',
@@ -61,14 +61,25 @@ class Storage {
 		}
 		$it = new \RecursiveIteratorIterator( new \RecursiveDirectoryIterator( $dir, \FilesystemIterator::SKIP_DOTS ), \RecursiveIteratorIterator::CHILD_FIRST );
 		foreach ( $it as $f ) {
-			( $f->isDir() && ! $f->isLink() ) ? rmdir( $f->getPathname() ) : unlink( $f->getPathname() );
+			( $f->isDir() && ! $f->isLink() ) ? rmdir( $f->getPathname() ) : unlink( $f->getPathname() ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_rmdir, WordPress.WP.AlternativeFunctions.unlink_unlink -- plugin-owned path validated by Security::safe_path; WP_Filesystem needs credentials, unavailable in background jobs
 		}
-		rmdir( $dir );
+		rmdir( $dir ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_rmdir -- plugin-owned path validated by Security::safe_path; WP_Filesystem needs credentials, unavailable in background jobs
 	}
 
 	public static function remove( $kind, $key ) {
 		if ( Security::is_job_key( $key ) ) {
 			self::rrmdir( self::dir() . "/$kind/$key" );
+		}
+	}
+
+	/** Remove partial chunked uploads (work dirs still holding upload.json) idle for $age seconds. Call from the daily cleanup. */
+	public static function purge_uploads( $age = DAY_IN_SECONDS ) {
+		foreach ( (array) glob( self::dir() . '/work/*/upload.json' ) as $f ) {
+			$d = dirname( $f );
+			$t = max( (int) filemtime( $f ), (int) @filemtime( "$d/import.zip" ) ); // phpcs:ignore WordPress.PHP.NoSilencedErrors
+			if ( $t < time() - $age ) {
+				self::remove( 'work', basename( $d ) );
+			}
 		}
 	}
 

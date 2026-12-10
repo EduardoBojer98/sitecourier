@@ -6,7 +6,7 @@ defined( 'ABSPATH' ) || exit;
 /** wp-admin page that hosts the dashboard app. The app only talks to AdminApi. */
 class Admin {
 	public static function menu() {
-		$hook = add_menu_page( 'SiteCourier', 'SiteCourier', Security::capability(), 'sitecourier', array( __CLASS__, 'render' ), 'dashicons-migrate', 76 );
+		$hook = add_menu_page( 'SiteCourier', 'SiteCourier', Security::capability(), 'sitecourier', array( __CLASS__, 'render' ), 'data:image/svg+xml;base64,' . base64_encode( (string) file_get_contents( SITECOURIER_DIR . '/assets/icon.svg' ) ), 76 );
 		add_action( "admin_print_scripts-$hook", array( __CLASS__, 'assets' ) );
 	}
 
@@ -20,7 +20,8 @@ class Admin {
 	public static function assets() {
 		$v = SITECOURIER_VERSION . '.' . filemtime( SITECOURIER_DIR . '/assets/admin.js' );
 		wp_enqueue_style( 'sitecourier', plugins_url( 'assets/admin.css', SITECOURIER_FILE ), array(), $v );
-		wp_enqueue_script( 'sitecourier', plugins_url( 'assets/admin.js', SITECOURIER_FILE ), array( 'wp-api-fetch' ), $v, true );
+		wp_enqueue_script( 'sitecourier', plugins_url( 'assets/admin.js', SITECOURIER_FILE ), array( 'wp-api-fetch', 'wp-i18n' ), $v, true );
+		wp_set_script_translations( 'sitecourier', 'sitecourier' );
 		wp_add_inline_script(
 			'sitecourier',
 			'window.SiteCourier = ' . wp_json_encode(
@@ -31,7 +32,6 @@ class Admin {
 					'user_id' => get_current_user_id(),
 					'ajax'       => admin_url( 'admin-ajax.php' ),
 					'admin_page' => admin_url( 'admin.php?page=sitecourier' ),
-					'max_upload' => wp_max_upload_size(),
 					'version' => SITECOURIER_VERSION,
 				)
 			) . ';',

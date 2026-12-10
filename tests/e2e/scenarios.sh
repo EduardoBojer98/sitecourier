@@ -3,7 +3,7 @@
 . "$(dirname "$0")/lib.sh"
 UP=/var/www/html/wp-content/uploads
 C=/var/www/html/wp-content
-snap() { wpa eval 'global $wpdb; echo md5(serialize(array($wpdb->get_results("select ID,post_title,post_content from wp_posts order by ID"), $wpdb->get_results("select option_name,option_value from wp_options where option_name not like \"%transient%\" and option_name not like \"sitecourier%\" and option_name<>\"cron\" order by option_name"))));'; }
+snap() { wpa eval 'global $wpdb; echo md5(serialize(array($wpdb->get_results("select ID,post_title,post_content from wp_posts order by ID"), $wpdb->get_results("select option_name,option_value from wp_options where option_name not like \"%transient%\" and option_name not like \"sitecourier%\" and option_name not in (\"cron\",\"rewrite_rules\") order by option_name"))));'; } # rewrite_rules is a cache WordPress rebuilds on the first request after a swap/restore
 wpa eval "update_option('a_marker','keep');" >/dev/null
 
 echo "== dry run changes nothing"

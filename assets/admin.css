@@ -184,3 +184,7 @@
 	.sitecourier-wrap .sf-toasts { left: var(--sf-s1); right: var(--sf-s1); width: auto; }
 }
 @media (prefers-reduced-motion: reduce) { .sitecourier-wrap .sf-bar__fill { transition: none; } }
+.sitecourier-wrap .sf-step__btn { display: inline-flex; align-items: center; gap: 6px; padding: 0; border: 0; background: none; color: inherit; font: inherit; cursor: pointer; }
+.sitecourier-wrap .sf-step__btn:hover { text-decoration: underline; }
+.sitecourier-wrap .sf-actions--tight { margin-top: var(--sf-s1); }
+.sitecourier-wrap .sf-radios--presets { grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); }

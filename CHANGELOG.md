@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.3.0 — 2026-12-10
+- Find & replace on this site (admin page and `wp sitecourier replace`): serialization-safe, dry run, verified backup first, typed confirmation, Roll back. Each batch commits together with the job position, so an interrupted run never applies a replacement twice.
+- Leave-out options for migrations: skip spam comments, skip post revisions, copy chosen tables empty (structure only). Wizard, WP-CLI (`--skip-spam --skip-revisions --empty-tables=`) and profiles. Pulls from a peer without support stop with a clear message instead of copying excluded data.
+- Optional AES-256 password for backup zips (Settings). Stored encrypted, never sent to the browser; imports ask for it. Export refuses to write an unencrypted zip when a password is set but the server cannot encrypt.
+- Backup zips upload in resumable pieces, so imports are no longer capped by the host's upload limit. Abandoned partial uploads are cleaned up daily.
+- Migrations keep the destination's "Discourage search engines" setting, so pushing staging no longer hides production from search engines.
+- Transients are no longer migrated.
+- The destination shows WordPress's maintenance page while files and tables are swapped; PHP's opcache is reset after plugin/theme files change, and Elementor's CSS cache is cleared after a database swap.
+- Update notices from GitHub releases (`api.github.com`, at most twice a day, no site data sent). Only stable releases with a `sitecourier-<version>.zip` asset from this repository are offered. Opt out with `define( 'SITECOURIER_DISABLE_UPDATE_CHECK', true );`.
+- The admin UI is translatable (`languages/sitecourier.pot`).
+- Wizard: presets stay visible next to Custom selection, unticked roots hide their options, lists have Select all/none and a live count, finished steps are clickable, active lists ignore plugins that are no longer installed, and "New migration" links start fresh.
+- New logo and admin menu icon; Author and Author URI in the plugin header.
+- Fixed: manual backups were recorded as unverified because the row count ignored SiteCourier's own options.
+- Fixed: the Backups list showed "undefined" in the Tables column.
+- Tests: new e2e suites (hygiene, archive_crypto, leaveout, chunked_import, replace) and a Playwright smoke test of every admin page (`tests/e2e/ui`).
+
 ## 0.2.0 — 2026-12-04
 - **Renamed from SiteFerry to SiteCourier** (the old slug belongs to an unrelated plugin on wordpress.org). Activating SiteCourier adopts SiteFerry's tables and options once, so connections, jobs, backups and the storage folder carry over; then delete the SiteFerry folder. Both sides of a connection must run SiteCourier (routes and headers changed). `Update URI: false` stops WordPress offering wordpress.org updates for it.
 - Batched file transfer: small files travel up to 4 MB per request (`files_read_many` / `files_write_many`), ~10× faster on LAN and far more over the internet; falls back to one file per request when the peer runs an older SiteCourier.

@@ -45,7 +45,7 @@ class Sync {
 		if ( '' === $name || ! in_array( $type, self::types( array( $type ) ), true ) ) {
 			return null;
 		}
-		$q = get_posts( array( 'name' => $name, 'post_type' => $type, 'post_status' => array( 'publish', 'draft', 'pending', 'private', 'future' ), 'numberposts' => 1, 'suppress_filters' => true ) );
+		$q = get_posts( array( 'name' => $name, 'post_type' => $type, 'post_status' => array( 'publish', 'draft', 'pending', 'private', 'future' ), 'numberposts' => 1, 'suppress_filters' => true ) ); // phpcs:ignore WordPressVIPMinimum.Performance.WPQueryParams.SuppressFilters_suppress_filters -- sync must see every post regardless of other plugins filtering queries (e.g. language plugins)
 		return $q ? $q[0] : null;
 	}
 
@@ -53,7 +53,7 @@ class Sync {
 
 	public static function op_index( array $a ) {
 		$out = array();
-		foreach ( get_posts( array( 'post_type' => self::types( $a['post_types'] ?? array() ), 'post_status' => array( 'publish', 'draft', 'pending', 'private', 'future' ), 'numberposts' => 5000, 'suppress_filters' => true ) ) as $p ) {
+		foreach ( get_posts( array( 'post_type' => self::types( $a['post_types'] ?? array() ), 'post_status' => array( 'publish', 'draft', 'pending', 'private', 'future' ), 'numberposts' => 5000, 'suppress_filters' => true ) ) as $p ) { // phpcs:ignore WordPressVIPMinimum.Performance.WPQueryParams.SuppressFilters_suppress_filters -- sync must see every post regardless of other plugins filtering queries (e.g. language plugins)
 			if ( '' !== $p->post_name ) {
 				$out[ self::key( $p ) ] = array( 'title' => $p->post_title, 'modified' => $p->post_modified_gmt, 'hash' => self::hash( $p ) );
 			}
@@ -100,7 +100,7 @@ class Sync {
 		$id = $existing ? wp_update_post( $fields + array( 'ID' => $existing->ID ), true ) : wp_insert_post( $fields, true );
 		kses_init_filters();
 		if ( is_wp_error( $id ) ) {
-			throw new \RuntimeException( $id->get_error_message() );
+			throw new \RuntimeException( $id->get_error_message() ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- message goes to REST JSON or WP-CLI text; the admin UI renders it as text, so escaping here would corrupt output
 		}
 		foreach ( array_keys( self::meta( $id ) ) as $k ) {
 			delete_post_meta( $id, $k );
@@ -200,7 +200,7 @@ class Sync {
 	/** Apply chosen actions. Only keys from the scan identified by $token are accepted; $confirm must be the destination host. */
 	public static function apply( $env_id, $direction, $token, array $chosen, $confirm = '' ) {
 		if ( strtolower( trim( (string) $confirm ) ) !== self::dest_host( $env_id, $direction ) ) {
-			throw new \RuntimeException( 'To confirm, type the destination domain: ' . self::dest_host( $env_id, $direction ) );
+			throw new \RuntimeException( 'To confirm, type the destination domain: ' . self::dest_host( $env_id, $direction ) ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- message goes to REST JSON or WP-CLI text; the admin UI renders it as text, so escaping here would corrupt output
 		}
 		$scan = get_transient( 'sitecourier_sync_' . (string) $token );
 		if ( ! $scan || (int) $scan['env'] !== (int) $env_id || $scan['dir'] !== $direction ) {

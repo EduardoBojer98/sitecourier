@@ -157,7 +157,7 @@ class Offsite {
 		$r   = wp_safe_remote_post( $url, array( 'timeout' => 30, 'body' => $grant + array( 'client_id' => $t['cfg']['client_id'], 'client_secret' => $t['cfg']['client_secret'] ) ) );
 		$d   = is_wp_error( $r ) ? null : json_decode( wp_remote_retrieve_body( $r ), true );
 		if ( empty( $d['access_token'] ) ) {
-			throw new \RuntimeException( 'Sign-in failed: ' . ( is_wp_error( $r ) ? $r->get_error_message() : substr( wp_strip_all_tags( wp_remote_retrieve_body( $r ) ), 0, 200 ) ) );
+			throw new \RuntimeException( 'Sign-in failed: ' . ( is_wp_error( $r ) ? $r->get_error_message() : substr( wp_strip_all_tags( wp_remote_retrieve_body( $r ) ), 0, 200 ) ) ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- message goes to REST JSON or WP-CLI text; the admin UI renders it as text, so escaping here would corrupt output
 		}
 		$t['cfg']['access_token'] = $d['access_token'];
 		$t['cfg']['expires']      = time() + (int) ( $d['expires_in'] ?? 3600 ) - 60;
@@ -169,7 +169,7 @@ class Offsite {
 
 	private static function bearer( array &$t ) {
 		if ( empty( $t['cfg']['refresh_token'] ) ) {
-			throw new \RuntimeException( $t['name'] . ' is not connected yet. Click "Connect" in Settings → Offsite storage.' );
+			throw new \RuntimeException( $t['name'] . ' is not connected yet. Click "Connect" in Settings → Offsite storage.' ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- message goes to REST JSON or WP-CLI text; the admin UI renders it as text, so escaping here would corrupt output
 		}
 		if ( empty( $t['cfg']['access_token'] ) || time() >= (int) $t['cfg']['expires'] ) {
 			self::token( $t, array( 'grant_type' => 'refresh_token', 'refresh_token' => $t['cfg']['refresh_token'] ) );
@@ -183,13 +183,13 @@ class Offsite {
 	private static function http( $method, $url, array $headers = array(), $body = null ) {
 		$r = wp_remote_request( $url, array( 'method' => $method, 'headers' => $headers, 'body' => $body, 'timeout' => 120, 'redirection' => 'GET' === $method ? 3 : 0 ) );
 		if ( is_wp_error( $r ) ) {
-			throw new \RuntimeException( 'Storage not reachable: ' . $r->get_error_message() );
+			throw new \RuntimeException( 'Storage not reachable: ' . $r->get_error_message() ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- message goes to REST JSON or WP-CLI text; the admin UI renders it as text, so escaping here would corrupt output
 		}
 		return array( (int) wp_remote_retrieve_response_code( $r ), wp_remote_retrieve_headers( $r ), (string) wp_remote_retrieve_body( $r ) );
 	}
 
 	private static function fail( $what, array $res ) {
-		throw new \RuntimeException( $what . ' failed (HTTP ' . $res[0] . '): ' . substr( wp_strip_all_tags( $res[2] ), 0, 200 ) );
+		throw new \RuntimeException( $what . ' failed (HTTP ' . $res[0] . '): ' . substr( wp_strip_all_tags( $res[2] ), 0, 200 ) ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- message goes to REST JSON or WP-CLI text; the admin UI renders it as text, so escaping here would corrupt output
 	}
 
 	private static function piece( $path, $offset ) {
@@ -211,11 +211,11 @@ class Offsite {
 	/* ====================== S3 (SigV4) ====================== */
 
 	private static function s3_url( array $c, $key, array $query = array() ) {
-		$ep   = rtrim( $c['endpoint'] ? $c['endpoint'] : 'https://s3.' . ( $c['region'] ? $c['region'] : 'us-east-1' ) . '.amazonaws.com', '/' );
+		$ep   = rtrim( $c['endpoint'] ? $c['endpoint'] : 'https://s3.' . ( $c['region'] ? $c['region'] : 'us-east-1' ) . '.amazonaws.com', '/' ); // phpcs:ignore PluginCheck.CodeAnalysis.Offloading.OffloadedContent -- false positive: user-configured S3-compatible endpoint for offsite backups, no plugin assets are loaded from it
 		$path = '/' . implode( '/', array_map( 'rawurlencode', explode( '/', $key ) ) );
 		ksort( $query );
 		$qs = str_replace( '%7E', '~', http_build_query( $query, '', '&', PHP_QUERY_RFC3986 ) );
-		if ( false !== strpos( $ep, '.amazonaws.com' ) ) {
+		if ( false !== strpos( $ep, '.amazonaws.com' ) ) { // phpcs:ignore PluginCheck.CodeAnalysis.Offloading.OffloadedContent -- false positive: user-configured S3-compatible endpoint for offsite backups, no plugin assets are loaded from it
 			$p = wp_parse_url( $ep );
 			return array( $p['scheme'] . '://' . $c['bucket'] . '.' . $p['host'] . $path, $qs ); // Virtual-hosted style for AWS.
 		}
@@ -357,8 +357,8 @@ class Offsite {
 	private static function webdav_put( array $t, $path, $name ) {
 		$c  = $t['cfg'];
 		$fh = fopen( $path, 'rb' ); // phpcs:ignore WordPress.WP.AlternativeFunctions
-		$ch = curl_init( trailingslashit( $c['url'] ) . rawurlencode( $name ) );
-		curl_setopt_array(
+		$ch = curl_init( trailingslashit( $c['url'] ) . rawurlencode( $name ) ); // phpcs:ignore WordPress.WP.AlternativeFunctions.curl_curl_init -- WordPress HTTP API cannot pin the resolved IP (SSRF/DNS-rebinding guard), run parallel requests or resume uploads
+		curl_setopt_array( // phpcs:ignore WordPress.WP.AlternativeFunctions.curl_curl_setopt_array -- WordPress HTTP API cannot pin the resolved IP (SSRF/DNS-rebinding guard), run parallel requests or resume uploads
 			$ch,
 			array(
 				CURLOPT_UPLOAD         => true,
@@ -372,10 +372,10 @@ class Offsite {
 			)
 		);
 		@set_time_limit( 0 ); // phpcs:ignore WordPress.PHP.NoSilencedErrors
-		$body = (string) curl_exec( $ch );
-		$code = (int) curl_getinfo( $ch, CURLINFO_RESPONSE_CODE );
-		$err  = curl_error( $ch );
-		curl_close( $ch );
+		$body = (string) curl_exec( $ch ); // phpcs:ignore WordPress.WP.AlternativeFunctions.curl_curl_exec -- WordPress HTTP API cannot pin the resolved IP (SSRF/DNS-rebinding guard), run parallel requests or resume uploads
+		$code = (int) curl_getinfo( $ch, CURLINFO_RESPONSE_CODE ); // phpcs:ignore WordPress.WP.AlternativeFunctions.curl_curl_getinfo -- WordPress HTTP API cannot pin the resolved IP (SSRF/DNS-rebinding guard), run parallel requests or resume uploads
+		$err  = curl_error( $ch ); // phpcs:ignore WordPress.WP.AlternativeFunctions.curl_curl_error -- WordPress HTTP API cannot pin the resolved IP (SSRF/DNS-rebinding guard), run parallel requests or resume uploads
+		curl_close( $ch ); // phpcs:ignore WordPress.WP.AlternativeFunctions.curl_curl_close -- WordPress HTTP API cannot pin the resolved IP (SSRF/DNS-rebinding guard), run parallel requests or resume uploads
 		fclose( $fh ); // phpcs:ignore WordPress.WP.AlternativeFunctions
 		if ( $code < 200 || $code >= 300 ) {
 			self::fail( 'Upload', array( $code, array(), $err ? $err : $body ) );
@@ -479,7 +479,7 @@ class Offsite {
 				}
 			}
 			if ( ! isset( $st['size'] ) ) {
-				throw new \RuntimeException( 'That backup file no longer exists in ' . $t['name'] . '.' );
+				throw new \RuntimeException( 'That backup file no longer exists in ' . $t['name'] . '.' ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- message goes to REST JSON or WP-CLI text; the admin UI renders it as text, so escaping here would corrupt output
 			}
 		}
 		$range = array( 'Range' => 'bytes=' . $off . '-' . ( $off + self::PIECE - 1 ) );

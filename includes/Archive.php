@@ -18,6 +18,13 @@ class Archive {
 		return 'export' === $j['type'] && is_file( $f ) ? $f : null;
 	}
 
+	/** Remember a typed import password for one job: encrypted file in its work dir, never in the jobs table. */
+	public static function set_password( $upload, $pw ) {
+		if ( '' !== $pw && Security::is_job_key( $upload ) ) {
+			file_put_contents( Storage::path( 'work', $upload ) . '/pw', Security::encrypt( $pw ) ); // phpcs:ignore WordPress.WP.AlternativeFunctions
+		}
+	}
+
 	/** One budgeted slice of an export. Returns true when finished. */
 	public static function export( array &$j, $deadline ) {
 		$b = Backups::get( (int) $j['params']['backup_id'] );
@@ -105,6 +112,20 @@ class Archive {
 					}
 				}
 			}
+			$pw = Settings::backup_password();
+			if ( '' !== $pw ) {
+				$ok = defined( 'ZipArchive::EM_AES_256' );
+				for ( $i = 0; $ok && $i < $zip->numFiles; $i++ ) {
+					$ok = $zip->setEncryptionIndex( $i, \ZipArchive::EM_AES_256, $pw );
+				}
+				if ( ! $ok ) {
+					$zip->unchangeAll();
+					$zip->close();
+					Storage::remove( 'work', $j['job_key'] );
+					throw new \RuntimeException( "This server's PHP zip extension cannot encrypt. Clear the backup password in Settings, or ask your host for PHP zip with libzip 1.2 or newer." );
+				}
+				$j['report']['encrypted'] = true;
+			}
 			// shortcut: the zip is written in one slice; very large file backups may need a higher time budget.
 			if ( ! $zip->close() ) {
 				throw new \RuntimeException( 'Could not write the zip file (disk full?).' );
@@ -189,7 +210,16 @@ class Archive {
 			if ( true !== $zip->open( "$dir/import.zip" ) ) {
 				throw new \RuntimeException( 'This is not a valid zip file.' );
 			}
+			$pwf = "$dir/pw";
+			$pw  = is_file( $pwf ) ? (string) Security::decrypt( (string) file_get_contents( $pwf ) ) : Settings::backup_password(); // phpcs:ignore WordPress.WP.AlternativeFunctions
+			if ( '' !== $pw ) {
+				$zip->setPassword( $pw );
+			}
 			$man = json_decode( (string) $zip->getFromName( 'manifest.json' ), true );
+			if ( ! is_array( $man ) && ( $zip->statName( 'manifest.json' )['encryption_method'] ?? 0 ) ) {
+				is_file( $pwf ) && unlink( $pwf ); // phpcs:ignore WordPress.WP.AlternativeFunctions.unlink_unlink -- plugin-owned path validated by Security::safe_path; WP_Filesystem needs credentials, unavailable in background jobs
+				throw new \RuntimeException( 'This backup is encrypted. Enter its password.' ); // Checked before anything is extracted.
+			}
 			if ( ! is_array( $man ) || self::FORMAT !== (int) ( $man['format'] ?? 0 ) || ! is_array( $man['tables'] ?? null ) ) {
 				throw new \RuntimeException( 'This zip is not a SiteCourier backup.' );
 			}
@@ -219,14 +249,15 @@ class Archive {
 				$in  = $zip->getStream( $name );
 				$out = fopen( $to, 'wb' ); // phpcs:ignore WordPress.WP.AlternativeFunctions
 				if ( ! $in || ! $out ) {
-					throw new \RuntimeException( 'Could not extract ' . sanitize_text_field( $name ) );
+					throw new \RuntimeException( 'Could not extract ' . sanitize_text_field( $name ) ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- message goes to REST JSON or WP-CLI text; the admin UI renders it as text, so escaping here would corrupt output
 				}
 				stream_copy_to_stream( $in, $out );
 				fclose( $in ); // phpcs:ignore WordPress.WP.AlternativeFunctions
 				fclose( $out ); // phpcs:ignore WordPress.WP.AlternativeFunctions
 			}
 			$zip->close();
-			unlink( "$dir/import.zip" );
+			unlink( "$dir/import.zip" ); // phpcs:ignore WordPress.WP.AlternativeFunctions.unlink_unlink -- plugin-owned path validated by Security::safe_path; WP_Filesystem needs credentials, unavailable in background jobs
+			is_file( "$dir/pw" ) && unlink( "$dir/pw" ); // phpcs:ignore WordPress.WP.AlternativeFunctions.unlink_unlink -- plugin-owned path validated by Security::safe_path; WP_Filesystem needs credentials, unavailable in background jobs
 			$st['phase'] = 'db';
 			$st['list']  = array_values(
 				array_filter(
@@ -247,13 +278,13 @@ class Archive {
 			$table  = Db::key_table( 'b', $key, $s );
 			$schema = json_decode( (string) @file_get_contents( "$dir/db/$s.schema.json" ), true ); // phpcs:ignore
 			if ( ! is_array( $schema ) || ! is_file( "$dir/db/$s.jsonl" ) ) {
-				throw new \RuntimeException( "Table $s is missing from the archive." );
+				throw new \RuntimeException( "Table $s is missing from the archive." ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- message goes to REST JSON or WP-CLI text; the admin UI renders it as text, so escaping here would corrupt output
 			}
 			$schema['suffix'] = $s;
 			if ( 0 === $st['pos'] ) {
 				$wpdb->query( 'DROP TABLE IF EXISTS ' . Db::q( $table ) ); // phpcs:ignore WordPress.DB.PreparedSQL
 				if ( false === $wpdb->query( Db::build_create( $table, $schema ) ) ) { // phpcs:ignore WordPress.DB.PreparedSQL -- built from a validated schema.
-					throw new \RuntimeException( "Could not create table $s from the archive." );
+					throw new \RuntimeException( "Could not create table $s from the archive." ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- message goes to REST JSON or WP-CLI text; the admin UI renders it as text, so escaping here would corrupt output
 				}
 			}
 			$j['progress']['current'] = 'Table ' . $s;

@@ -147,6 +147,15 @@ class Cli {
 	 * [--mirror]
 	 * : Delete destination files that do not exist on the source (they are kept in the backup).
 	 *
+	 * [--skip-spam]
+	 * : Leave out spam comments (and their metadata).
+	 *
+	 * [--skip-revisions]
+	 * : Leave out post revisions (and their metadata).
+	 *
+	 * [--empty-tables=<tables>]
+	 * : Comma-separated table names without prefix to copy empty (structure only), e.g. woocommerce_sessions,actionscheduler_logs.
+	 *
 	 * [--dry-run]
 	 * : Preview only; nothing is changed.
 	 *
@@ -187,7 +196,57 @@ class Cli {
 					),
 					'exclude'      => array_filter( explode( ',', $assoc['exclude'] ?? '' ) ),
 					'replacements' => $rep,
-					'options'      => array( 'mirror' => isset( $assoc['mirror'] ) ),
+					'options'      => array(
+						'mirror'         => isset( $assoc['mirror'] ),
+						'skip_spam'      => isset( $assoc['skip-spam'] ),
+						'skip_revisions' => isset( $assoc['skip-revisions'] ),
+						'empty_tables'   => array_filter( explode( ',', $assoc['empty-tables'] ?? '' ) ),
+					),
+				)
+			)
+		);
+		$this->run( array( $job['id'] ), $assoc );
+	}
+
+	/**
+	 * Find and replace text in this site's database. Serialized, JSON and URL-encoded values stay valid.
+	 * A real run first takes a backup of the tables it changes (restore it with `wp sitecourier rollback <job-id>`).
+	 *
+	 * <find>
+	 * : Text to find. A match directly followed by a letter, digit, "_" or "-" is left alone.
+	 *
+	 * <replace>
+	 * : Replacement text.
+	 *
+	 * [<more>...]
+	 * : More find/replace pairs, in the same order.
+	 *
+	 * [--tables=<tables>]
+	 * : Comma-separated table names without prefix (default: all).
+	 *
+	 * [--dry-run]
+	 * : Report what would change; nothing is changed.
+	 *
+	 * [--yes]
+	 * : Skip the confirmation prompt.
+	 */
+	public function replace( $args, $assoc ) {
+		if ( count( $args ) % 2 ) {
+			WP_CLI::error( 'Give every <find> a <replace>.' );
+		}
+		$dry  = isset( $assoc['dry-run'] );
+		$host = wp_parse_url( home_url(), PHP_URL_HOST );
+		if ( ! $dry ) {
+			WP_CLI::confirm( sprintf( 'This changes the database of %s (a backup of the affected tables is taken first). Continue?', $host ), $assoc );
+		}
+		$job = self::check(
+			Jobs::create(
+				array(
+					'type'    => 'replace',
+					'pairs'   => array_chunk( $args, 2 ),
+					'tables'  => isset( $assoc['tables'] ) ? array_filter( explode( ',', $assoc['tables'] ) ) : null,
+					'dry_run' => $dry,
+					'confirm' => $host,
 				)
 			)
 		);
@@ -375,7 +434,7 @@ class Cli {
 		if ( ! $j || empty( $j['report']['backup_id'] ) ) {
 			WP_CLI::error( 'That job has no backup.' );
 		}
-		$push = 'push' === $j['params']['direction'];
+		$push = 'push' === ( $j['params']['direction'] ?? '' );
 		$env  = $push ? Connections::get( (int) $j['env_id'] ) : null;
 		$host = $env ? wp_parse_url( $env['url'], PHP_URL_HOST ) : wp_parse_url( home_url(), PHP_URL_HOST );
 		WP_CLI::confirm( "Roll back $host to its state before job #{$j['id']}?", $assoc );

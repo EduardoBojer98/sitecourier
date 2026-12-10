@@ -1,13 +1,14 @@
 # Privacy
 
-**SiteCourier sends no telemetry.** It never contacts the project maintainers or any third-party service.
+**SiteCourier sends no telemetry.** It never contacts the project maintainers. Its only third-party request is the update check below.
 
 ## Network traffic
 SiteCourier only makes HTTP requests to sites **you** connect it to, and only when you (or a job/schedule you created) ask it to:
 - the pairing request to the site whose connection key you pasted;
-- signed requests to connected sites to read or write the data you selected.
+- signed requests to connected sites to read or write the data you selected;
+- an update check: at most twice a day (once an hour after a failure) WordPress asks `api.github.com` for the latest SiteCourier release. Nothing about your site is sent, only a generic `SiteCourier/<version>` User-Agent (GitHub sees your server's IP address). Turn it off with `define( 'SITECOURIER_DISABLE_UPDATE_CHECK', true );` in `wp-config.php`.
 
-There are no tracking pixels, analytics, update pings, license checks or background reports.
+There are no tracking pixels, analytics, license checks or background reports.
 
 ## Data stored on your site
 - Connected environments (name, URL, client/project labels, notes, scopes, last-seen times) and their connection secret, encrypted with AES-256-GCM.

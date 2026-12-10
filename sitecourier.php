@@ -2,18 +2,20 @@
 /**
  * Plugin Name:       SiteCourier
  * Description:       Secure, self-hosted migrations, backups and environment management. No accounts, no telemetry.
- * Version:           0.2.0
+ * Version:           0.3.0
+ * Author:            Eduardo Eugen Bojer
+ * Author URI:        https://eduardobojer.com/
  * Requires at least: 6.2
  * Requires PHP:      7.4
  * License:           GPL-2.0-or-later
  * License URI:       https://www.gnu.org/licenses/gpl-2.0.html
  * Text Domain:       sitecourier
- * Update URI:        false
+ * Update URI:        https://github.com/EduardoBojer98/sitecourier
  */
 
 defined( 'ABSPATH' ) || exit;
 
-define( 'SITECOURIER_VERSION', '0.2.0' );
+define( 'SITECOURIER_VERSION', '0.3.0' );
 define( 'SITECOURIER_PROTOCOL', 1 );
 define( 'SITECOURIER_FILE', __FILE__ );
 define( 'SITECOURIER_DIR', __DIR__ );

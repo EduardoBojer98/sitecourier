@@ -195,7 +195,7 @@ class Files {
 		clearstatcache( true, $path );
 		$done = filesize( $path ) === $size;
 		if ( $done && ! hash_equals( (string) $file_sha, hash_file( 'sha256', $path ) ) ) {
-			unlink( $path );
+			unlink( $path ); // phpcs:ignore WordPress.WP.AlternativeFunctions.unlink_unlink -- plugin-owned path validated by Security::safe_path; WP_Filesystem needs credentials, unavailable in background jobs
 			throw new \RuntimeException( 'File checksum mismatch; it will be re-sent.' );
 		}
 		return array( 'done' => $done );
@@ -203,13 +203,26 @@ class Files {
 
 	private static function move( $from, $to ) {
 		wp_mkdir_p( dirname( $to ) );
-		if ( @rename( $from, $to ) ) { // phpcs:ignore WordPress.PHP.NoSilencedErrors
+		if ( @rename( $from, $to ) ) { // phpcs:ignore WordPress.PHP.NoSilencedErrors, WordPress.WP.AlternativeFunctions.rename_rename -- plugin-owned path validated by Security::safe_path; WP_Filesystem needs credentials, unavailable in background jobs
 			return;
 		}
 		if ( ! copy( $from, $to ) ) {
 			throw new \RuntimeException( 'Could not move file.' );
 		}
-		unlink( $from );
+		unlink( $from ); // phpcs:ignore WordPress.WP.AlternativeFunctions.unlink_unlink -- plugin-owned path validated by Security::safe_path; WP_Filesystem needs credentials, unavailable in background jobs
+	}
+
+	/** Run $fn with WordPress's maintenance page up; a .maintenance file that already existed is left alone. */
+	public static function maintenance( callable $fn ) {
+		$f   = ABSPATH . '.maintenance';
+		$own = ! file_exists( $f ) && false !== @file_put_contents( $f, '<?php $upgrading = ' . time() . ';' ); // phpcs:ignore
+		try {
+			return $fn();
+		} finally {
+			if ( $own ) {
+				@unlink( $f ); // phpcs:ignore WordPress.WP.AlternativeFunctions
+			}
+		}
 	}
 
 	/**
@@ -220,6 +233,22 @@ class Files {
 	 * @param array $deletes [[root, rel], ...] to remove (moved to backup).
 	 */
 	public static function finalize( $key, array $items, array $deletes ) {
+		$stats = self::maintenance( function () use ( $key, $items, $deletes ) {
+			return self::install( $key, $items, $deletes );
+		} );
+		$code = array( 'plugins', 'themes', 'mu-plugins' );
+		if ( ( $stats['installed'] || $stats['deleted'] ) && function_exists( 'opcache_reset' ) && ! ini_get( 'opcache.restrict_api' ) ) {
+			foreach ( array_merge( $items, $deletes ) as $it ) {
+				if ( in_array( ( (array) $it )[0] ?? null, $code, true ) ) {
+					@opcache_reset(); // phpcs:ignore WordPress.PHP.NoSilencedErrors
+					break;
+				}
+			}
+		}
+		return $stats;
+	}
+
+	private static function install( $key, array $items, array $deletes ) {
 		$bdir  = Storage::path( 'backup', $key );
 		$stats = array( 'installed' => 0, 'replaced' => 0, 'deleted' => 0 );
 		foreach ( $items as $it ) {
@@ -230,7 +259,7 @@ class Files {
 				if ( $dest && is_file( $dest ) ) { // Already installed by an earlier, interrupted call.
 					continue;
 				}
-				throw new \RuntimeException( 'Staged file missing: ' . sanitize_text_field( $rel ) );
+				throw new \RuntimeException( 'Staged file missing: ' . sanitize_text_field( $rel ) ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- message goes to REST JSON or WP-CLI text; the admin UI renders it as text, so escaping here would corrupt output
 			}
 			if ( is_file( $dest ) ) {
 				self::move( $dest, $bdir . '/' . $root . '/' . $rel );
@@ -277,7 +306,7 @@ class Files {
 					}
 				}
 			}
-			unlink( $created );
+			unlink( $created ); // phpcs:ignore WordPress.WP.AlternativeFunctions.unlink_unlink -- plugin-owned path validated by Security::safe_path; WP_Filesystem needs credentials, unavailable in background jobs
 		}
 		foreach ( array_keys( self::roots() ) as $root ) {
 			$rdir = "$bdir/$root";

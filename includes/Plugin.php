@@ -13,6 +13,7 @@ class Plugin {
 		add_action( 'rest_api_init', array( AdminApi::class, 'register' ) );
 		add_action( 'admin_menu', array( Admin::class, 'menu' ) );
 		add_action( 'admin_init', array( Offsite::class, 'oauth_return' ) );
+		Updater::register();
 		add_filter( 'plugin_action_links_' . plugin_basename( SITECOURIER_FILE ), array( Admin::class, 'action_links' ) );
 		add_filter(
 			'cron_schedules',
@@ -88,8 +89,8 @@ class Plugin {
 
 	/** Loopback handler. A replayed signature can only advance that job one locked, idempotent step. */
 	public static function on_kick() {
-		$id = (int) ( $_POST['id'] ?? 0 ); // phpcs:ignore WordPress.Security.NonceVerification -- HMAC-signed instead.
-		if ( ! $id || ! hash_equals( self::kick_sig( $id ), (string) ( $_POST['sig'] ?? '' ) ) ) { // phpcs:ignore WordPress.Security.NonceVerification
+		$id = absint( wp_unslash( $_POST['id'] ?? 0 ) ); // phpcs:ignore WordPress.Security.NonceVerification -- HMAC-signed instead.
+		if ( ! $id || ! hash_equals( self::kick_sig( $id ), (string) wp_unslash( $_POST['sig'] ?? '' ) ) ) { // phpcs:ignore WordPress.Security.NonceVerification
 			wp_die( '', '', 403 );
 		}
 		Jobs::step( $id );

@@ -67,13 +67,32 @@ class Db {
 		return (int) self::wpdb()->get_var( 'SELECT COUNT(*) FROM ' . self::q( $name ) ); // phpcs:ignore WordPress.DB.PreparedSQL
 	}
 
-	/** SiteCourier's own options (site key, pairing, storage name) never leave the site. */
-	public static function own_rows_filter( $suffix ) {
-		return 'options' === $suffix ? "`option_name` NOT LIKE 'sitecourier\\_%'" : '';
+	/**
+	 * Rows that never leave the site: SiteCourier's own options (site key, pairing, storage name) and transients,
+	 * plus what the user left out ($leave: skip_spam, skip_revisions, empty = table suffixes). Meta subqueries use this site's prefix.
+	 */
+	public static function own_rows_filter( $suffix, array $leave = array() ) {
+		$px = self::wpdb()->prefix;
+		$f  = array();
+		if ( 'options' === $suffix ) {
+			$f[] = "`option_name` NOT LIKE 'sitecourier\\_%' AND `option_name` NOT LIKE '\\_transient\\_%' AND `option_name` NOT LIKE '\\_site\\_transient\\_%'";
+		}
+		if ( in_array( $suffix, (array) ( $leave['empty'] ?? array() ), true ) ) {
+			$f[] = '1 = 0';
+		}
+		if ( ! empty( $leave['skip_spam'] ) ) {
+			'comments' === $suffix && $f[]    = "`comment_approved` <> 'spam'";
+			'commentmeta' === $suffix && $f[] = '`comment_id` NOT IN (SELECT `comment_ID` FROM ' . self::q( $px . 'comments' ) . " WHERE `comment_approved` = 'spam')"; // phpcs:ignore WordPress.DB.PreparedSQL
+		}
+		if ( ! empty( $leave['skip_revisions'] ) ) {
+			'posts' === $suffix && $f[]    = "`post_type` <> 'revision'";
+			'postmeta' === $suffix && $f[] = '`post_id` NOT IN (SELECT `ID` FROM ' . self::q( $px . 'posts' ) . " WHERE `post_type` = 'revision')"; // phpcs:ignore WordPress.DB.PreparedSQL
+		}
+		return implode( ' AND ', $f );
 	}
 
 	/** Structured, engine-neutral description of a table. */
-	public static function schema( $suffix, $with_count = true, $table = null ) {
+	public static function schema( $suffix, $with_count = true, $table = null, array $leave = array() ) {
 		$w     = self::wpdb();
 		$name  = $table ? $table : $w->prefix . $suffix; // $table: a physical name such as a backup table.
 		$maria = self::is_mariadb();
@@ -148,7 +167,8 @@ class Db {
 			$fks[ $n ]['cols'][]     = $f['COLUMN_NAME'];
 			$fks[ $n ]['ref_cols'][] = $f['REFERENCED_COLUMN_NAME'];
 		}
-		$t = $w->get_row( $w->prepare( 'SELECT ENGINE, TABLE_COLLATION FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = %s', $name ), ARRAY_A );
+		$filter = self::own_rows_filter( $suffix, $leave );
+		$t      = $w->get_row( $w->prepare( 'SELECT ENGINE, TABLE_COLLATION FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = %s', $name ), ARRAY_A );
 		return array(
 			'suffix'    => $suffix,
 			'columns'   => $cols,
@@ -157,7 +177,7 @@ class Db {
 			'engine'    => $t['ENGINE'],
 			'collation' => $t['TABLE_COLLATION'],
 			'pk'        => isset( $idx['PRIMARY'] ) ? array_column( $idx['PRIMARY']['cols'], 0 ) : array(),
-			'rows'      => $with_count ? ( self::own_rows_filter( $suffix ) ? (int) $w->get_var( 'SELECT COUNT(*) FROM ' . self::q( $name ) . ' WHERE ' . self::own_rows_filter( $suffix ) ) : self::count( $name ) ) : null, // phpcs:ignore WordPress.DB.PreparedSQL
+			'rows'      => $with_count ? ( $filter ? (int) $w->get_var( 'SELECT COUNT(*) FROM ' . self::q( $name ) . ' WHERE ' . $filter ) : self::count( $name ) ) : null, // phpcs:ignore WordPress.DB.PreparedSQL
 		);
 	}
 
@@ -291,7 +311,7 @@ class Db {
 	}
 
 	public static function literal( $v ) {
-		return "'" . mysqli_real_escape_string( self::wpdb()->dbh, (string) $v ) . "'";
+		return "'" . self::wpdb()->_real_escape( (string) $v ) . "'";
 	}
 
 	/** Column names whose values are always shipped as base64. */
@@ -310,13 +330,13 @@ class Db {
 	 *
 	 * @return array{rows: array, cursor: mixed, done: bool}
 	 */
-	public static function rows( array $schema, $cursor, $limit ) {
+	public static function rows( array $schema, $cursor, $limit, $all = false, array $leave = array() ) {
 		$w     = self::wpdb();
 		$table = self::q( $schema['table'] ?? $w->prefix . $schema['suffix'] );
 		$cols  = implode( ',', array_map( array( __CLASS__, 'q' ), array_column( $schema['columns'], 'name' ) ) );
 		$limit = max( 1, min( 5000, (int) $limit ) );
 		$pk    = $schema['pk'];
-		$own   = self::own_rows_filter( $schema['suffix'] );
+		$own   = $all ? '' : self::own_rows_filter( $schema['suffix'], $leave ); // Backups copy every row.
 		if ( $pk ) {
 			$where = $own ? " WHERE $own" : '';
 			if ( is_array( $cursor ) && count( $cursor ) === count( $pk ) ) {
@@ -467,11 +487,11 @@ class Db {
 			$live = $w->prefix . $s;
 			$bak  = self::key_table( 'b', $key, $s );
 			if ( ! self::table_exists( $tmp ) ) {
-				throw new \RuntimeException( "Staged table for $s is missing." );
+				throw new \RuntimeException( "Staged table for $s is missing." ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- message goes to REST JSON or WP-CLI text; the admin UI renders it as text, so escaping here would corrupt output
 			}
 			$got = self::count( $tmp );
 			if ( ! isset( $expected_counts[ $s ] ) || (int) $expected_counts[ $s ] !== $got ) {
-				throw new \RuntimeException( "Row count mismatch for $s (expected " . (int) ( $expected_counts[ $s ] ?? -1 ) . ", staged $got). Live data was not changed." );
+				throw new \RuntimeException( "Row count mismatch for $s (expected " . (int) ( $expected_counts[ $s ] ?? -1 ) . ", staged $got). Live data was not changed." ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- message goes to REST JSON or WP-CLI text; the admin UI renders it as text, so escaping here would corrupt output
 			}
 			$exists       = self::table_exists( $live );
 			$tables[ $s ] = array(
@@ -484,13 +504,15 @@ class Db {
 			}
 			$renames[] = self::q( $tmp ) . ' TO ' . self::q( $live );
 		}
-		if ( false === $w->query( 'RENAME TABLE ' . implode( ', ', $renames ) ) ) { // phpcs:ignore WordPress.DB.PreparedSQL
-			throw new \RuntimeException( 'Table swap failed; live data was not changed.' );
-		}
-		foreach ( $tables as $s => $t ) { // Counted before our own option rows are re-added below.
-			$tables[ $s ]['imported'] = self::count( $t['live'] );
-		}
-		self::after_swap( $tables, $key );
+		Files::maintenance( static function () use ( $w, $renames, &$tables, $key ) {
+			if ( false === $w->query( 'RENAME TABLE ' . implode( ', ', $renames ) ) ) { // phpcs:ignore WordPress.DB.PreparedSQL
+				throw new \RuntimeException( 'Table swap failed; live data was not changed.' );
+			}
+			foreach ( $tables as $s => $t ) { // Counted before our own option rows are re-added below.
+				$tables[ $s ]['imported'] = self::count( $t['live'] );
+			}
+			self::after_swap( $tables, $key, true );
+		} );
 		$verified = true;
 		foreach ( $tables as $t ) {
 			if ( $t['backup'] && self::count( $t['backup'] ) !== $t['rows'] ) {
@@ -504,7 +526,7 @@ class Db {
 	}
 
 	/** Keep this site's own SiteCourier state and activation after its options table was replaced. */
-	private static function after_swap( array $tables, $key ) {
+	private static function after_swap( array $tables, $key, $migrated = false ) {
 		$w = self::wpdb();
 		if ( isset( $tables['options'] ) && $tables['options']['backup'] ) {
 			$live = self::q( $tables['options']['live'] );
@@ -512,6 +534,10 @@ class Db {
 			$like = $w->esc_like( 'sitecourier_' ) . '%';
 			$w->query( $w->prepare( "DELETE FROM $live WHERE option_name LIKE %s", $like ) ); // phpcs:ignore WordPress.DB.PreparedSQL
 			$w->query( $w->prepare( "INSERT INTO $live (option_name, option_value, autoload) SELECT option_name, option_value, autoload FROM $bak WHERE option_name LIKE %s", $like ) ); // phpcs:ignore WordPress.DB.PreparedSQL
+			if ( $migrated ) { // A migration keeps this site's own search-engine visibility; a restore brings back exactly what was saved.
+				$w->query( "DELETE FROM $live WHERE option_name = 'blog_public'" ); // phpcs:ignore WordPress.DB.PreparedSQL
+				$w->query( "INSERT INTO $live (option_name, option_value, autoload) SELECT option_name, option_value, autoload FROM $bak WHERE option_name = 'blog_public'" ); // phpcs:ignore WordPress.DB.PreparedSQL
+			}
 		}
 		wp_cache_flush();
 		if ( isset( $tables['options'] ) ) {
@@ -522,6 +548,13 @@ class Db {
 				update_option( 'active_plugins', array_values( $active ) );
 			}
 			delete_option( 'rewrite_rules' );
+		}
+		try {
+			if ( isset( $tables['options'] ) && class_exists( '\Elementor\Plugin' ) && ! empty( \Elementor\Plugin::$instance->files_manager ) ) {
+				\Elementor\Plugin::$instance->files_manager->clear_cache();
+			}
+		} catch ( \Throwable $e ) { // phpcs:ignore Generic.CodeAnalysis.EmptyStatement
+			unset( $e ); // Cache clearing is best effort.
 		}
 		do_action( 'sitecourier_after_swap', $tables, $key );
 	}
@@ -566,7 +599,7 @@ class Db {
 		if ( null === $cursor ) {
 			$w->query( 'CREATE TABLE ' . self::q( $bak ) . ' LIKE ' . self::q( $w->prefix . $suffix ) ); // phpcs:ignore WordPress.DB.PreparedSQL
 		}
-		$page = self::rows( $schema, $cursor, $limit );
+		$page = self::rows( $schema, $cursor, $limit, true );
 		self::import_session();
 		self::insert_rows( $bak, array_column( $schema['columns'], 'name' ), $page['rows'] );
 		return $page['done'] ? true : $page['cursor'];

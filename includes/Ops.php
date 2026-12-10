@@ -60,7 +60,7 @@ class Ops {
 
 	private static function str( array $a, $k ) {
 		if ( ! isset( $a[ $k ] ) || ! is_string( $a[ $k ] ) ) {
-			throw new \InvalidArgumentException( "Missing $k." );
+			throw new \InvalidArgumentException( "Missing $k." ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- message goes to REST JSON or WP-CLI text; the admin UI renders it as text, so escaping here would corrupt output
 		}
 		return $a[ $k ];
 	}
@@ -72,7 +72,7 @@ class Ops {
 		$orders = Db::table_exists( $wpdb->prefix . 'wc_orders' ) ? (int) $wpdb->get_var( "SELECT COUNT(*) FROM {$wpdb->prefix}wc_orders" ) : (int) $wpdb->get_var( "SELECT COUNT(*) FROM {$wpdb->posts} WHERE post_type = 'shop_order'" );
 		return array(
 			'protocol'     => SITECOURIER_PROTOCOL,
-			'features'     => array_values( array_filter( array( 'batch', function_exists( 'gzdecode' ) ? 'gzip' : '' ) ) ),
+			'features'     => array_values( array_filter( array( 'batch', function_exists( 'gzdecode' ) ? 'gzip' : '', 'leaveout' ) ) ),
 			'version'      => SITECOURIER_VERSION,
 			'env_id'       => get_option( 'sitecourier_env_id' ),
 			'name'         => get_bloginfo( 'name' ),
@@ -114,10 +114,21 @@ class Ops {
 		return array( 'ok' => true );
 	}
 
+	/** Leave-out options sent by the migrating site; validated here because the peer is not trusted. */
+	private static function leave( array $a ) {
+		$l = (array) ( $a['leave'] ?? array() );
+		return array(
+			'skip_spam'      => ! empty( $l['skip_spam'] ),
+			'skip_revisions' => ! empty( $l['skip_revisions'] ),
+			'empty'          => array_map( array( __CLASS__, 'suffix' ), array_values( (array) ( $l['empty'] ?? array() ) ) ),
+		);
+	}
+
 	public static function op_db_schema( array $a ) {
-		$out = array();
+		$out   = array();
+		$leave = self::leave( $a );
 		foreach ( (array) ( $a['tables'] ?? array() ) as $s ) {
-			$out[ self::suffix( $s ) ] = Db::schema( $s );
+			$out[ self::suffix( $s ) ] = Db::schema( $s, true, null, $leave );
 		}
 		return $out;
 	}
@@ -128,7 +139,7 @@ class Ops {
 		if ( null !== $cursor && ! is_int( $cursor ) && ! ( is_array( $cursor ) && count( array_filter( $cursor, 'is_scalar' ) ) === count( $cursor ) ) ) {
 			throw new \InvalidArgumentException( 'Bad cursor.' );
 		}
-		return Db::rows( $schema, $cursor, (int) ( $a['limit'] ?? 500 ) );
+		return Db::rows( $schema, $cursor, (int) ( $a['limit'] ?? 500 ), false, self::leave( $a ) );
 	}
 
 	public static function op_db_create( array $a ) {
@@ -148,7 +159,7 @@ class Ops {
 		$sql = Db::build_create( $tmp, is_array( $a['schema'] ?? null ) ? $a['schema'] : array(), $names );
 		if ( false === $wpdb->query( $sql ) ) { // phpcs:ignore WordPress.DB.PreparedSQL -- built from validated parts.
 			Log::add( 'error', 'db_create_failed', $suffix . ': ' . substr( $wpdb->last_error, 0, 500 ) );
-			throw new \RuntimeException( 'Could not create table for ' . $suffix . ' (details in the activity log of the receiving site).' );
+			throw new \RuntimeException( 'Could not create table for ' . $suffix . ' (details in the activity log of the receiving site).' ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- message goes to REST JSON or WP-CLI text; the admin UI renders it as text, so escaping here would corrupt output
 		}
 		return array( 'ok' => true );
 	}

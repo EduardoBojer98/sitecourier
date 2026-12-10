@@ -11,3 +11,5 @@
 /MARKET_RESEARCH.md export-ignore
 /TASKS.md export-ignore
 /PROJECT_BRIEF.md export-ignore
+/bin export-ignore
+/.wordpress-org export-ignore

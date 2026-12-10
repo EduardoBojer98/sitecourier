@@ -26,7 +26,7 @@ class Jobs {
 	public static function create( array $in, $user_id = null ) {
 		global $wpdb;
 		$type = $in['type'] ?? 'migrate';
-		$dry  = 'migrate' === $type && ! empty( $in['dry_run'] ); // Only migrations have a dry run.
+		$dry  = in_array( $type, array( 'migrate', 'replace' ), true ) && ! empty( $in['dry_run'] ); // Only migrations and find & replace have a dry run.
 		$p    = array( 'label' => substr( sanitize_text_field( $in['label'] ?? '' ), 0, 190 ) );
 		$env  = null;
 
@@ -58,6 +58,14 @@ class Jobs {
 			}
 			$p['replace_guids'] = ! empty( $in['options']['replace_guids'] );
 			$p['mirror']        = ! empty( $in['options']['mirror'] );
+			$p['skip_spam']      = ! empty( $in['options']['skip_spam'] );
+			$p['skip_revisions'] = ! empty( $in['options']['skip_revisions'] );
+			$p['empty_tables']   = array_values( array_unique( array_map( 'strval', (array) ( $in['options']['empty_tables'] ?? array() ) ) ) );
+			foreach ( $p['empty_tables'] as $s ) {
+				if ( ! Security::is_identifier( $s ) ) {
+					return new \WP_Error( 'sitecourier_job', __( 'Invalid table name in the list of tables to copy empty.', 'sitecourier' ) );
+				}
+			}
 			$p['rows']          = max( 10, min( 5000, (int) ( $in['options']['rows'] ?? Settings::get( 'rows_per_batch' ) ) ) );
 			$p['chunk']         = max( 65536, min( Files::MAX_CHUNK, (int) ( $in['options']['chunk'] ?? Settings::get( 'chunk_bytes' ) ) ) );
 			$need               = 'push' === $p['direction'] ? array( 'db:write', 'files:write' ) : array( 'db:read', 'files:read' );
@@ -75,6 +83,31 @@ class Jobs {
 			$p['roots']  = array_values( array_intersect( self::ROOTS, (array) ( $in['roots'] ?? array( 'themes', 'plugins', 'mu-plugins' ) ) ) );
 			$p['db']     = ! isset( $in['db'] ) || ! empty( $in['db'] );
 			$production  = false;
+		} elseif ( 'replace' === $type ) {
+			if ( count( (array) ( $in['pairs'] ?? array() ) ) > 20 ) {
+				return new \WP_Error( 'sitecourier_job', __( 'At most 20 find and replace pairs are allowed.', 'sitecourier' ) );
+			}
+			$p['pairs'] = array();
+			foreach ( (array) ( $in['pairs'] ?? array() ) as $r ) {
+				if ( is_array( $r ) && isset( $r[0], $r[1] ) && is_string( $r[0] ) && is_string( $r[1] ) && '' !== $r[0] && $r[0] !== $r[1] ) {
+					$p['pairs'][] = array( $r[0], $r[1] );
+				}
+			}
+			if ( ! $p['pairs'] ) {
+				return new \WP_Error( 'sitecourier_job', __( 'Enter the text to find and a different text to replace it with.', 'sitecourier' ) );
+			}
+			$p['tables'] = null;
+			if ( isset( $in['tables'] ) ) { // Absent means every table; an empty list is a mistake, not "all".
+				$p['tables'] = is_array( $in['tables'] ) ? array_values( array_unique( array_map( 'strval', $in['tables'] ) ) ) : array();
+				if ( ! $p['tables'] || array_diff( $p['tables'], array_keys( Db::tables() ) ) ) {
+					return new \WP_Error( 'sitecourier_job', __( 'Choose at least one table of this site.', 'sitecourier' ) );
+				}
+			}
+			$host = wp_parse_url( home_url(), PHP_URL_HOST );
+			if ( ! $dry && strtolower( trim( (string) ( $in['confirm'] ?? '' ) ) ) !== strtolower( (string) $host ) ) {
+				return new \WP_Error( 'sitecourier_confirm', sprintf( /* translators: %s host */ __( 'To confirm, type the domain of this site: %s', 'sitecourier' ), $host ) );
+			}
+			$production = 'production' === wp_get_environment_type();
 		} elseif ( 'restore' === $type ) {
 			$p['backup_id'] = (int) ( $in['backup_id'] ?? 0 );
 			if ( ! empty( $in['env_id'] ) ) {
@@ -112,7 +145,18 @@ class Jobs {
 			return new \WP_Error( 'sitecourier_job', 'Unknown job type.' );
 		}
 
+		$local = static function ( $t, $env_id ) { // Replace and local restore rewrite this site's own database, which has no environment.
+			return 'replace' === $t || ( 'restore' === $t && ! $env_id );
+		};
+		$pull  = static function ( $t, $dir ) {
+			return 'migrate' === $t && 'pull' === $dir;
+		};
+		$me    = $local( $type, (int) ( $env['id'] ?? 0 ) );
 		foreach ( self::all( array( 'status' => self::RUNNABLE ) ) as $other ) {
+			$o = $local( $other['type'], (int) $other['env_id'] );
+			if ( ! $dry && ! $other['dry_run'] && ( ( $me && ( $o || $pull( $other['type'], $other['params']['direction'] ?? '' ) ) ) || ( $o && $pull( $type, $p['direction'] ?? '' ) ) ) ) {
+				return new \WP_Error( 'sitecourier_busy', __( 'Another job that changes this site is still running.', 'sitecourier' ) );
+			}
 			if ( (int) $other['env_id'] === (int) ( $env['id'] ?? 0 ) && ! $dry && ! $other['dry_run'] && ! in_array( $type, array( 'export', 'import' ), true ) ) { // Zips only read backups.
 				return new \WP_Error( 'sitecourier_busy', __( 'Another job for this environment is still running.', 'sitecourier' ) );
 			}
@@ -190,7 +234,7 @@ class Jobs {
 		return $rows;
 	}
 
-	private static function save( array &$j, array $extra = array() ) {
+	public static function save( array &$j, array $extra = array() ) {
 		global $wpdb;
 		$j['updated_at'] = current_time( 'mysql', true );
 		$wpdb->update(
@@ -233,7 +277,7 @@ class Jobs {
 				Plugin::schedule_tick();
 				break;
 			case 'cancel':
-				if ( in_array( $j['stage'], array( 'importing', 'validating', 'completed' ), true ) && ! $j['dry_run'] ) {
+				if ( in_array( $j['stage'], array( 'importing', 'validating', 'replacing', 'completed' ), true ) && ! $j['dry_run'] ) {
 					return new \WP_Error( 'sitecourier_job', 'Data was already written; use Roll back instead of Cancel.' );
 				}
 				if ( in_array( $st, array( 'completed', 'cancelled' ), true ) ) {
@@ -257,6 +301,22 @@ class Jobs {
 		}
 		Log::add( 'cancel' === $action ? 'warning' : 'info', 'job_' . $action, sprintf( 'Job #%d: %s.', $id, $action ), $id );
 		return self::get( $id );
+	}
+
+	/** Leave-out options of a job as sent to the source site; empty when nothing is left out. */
+	private static function leave( array $p ) {
+		return array_filter(
+			array(
+				'skip_spam'      => ! empty( $p['skip_spam'] ),
+				'skip_revisions' => ! empty( $p['skip_revisions'] ),
+				'empty'          => ! empty( $p['db'] ) ? array_values( (array) ( $p['empty_tables'] ?? array() ) ) : array(),
+			)
+		);
+	}
+
+	private static function leave_arg( array $p ) {
+		$l = self::leave( $p );
+		return $l ? array( 'leave' => $l ) : array();
 	}
 
 	private static function endpoints( array $j ) {
@@ -283,6 +343,9 @@ class Jobs {
 			Log::add( 'warning', 'cleanup_failed', 'Cleanup on the destination failed: ' . $e->getMessage(), $j['id'] );
 		}
 		Storage::remove( 'work', $j['job_key'] );
+		if ( 'replace' === $j['type'] && ! Backups::by_key( $j['job_key'] ) ) {
+			Db::drop_key_tables( $j['job_key'], 'b' ); // Half-copied backup of a find & replace that never started.
+		}
 	}
 
 	/* ====================== the step loop ====================== */
@@ -379,7 +442,7 @@ class Jobs {
 		Log::add( 'info', 'job_completed', sprintf( 'Job #%d completed%s.', $j['id'], $j['dry_run'] ? ' (dry run, nothing was changed)' : '' ), $j['id'] );
 		$auto = (array) Settings::get( 'offsite_auto' );
 		$bid  = (int) ( $j['report']['backup_id'] ?? 0 );
-		$here = 'backup' === $j['type'] || ( 'migrate' === $j['type'] && 'pull' === ( $j['params']['direction'] ?? '' ) );
+		$here = in_array( $j['type'], array( 'backup', 'replace' ), true ) || ( 'migrate' === $j['type'] && 'pull' === ( $j['params']['direction'] ?? '' ) );
 		if ( $auto && $bid && $here && ! $j['dry_run'] ) { // Backups made on this site also go offsite.
 			$ex = self::create( array( 'type' => 'export', 'backup_id' => $bid, 'upload_to' => $auto, 'remove_zip' => true ), (int) $j['created_by'] );
 			if ( is_wp_error( $ex ) ) {
@@ -395,6 +458,11 @@ class Jobs {
 		switch ( $j['type'] ) {
 			case 'backup':
 				return self::unit_backup( $j );
+			case 'replace':
+				if ( LocalReplace::unit( $j ) ) {
+					self::finish( $j );
+				}
+				return;
 			case 'export':
 			case 'import':
 				$j['stage'] = 'export' === $j['type'] ? 'exporting' : 'importing';
@@ -426,7 +494,7 @@ class Jobs {
 			case 'validating':
 				return self::unit_validate( $j, $dst );
 		}
-		throw new \RuntimeException( 'Unknown stage ' . $j['stage'] );
+		throw new \RuntimeException( 'Unknown stage ' . $j['stage'] ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- message goes to REST JSON or WP-CLI text; the admin UI renders it as text, so escaping here would corrupt output
 	}
 
 	/* ====================== migrate stages ====================== */
@@ -455,9 +523,17 @@ class Jobs {
 		if ( ! in_array( 'batch', (array) ( $peer['features'] ?? array() ), true ) ) {
 			$warn[] = 'The other site runs an older SiteCourier: files are sent one by one, which is much slower. Update the plugin there first.';
 		}
+		$leave = self::leave( $p );
+		if ( $p['db'] && $leave && ! in_array( 'leaveout', (array) ( $si['features'] ?? array() ), true ) ) {
+			throw new \RuntimeException( 'The other site runs an older SiteCourier. Update it to use the leave-out options.' );
+		}
 		$tables = array();
 		$bytes  = 0;
 		if ( $p['db'] ) {
+			$bad = array_diff( $leave['empty'] ?? array(), array_keys( $si['tables'] ) );
+			if ( $bad ) {
+				throw new \RuntimeException( 'Unknown table to copy empty: ' . implode( ', ', $bad ) ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- message goes to REST JSON or WP-CLI text; the admin UI renders it as text, so escaping here would corrupt output
+			}
 			$want = null === $p['tables'] ? array_keys( $si['tables'] ) : array_values( array_intersect( $p['tables'], array_keys( $si['tables'] ) ) );
 			$want = array_values( array_diff( $want, (array) apply_filters( 'sitecourier_excluded_tables', array(), $j ) ) );
 			$long = array_filter(
@@ -467,10 +543,10 @@ class Jobs {
 				}
 			);
 			if ( $long ) {
-				throw new \RuntimeException( 'Table names too long to stage: ' . implode( ', ', $long ) );
+				throw new \RuntimeException( 'Table names too long to stage: ' . implode( ', ', $long ) ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- message goes to REST JSON or WP-CLI text; the admin UI renders it as text, so escaping here would corrupt output
 			}
 			foreach ( array_chunk( $want, 25 ) as $chunk ) {
-				foreach ( $src->call( 'db_schema', array( 'tables' => $chunk ) ) as $s => $schema ) {
+				foreach ( $src->call( 'db_schema', array( 'tables' => $chunk ) + self::leave_arg( $p ) ) as $s => $schema ) {
 					$tables[] = array(
 						'suffix' => $s,
 						'rows'   => (int) $schema['rows'],
@@ -529,6 +605,7 @@ class Jobs {
 				$tables
 			),
 			'db_bytes_estimated' => $bytes,
+			'left_out'      => $p['db'] ? $leave : array(),
 			'replacements'  => array_slice( $auto, 0, 50 ),
 		);
 		$j['progress']       = array_merge(
@@ -558,7 +635,7 @@ class Jobs {
 			if ( ! in_array( $t['suffix'], array( 'options', 'posts', 'postmeta' ), true ) ) {
 				continue;
 			}
-			$page = $src->call( 'db_rows', array( 'suffix' => $t['suffix'], 'limit' => 200 ) );
+			$page = $src->call( 'db_rows', array( 'suffix' => $t['suffix'], 'limit' => 200 ) + self::leave_arg( $p ) );
 			$n    = 0;
 			$ex   = array();
 			foreach ( $page['rows'] as $r ) {
@@ -635,7 +712,7 @@ class Jobs {
 					++$j['progress']['tables_done'];
 				}
 			} elseif ( $have !== $st['sent'][ $s ] ) {
-				throw new \RuntimeException( "Staged table $s is inconsistent after an interruption; cancel and start the job again." );
+				throw new \RuntimeException( "Staged table $s is inconsistent after an interruption; cancel and start the job again." ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- message goes to REST JSON or WP-CLI text; the admin UI renders it as text, so escaping here would corrupt output
 			}
 			$st['pending'] = null;
 			return;
@@ -646,7 +723,7 @@ class Jobs {
 				'suffix' => $s,
 				'cursor' => $st['cursor'],
 				'limit'  => $j['params']['rows'],
-			)
+			) + self::leave_arg( $j['params'] )
 		);
 		$rep  = new Replacer( $plan['pairs'] );
 		$n    = 0;
@@ -845,7 +922,7 @@ class Jobs {
 				$file->next();
 			}
 			if ( 0 === $len && 0 !== $st['size'] ) {
-				throw new \RuntimeException( 'Source returned an empty chunk for ' . $path );
+				throw new \RuntimeException( 'Source returned an empty chunk for ' . $path ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- message goes to REST JSON or WP-CLI text; the admin UI renders it as text, so escaping here would corrupt output
 			}
 		}
 	}
@@ -964,7 +1041,7 @@ class Jobs {
 			$got = $dst->call( 'db_count', array( 'key' => $j['job_key'], 'suffixes' => array_keys( $sent ) ) );
 			foreach ( $sent as $s => $n ) {
 				if ( (int) ( $got[ $s ] ?? -1 ) !== (int) $n ) {
-					throw new \RuntimeException( "Staged table $s has " . (int) ( $got[ $s ] ?? 0 ) . " rows, expected $n. Nothing was changed on the destination; resume to retry." );
+					throw new \RuntimeException( "Staged table $s has " . (int) ( $got[ $s ] ?? 0 ) . " rows, expected $n. Nothing was changed on the destination; resume to retry." ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- message goes to REST JSON or WP-CLI text; the admin UI renders it as text, so escaping here would corrupt output
 				}
 			}
 			foreach ( $j['state']['plan']['tables'] as $t ) {
@@ -1068,7 +1145,7 @@ class Jobs {
 		}
 		$j['report']['validation'] = $errs ? $errs : array( 'Row counts and site address verified.' );
 		if ( $errs ) {
-			throw new \RuntimeException( implode( ' ', $errs ) . ' A backup of the previous destination state is available for rollback.' );
+			throw new \RuntimeException( implode( ' ', $errs ) . ' A backup of the previous destination state is available for rollback.' ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- message goes to REST JSON or WP-CLI text; the admin UI renders it as text, so escaping here would corrupt output
 		}
 		$dst->call( 'cleanup', array( 'key' => $j['job_key'] ) );
 		self::finish( $j );
@@ -1140,10 +1217,11 @@ class Jobs {
 				Storage::remove( 'work', $k );
 			}
 		}
+		Storage::purge_uploads(); // Abandoned chunked imports.
 		$old = $wpdb->get_col( $wpdb->prepare( 'SELECT id FROM ' . self::t() . " WHERE status IN ('failed','paused') AND updated_at < %s", gmdate( 'Y-m-d H:i:s', time() - WEEK_IN_SECONDS ) ) ); // phpcs:ignore WordPress.DB.PreparedSQL
 		foreach ( $old as $id ) {
 			$j = self::get( (int) $id );
-			if ( $j && 'migrate' === $j['type'] && ! in_array( $j['stage'], array( 'importing', 'validating' ), true ) ) {
+			if ( $j && in_array( $j['type'], array( 'migrate', 'replace' ), true ) && ! in_array( $j['stage'], array( 'importing', 'validating' ), true ) ) {
 				// Conditional: a job resumed since the SELECT is left alone.
 				$n = $wpdb->query( $wpdb->prepare( 'UPDATE ' . self::t() . " SET status = 'cancelled', error = %s WHERE id = %d AND status IN ('failed','paused') AND locked_until < %d", 'Expired after 7 days; staging data removed.', $j['id'], time() ) ); // phpcs:ignore WordPress.DB.PreparedSQL
 				if ( 1 === $n ) {

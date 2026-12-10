@@ -1,69 +1,96 @@
 <div align="center">
 
-# 📦 SiteCourier
+<img src="assets/logo.svg" width="88" height="88" alt="">
 
-**Secure, self-hosted WordPress migrations, backups and environment management.**
+# SiteCourier
 
-Push, pull and clone sites between local, staging and production: no account, no cloud relay, no telemetry.
+Move WordPress sites between local, staging and production from your own servers. No account, no cloud relay, no telemetry.
 
-![Version](https://img.shields.io/badge/version-0.2.0-2563eb)
+![Version](https://img.shields.io/badge/version-0.3.0-2563eb)
 ![WordPress](https://img.shields.io/badge/WordPress-6.2%2B-21759b?logo=wordpress&logoColor=white)
 ![PHP](https://img.shields.io/badge/PHP-7.4%2B-777bb4?logo=php&logoColor=white)
 ![License](https://img.shields.io/badge/license-GPL--2.0--or--later-16a34a)
 ![Status](https://img.shields.io/badge/status-pre--release-f59e0b)
 
-[Download](https://github.com/EduardoBojer98/sitecourier/releases/latest) · [Features](#-features) · [Quick start](#-quick-start) · [How it works](#-how-it-works) · [WP-CLI](#-wp-cli) · [Security](#-security) · [Development](#-development)
+[Download](https://github.com/EduardoBojer98/sitecourier/releases/latest) · [Features](#features) · [Quick start](#quick-start) · [How it works](#how-it-works) · [WP-CLI](#wp-cli) · [Security](#security) · [Development](#development)
 
 </div>
 
----
-
 > [!NOTE]
-> **0.2.0 is a pre-release.** Every feature below is implemented and covered by the tests in [`TESTING.md`](TESTING.md).
-> It has been tested on two real WordPress sites in Docker, but not yet on third-party hosting (cPanel, Plesk, managed hosts).
-> Read [`SECURITY_AUDIT.md`](SECURITY_AUDIT.md) before using it on production.
+> SiteCourier is a pre-release. Every feature below has automated tests (see [`TESTING.md`](TESTING.md)), run against two WordPress sites in Docker. It has not been tested on third-party hosting such as cPanel, Plesk or managed hosts yet. Read [`SECURITY_AUDIT.md`](SECURITY_AUDIT.md) before you point it at a production site.
 
-## ✨ Features
+## Features
 
-| | |
-|---|---|
-| 🔐 **Secure pairing** | A one-time key, approved by the other site's admin. After that, every request is HMAC-signed, time-limited, replay-protected and limited to the scopes you grant. You can revoke a connection at any time. |
-| 🔁 **Push · Pull · Clone** | Migrate the database, uploads, themes, plugins, must-use plugins and languages. Take everything, or pick individual tables, themes, plugins and exclusion patterns. |
-| 🏠 **Local ↔ hosting, no tunnel** | The site that can reach the other always drives the job, so a laptop behind NAT can push to *and* pull from a live server. |
-| 🧬 **Serialization-safe URL replacement** | Handles serialized (nested and double-serialized), JSON-escaped and URL-encoded values without ever calling `unserialize()`. A different table prefix on each side is handled too. |
-| 🗄️ **Atomic database import** | Data goes into staging tables first and its row counts are checked. It is then swapped in with a single `RENAME`, and the old tables become an instant backup. No SQL from the other site is ever executed. |
-| ⏯️ **Resumable jobs** | Work runs in short steps that save their position. You can close the tab and come back; a killed job resumes exactly where it stopped. The browser, WP-Cron and WP-CLI all drive the same engine. |
-| ⏪ **Backups & one-click rollback** | Every migration keeps a verified backup. Restoring first saves the current state as a new backup, so nothing is lost. Manual backups and retention are included. |
-| ☁️ **Offsite backups** | Download any backup as a portable zip, import one on another site, or copy backups automatically to Google Drive, Dropbox, any S3-compatible storage (AWS, Backblaze B2, Cloudflare R2, Wasabi, DigitalOcean Spaces, MinIO) or WebDAV (Nextcloud, ownCloud, NAS). |
-| ⚡ **Fast transfers** | Small files travel in bundles of up to 4 MB, four requests at a time, gzip-compressed. Jobs keep running after you close the tab. |
-| 🔍 **Dry run** | Preview the tables, rows, files, bytes, sample replacements and warnings before anything changes. |
-| 🛡️ **Production guardrails** | Type the destination domain to start (checked on the server). Get warnings about posts, users or WooCommerce orders that exist only on the destination. Optionally require approval from a second admin. |
-| 🗂️ **Agency-ready** | Environments grouped by client and project, side-by-side comparison, saved profiles and schedules, history, an audit log, e-mail notifications and developer hooks. |
-| 📝 **Content sync** | Sync posts, pages and custom post types with change and conflict detection. Deletes go to the Trash. |
-| 🧑‍💻 **Beginner & Advanced modes** | A guided wizard for most users and full control for developers. Both run on the same backend. |
+### Moving sites
 
-## 🚀 Quick start
+You can push this site to another one, pull another site here, or clone a site whole. A migration can carry the database, uploads, themes, plugins, must-use plugins and languages. In the wizard you can take everything, or pick single tables, the active theme or chosen themes, active, inactive or chosen plugins, and file patterns to skip.
 
-**Requirements:**
-- WordPress 6.2+, single site only (multisite is refused at activation).
-- PHP 7.4+ with OpenSSL.
+To keep a copy small, you can leave out spam comments and post revisions, and copy log or session tables as empty structure only.
+
+The site that can reach the other one always does the work. A laptop behind a home router can push to a live server and pull from it, with no tunnel.
+
+Site addresses are rewritten everywhere they appear, including inside serialized, double-serialized, JSON and URL-encoded values. SiteCourier never calls `unserialize()` on data from another site. A different table prefix on each side works too.
+
+Small files travel in bundles of up to 4 MB, four requests at a time, gzip-compressed.
+
+### Keeping data safe
+
+Imported data goes into staging tables first. SiteCourier checks the row counts, then swaps the tables in with a single `RENAME`; the old tables become an instant backup. The other site never sends SQL to run.
+
+Every migration keeps a verified backup, and the job page has a Roll back button. A restore saves the current state as a new backup first. You can also make backups by hand, and old ones are pruned by a retention setting.
+
+While files and tables are swapped, the destination shows WordPress's own maintenance page. Afterwards SiteCourier clears PHP's code cache when plugin or theme files changed, and Elementor's CSS cache if Elementor is active.
+
+A migration keeps the destination's "Discourage search engines" setting, so pushing staging to production does not hide production from Google. Transients are not copied, because they are caches that hold the old site's addresses.
+
+### Before you run anything
+
+A dry run lists the tables, rows, files and bytes, shows sample replacements, and warns about posts, users or WooCommerce orders that exist only on the destination. Nothing changes.
+
+To start a real migration you type the destination's domain, and the server checks it. A production push can require approval from a second admin.
+
+Jobs run in short steps that save their position. You can close the tab; a job that was killed carries on from where it stopped. The browser, WP-Cron and WP-CLI all drive the same engine.
+
+### Backups
+
+You can download any backup as a portable zip and import it on another site. Big zips upload in resumable pieces, so the host's upload limit does not matter. Set a password in Settings and new zips are encrypted with AES-256.
+
+Backups can also be copied, by hand or automatically, to Google Drive, Dropbox, S3-compatible storage (AWS, Backblaze B2, Cloudflare R2, Wasabi, DigitalOcean Spaces, MinIO) or WebDAV (Nextcloud, ownCloud, a NAS).
+
+### Find and replace
+
+You can change text across this site's database without migrating, for example an old email domain. It has the same serialization-safe rewriting, a dry run, a backup before the change, and Roll back. It runs from the admin page or from WP-CLI.
+
+### For agencies
+
+You can group environments by client and project, compare two sites side by side, and save migrations as profiles that run on a schedule. History, an audit log, email notifications and developer hooks are included.
+
+Content sync copies posts, pages and custom post types between sites, detects changes and conflicts, and moves deletions to the Trash.
+
+The interface has a guided Beginner mode and an Advanced mode with every option; both use the same engine.
+
+## Quick start
+
+Requirements:
+- WordPress 6.2 or newer, single site. Multisite is refused at activation.
+- PHP 7.4 or newer with OpenSSL.
 - MySQL 5.7+ or MariaDB 10.3+.
-- HTTPS on the site being called.
+- HTTPS on the site that gets called.
 
-1. **Install** the [latest release zip](https://github.com/EduardoBojer98/sitecourier/releases/latest) (`sitecourier-x.y.z.zip`) on **both** sites: *Plugins → Add New → Upload*, then activate.
-2. **Create a key** on the site you want to connect *to* (usually live): *SiteCourier → Connect → Let another site connect*.
-   - The key works once and expires after 15 minutes.
-   - It grants read access by default.
-3. **Paste the key** on the other site: *Connect → Connect to another site*.
-4. **Approve** the request on the first site's dashboard. The approval card shows the IP the request came from.
-5. **Migrate.** *Migrate → choose the environment → Copy this site to… / Bring a site here → review → type the destination domain → start.*
+1. Install the [latest release zip](https://github.com/EduardoBojer98/sitecourier/releases/latest) (`sitecourier-x.y.z.zip`) on both sites through *Plugins → Add New → Upload*, and activate it.
+2. On the site you connect *to* (usually the live one), create a key under *SiteCourier → Connect → Let another site connect*. The key works once, expires after 15 minutes and grants read access by default.
+3. Paste the key on the other site under *Connect → Connect to another site*.
+4. Approve the request on the first site's dashboard. The approval card shows the IP address the request came from.
+5. Migrate: *Migrate → choose the environment → Copy this site to… or Bring a site here → review → type the destination domain → start.*
 
-Something looks wrong afterwards? Open the job and click **Roll back**.
+If something looks wrong afterwards, open the job and click Roll back.
+
+Installed copies see new stable GitHub releases as a normal WordPress update. The check asks `api.github.com` at most twice a day and sends no site data (see [`PRIVACY.md`](PRIVACY.md)). Turn it off with `define( 'SITECOURIER_DISABLE_UPDATE_CHECK', true );` in `wp-config.php`. For the notice to appear, a release must be published as a full release (not a pre-release), with a zip named `sitecourier-x.y.z.zip` that unpacks to a `sitecourier/` folder.
 
 > [!IMPORTANT]
-> **Upgrading from SiteFerry?** This plugin was called SiteFerry until 0.1.x. Upload SiteCourier, deactivate SiteFerry, activate SiteCourier, then delete the SiteFerry folder. Connections, jobs, backups and settings carry over automatically. Update **both** connected sites: SiteFerry and SiteCourier cannot talk to each other.
+> This plugin was called SiteFerry until 0.1.x. To upgrade, upload SiteCourier, deactivate SiteFerry, activate SiteCourier, then delete the SiteFerry folder. Connections, jobs, backups and settings carry over. Update both connected sites, because SiteFerry and SiteCourier cannot talk to each other.
 
-## 🧭 How it works
+## How it works
 
 ```mermaid
 sequenceDiagram
@@ -76,25 +103,25 @@ sequenceDiagram
     Note over L: Push: send staged rows and file chunks to H,<br/>H verifies counts and swaps atomically
 ```
 
-The hosting site **never** opens a connection to your laptop. Both directions are driven by the site that can reach the other.
+The hosting site never opens a connection to your laptop. In both directions, the site that can reach the other one drives the job.
 
 | Source → Destination | How | Requirement |
 |---|---|---|
-| Local → Hosting | Pair local with hosting, **push** | Local can reach the hosting URL over HTTPS |
-| Hosting → Local | Pair local with hosting, **pull** | Same; hosting never connects to you |
+| Local → Hosting | Pair local with hosting, push | Local can reach the hosting URL over HTTPS |
+| Hosting → Local | Pair local with hosting, pull | Same; hosting never connects to you |
 | Hosting A → Hosting B | Either side pairs, then push or pull | The called site uses HTTPS |
 | Local A → Local B | Either side pairs | List both hosts in `SITECOURIER_ALLOWED_HOSTS` |
 | Neither reachable | Not supported directly | Expose one through a tunnel you control (Cloudflare Tunnel, Tailscale Funnel, ngrok) |
 
-Private, loopback and plain-HTTP hosts are blocked by default (SSRF protection). For development only, allow specific hosts in `wp-config.php` on the calling site:
+Private, loopback and plain-HTTP hosts are blocked by default to prevent server-side request forgery. For development only, allow specific hosts in `wp-config.php` on the calling site:
 
 ```php
 define( 'SITECOURIER_ALLOWED_HOSTS', 'mysite.local,staging.lan' );
 ```
 
-Cloud metadata addresses are always blocked, and TLS certificate checks are never disabled.
+Cloud metadata addresses are always blocked, and TLS certificate checks are never turned off.
 
-## 🧑‍💻 WP-CLI
+## WP-CLI
 
 ```bash
 wp sitecourier key --scopes=db:read,files:read        # on the server: one-time connection key
@@ -102,6 +129,8 @@ wp sitecourier connect <key> --name="Live" --type=production
 wp sitecourier approve <id>                            # on the server
 wp sitecourier migrate <env> --direction=pull --db --files=uploads,themes,plugins --dry-run
 wp sitecourier migrate <env> --direction=push --db --tables=options,posts --yes
+wp sitecourier migrate <env> --direction=pull --db --skip-spam --skip-revisions --empty-tables=woocommerce_sessions --yes
+wp sitecourier replace old.example.com new.example.com --dry-run
 wp sitecourier jobs | wp sitecourier job <id> | wp sitecourier run <id>
 wp sitecourier job_action pause|resume|cancel|approve <id>
 wp sitecourier rollback <job-id> --yes
@@ -110,79 +139,66 @@ wp sitecourier profile list | wp sitecourier profile run <id> --yes
 ```
 
 <details>
-<summary><b>Developer hooks</b></summary>
+<summary>Developer hooks</summary>
 
-- **Filters:**
-  - `sitecourier_capability` (default `manage_options`)
-  - `sitecourier_excluded_tables`
-  - `sitecourier_replacements`
-  - `sitecourier_job_params`
-  - `sitecourier_time_budget`
-  - `sitecourier_allow_self_approval`
-- **Actions:**
-  - `sitecourier_job_started`
-  - `sitecourier_job_completed`
-  - `sitecourier_job_failed`
-  - `sitecourier_after_swap`
+Filters:
+- `sitecourier_capability` (default `manage_options`)
+- `sitecourier_excluded_tables`
+- `sitecourier_replacements`
+- `sitecourier_job_params`
+- `sitecourier_time_budget`
+- `sitecourier_allow_self_approval`
+
+Actions:
+- `sitecourier_job_started`
+- `sitecourier_job_completed`
+- `sitecourier_job_failed`
+- `sitecourier_after_swap`
 
 </details>
 
-## 🔒 Security
+## Security
 
-- **Admins only.** Every admin REST route is gated by one capability check, enforced on the server.
-- **Signed remote API.** It uses HMAC-SHA256 over method, route, timestamp, nonce and body hash, with a ±5 min window and a nonce table against replays. Responses are signed too.
-- **Scopes:** `db:read`, `db:write`, `files:read`, `files:write`, `backup`.
-  - **Any write scope means full trust:** it is equivalent to admin access on the granting site.
-  - Production sites should grant read scopes only and be *pulled from*.
-- **Secrets** are stored AES-256-GCM encrypted, with keys derived from your WordPress salts. If you change the salts, reconnect the sites.
-- **Path safety.** Paths reject traversal and symlinks. Drop-ins, logs, caches and other backup plugins' files are never transferred.
-- **Backups** live in `wp-content/sitecourier-storage-<random>/`, with Apache and IIS deny rules. **On nginx, add:**
+- Only admins can use SiteCourier. One capability check guards every admin REST route, on the server.
+- Every request between sites is signed with HMAC-SHA256 over the method, route, timestamp, nonce and body hash. Requests older than 5 minutes are refused, a nonce table stops replays, and responses are signed too.
+- A connection has scopes: `db:read`, `db:write`, `files:read`, `files:write` and `backup`. Any write scope is as powerful as admin access on the site that grants it, so production sites should grant read scopes only and be pulled from.
+- Connection secrets, offsite credentials and the backup zip password are stored encrypted with AES-256-GCM, using keys derived from your WordPress salts. If you change the salts, reconnect the sites and set the zip password again.
+- Paths with traversal or symlinks are refused. Drop-ins, logs, caches and other backup plugins' files are never transferred.
+- Backups live in `wp-content/sitecourier-storage-<random>/`, which ships with Apache and IIS deny rules. On nginx, add:
   ```nginx
   location ~* /wp-content/sitecourier-storage- { deny all; }
   ```
-- **Independent audit.** Two independent reviews found no Critical or High issues, and all Medium findings are fixed. See [`SECURITY_AUDIT.md`](SECURITY_AUDIT.md) and [`THREAT_MODEL.md`](THREAT_MODEL.md).
+- Two independent reviews found no Critical or High issues, and every Medium finding is fixed. See [`SECURITY_AUDIT.md`](SECURITY_AUDIT.md) and [`THREAT_MODEL.md`](THREAT_MODEL.md).
 
-Found a vulnerability? Please follow [`SECURITY.md`](SECURITY.md).
+To report a vulnerability, follow [`SECURITY.md`](SECURITY.md).
 
-## ⚠️ Limitations (v0.1)
+## Limitations
 
 - Multisite is not supported.
-- Only tables with the site's prefix migrate; generated columns are not supported.
-- WooCommerce and other plugin data move with their tables during a migration. They are replaced, not merged.
-- Content sync covers posts, pages and CPTs only. It does not sync comments, users, menus, orders or media files, and it does not remap IDs inside custom fields.
+- Only tables with the site's prefix migrate, and generated columns are not supported.
+- WooCommerce and other plugin data move with their tables, so they are replaced, not merged.
+- Content sync covers posts, pages and custom post types. It does not sync comments, users, menus, orders or media files, and it does not remap IDs inside custom fields.
 - Files are compared by size and modification time.
-- Large files (over the chunk size) are still sent one piece at a time.
-- WebDAV uploads the zip in one request, so very large backups need a long PHP time limit there; the other offsite providers upload in resumable 8 MB pieces.
-- Building a backup zip happens in one step; very large file backups may need a higher time budget.
-- Uninstalling deletes all SiteCourier data, **including its backups**.
+- A file larger than the chunk size is sent one piece at a time.
+- Find and replace leaves a match alone when a letter, digit, `_` or `-` follows it, so `old.com` does not change `old.company`. Non-InnoDB tables get a warning, because their changes cannot be rolled back as one unit if a job is interrupted.
+- WebDAV uploads a backup zip in one request, so very large backups need a long PHP time limit there. The other offsite providers upload in resumable 8 MB pieces.
+- A backup zip is built in one step, so very large file backups may need a higher time budget.
+- Uninstalling deletes all SiteCourier data, including its backups.
 
-## 🛠️ Development
+## Development
 
 ```bash
 composer install && composer test    # unit tests
 dev/setup.sh                         # two WordPress sites in Docker with one-way networking
 dev/wp b eval-file /var/www/html/wp-content/plugins/sitecourier/dev/seed.php
-tests/e2e/pull.sh && tests/e2e/rollback.sh && tests/e2e/resume.sh \
-  && tests/e2e/scenarios.sh && tests/e2e/sync.sh && tests/e2e/security.sh
+for t in pull rollback resume security sync scenarios hygiene archive_crypto leaveout chunked_import replace; do tests/e2e/$t.sh; done
+cd tests/e2e/ui && npm install && npx playwright install chromium && npx playwright test   # browser smoke test
 ```
 
-The test harness runs two sites:
-- `sitea.localtest.me:8081`, the "hosting" site.
-- `siteb.localtest.me:8082`, the "local" site, with a different table prefix.
+The harness runs two sites. `sitea.localtest.me:8081` plays the hosting site, and `siteb.localtest.me:8082` plays the local site, with a different table prefix. Site A cannot reach site B, like a laptop behind NAT. The e2e scripts expect site B paired to site A as environment #1. The passwords in `dev/` are throwaway and only work inside the harness.
 
-Site A cannot reach site B, just like a laptop behind NAT. The e2e scripts expect site B paired to site A as environment #1. Passwords in `dev/` are throwaway and work only inside the harness.
+More documentation: [architecture](ARCHITECTURE.md), [decisions](ARCHITECTURE_DECISIONS.md), [threat model](THREAT_MODEL.md), [design system](DESIGN_SYSTEM.md), [testing](TESTING.md), [security audit](SECURITY_AUDIT.md), [privacy](PRIVACY.md), [contributing](CONTRIBUTING.md) and the [changelog](CHANGELOG.md).
 
-**Docs:**
-- [Architecture](ARCHITECTURE.md)
-- [Decisions](ARCHITECTURE_DECISIONS.md)
-- [Threat model](THREAT_MODEL.md)
-- [Design system](DESIGN_SYSTEM.md)
-- [Testing](TESTING.md)
-- [Security audit](SECURITY_AUDIT.md)
-- [Privacy](PRIVACY.md)
-- [Contributing](CONTRIBUTING.md)
-- [Changelog](CHANGELOG.md)
+## License
 
-## 📄 License
-
-[GPL-2.0-or-later](LICENSE). Free and open source, with no account, cloud service or telemetry.
+[GPL-2.0-or-later](LICENSE).

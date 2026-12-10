@@ -17,7 +17,7 @@ class RemoteClient {
 		}
 		$url = Security::peer_url( $env['url'] );
 		if ( is_wp_error( $url ) ) {
-			throw new RemoteError( $url->get_error_message() );
+			throw new RemoteError( $url->get_error_message() ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- message goes to REST JSON or WP-CLI text; the admin UI renders it as text, so escaping here would corrupt output
 		}
 		return $url;
 	}
@@ -111,7 +111,7 @@ class RemoteClient {
 			remove_action( 'http_api_curl', $pin );
 		}
 		if ( is_wp_error( $resp ) ) {
-			throw new RemoteError( 'Could not reach the other site: ' . $resp->get_error_message(), true );
+			throw new RemoteError( 'Could not reach the other site: ' . $resp->get_error_message(), true ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- message goes to REST JSON or WP-CLI text; the admin UI renders it as text, so escaping here would corrupt output
 		}
 		return self::parse( (int) wp_remote_retrieve_response_code( $resp ), (string) wp_remote_retrieve_body( $resp ), (string) wp_remote_retrieve_header( $resp, 'x-sitecourier-sig' ), $nonce, $secret );
 	}
@@ -140,17 +140,17 @@ class RemoteClient {
 		$out = array();
 		$err = null;
 		foreach ( array_chunk( $list, self::PARALLEL, true ) as $group ) {
-			$mh  = curl_multi_init();
+			$mh  = curl_multi_init(); // phpcs:ignore WordPress.WP.AlternativeFunctions.curl_curl_multi_init -- WordPress HTTP API cannot pin the resolved IP (SSRF/DNS-rebinding guard), run parallel requests or resume uploads
 			$req = array();
 			foreach ( $group as $i => $args ) {
 				list( $route, $body, $nonce, $headers ) = self::build( $op, $args, $secret, $key_id, ! empty( $env['gzip'] ) );
-				$ch  = curl_init( $base . '/?rest_route=' . rawurlencode( $route ) );
+				$ch  = curl_init( $base . '/?rest_route=' . rawurlencode( $route ) ); // phpcs:ignore WordPress.WP.AlternativeFunctions.curl_curl_init -- WordPress HTTP API cannot pin the resolved IP (SSRF/DNS-rebinding guard), run parallel requests or resume uploads
 				$sig = '';
 				$hdr = array();
 				foreach ( $headers as $k => $v ) {
 					$hdr[] = "$k: $v";
 				}
-				curl_setopt_array(
+				curl_setopt_array( // phpcs:ignore WordPress.WP.AlternativeFunctions.curl_curl_setopt_array -- WordPress HTTP API cannot pin the resolved IP (SSRF/DNS-rebinding guard), run parallel requests or resume uploads
 					$ch,
 					array(
 						CURLOPT_POST           => true,
@@ -176,32 +176,32 @@ class RemoteClient {
 					)
 				);
 				if ( $entry ) {
-					curl_setopt( $ch, CURLOPT_RESOLVE, array( $entry ) );
+					curl_setopt( $ch, CURLOPT_RESOLVE, array( $entry ) ); // phpcs:ignore WordPress.WP.AlternativeFunctions.curl_curl_setopt -- WordPress HTTP API cannot pin the resolved IP (SSRF/DNS-rebinding guard), run parallel requests or resume uploads
 				}
-				curl_multi_add_handle( $mh, $ch );
+				curl_multi_add_handle( $mh, $ch ); // phpcs:ignore WordPress.WP.AlternativeFunctions.curl_curl_multi_add_handle -- WordPress HTTP API cannot pin the resolved IP (SSRF/DNS-rebinding guard), run parallel requests or resume uploads
 				$req[ $i ] = array( $ch, $nonce, &$sig );
 				unset( $sig );
 			}
 			do {
-				$status = curl_multi_exec( $mh, $running );
+				$status = curl_multi_exec( $mh, $running ); // phpcs:ignore WordPress.WP.AlternativeFunctions.curl_curl_multi_exec -- WordPress HTTP API cannot pin the resolved IP (SSRF/DNS-rebinding guard), run parallel requests or resume uploads
 				if ( $running ) {
-					curl_multi_select( $mh, 1.0 );
+					curl_multi_select( $mh, 1.0 ); // phpcs:ignore WordPress.WP.AlternativeFunctions.curl_curl_multi_select -- WordPress HTTP API cannot pin the resolved IP (SSRF/DNS-rebinding guard), run parallel requests or resume uploads
 				}
 			} while ( $running && CURLM_OK === $status );
 			foreach ( $req as $i => $r ) {
 				list( $ch, $nonce ) = $r;
 				try {
-					if ( curl_errno( $ch ) ) {
-						throw new RemoteError( 'Could not reach the other site: ' . curl_error( $ch ), true );
+					if ( curl_errno( $ch ) ) { // phpcs:ignore WordPress.WP.AlternativeFunctions.curl_curl_errno -- WordPress HTTP API cannot pin the resolved IP (SSRF/DNS-rebinding guard), run parallel requests or resume uploads
+						throw new RemoteError( 'Could not reach the other site: ' . curl_error( $ch ), true ); // phpcs:ignore WordPress.WP.AlternativeFunctions.curl_curl_error -- WordPress HTTP API cannot pin the resolved IP (SSRF/DNS-rebinding guard), run parallel requests or resume uploads
 					}
-					$out[ $i ] = self::parse( (int) curl_getinfo( $ch, CURLINFO_RESPONSE_CODE ), (string) curl_multi_getcontent( $ch ), (string) $r[2], $nonce, $secret );
+					$out[ $i ] = self::parse( (int) curl_getinfo( $ch, CURLINFO_RESPONSE_CODE ), (string) curl_multi_getcontent( $ch ), (string) $r[2], $nonce, $secret ); // phpcs:ignore WordPress.WP.AlternativeFunctions.curl_curl_getinfo, WordPress.WP.AlternativeFunctions.curl_curl_multi_getcontent -- WordPress HTTP API cannot pin the resolved IP (SSRF/DNS-rebinding guard), run parallel requests or resume uploads
 				} catch ( RemoteError $e ) {
 					$err = $err ? $err : $e;
 				}
-				curl_multi_remove_handle( $mh, $ch );
-				curl_close( $ch );
+				curl_multi_remove_handle( $mh, $ch ); // phpcs:ignore WordPress.WP.AlternativeFunctions.curl_curl_multi_remove_handle -- WordPress HTTP API cannot pin the resolved IP (SSRF/DNS-rebinding guard), run parallel requests or resume uploads
+				curl_close( $ch ); // phpcs:ignore WordPress.WP.AlternativeFunctions.curl_curl_close -- WordPress HTTP API cannot pin the resolved IP (SSRF/DNS-rebinding guard), run parallel requests or resume uploads
 			}
-			curl_multi_close( $mh );
+			curl_multi_close( $mh ); // phpcs:ignore WordPress.WP.AlternativeFunctions.curl_curl_multi_close -- WordPress HTTP API cannot pin the resolved IP (SSRF/DNS-rebinding guard), run parallel requests or resume uploads
 			if ( $err ) {
 				throw $err;
 			}
@@ -220,7 +220,7 @@ class RemoteClient {
 			} elseif ( 200 === $code ) {
 				$msg = 'The other site did not answer like SiteCourier. Is the plugin active there and the REST API reachable?';
 			}
-			throw new RemoteError( substr( $msg, 0, 300 ), 429 === $code || $code >= 500 || 0 === $code, str_replace( 'sitecourier_', '', $rc ) );
+			throw new RemoteError( substr( $msg, 0, 300 ), 429 === $code || $code >= 500 || 0 === $code, str_replace( 'sitecourier_', '', $rc ) ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- message goes to REST JSON or WP-CLI text; the admin UI renders it as text, so escaping here would corrupt output
 		}
 		if ( ! hash_equals( hash_hmac( 'sha256', "response\n" . $nonce . "\n" . hash( 'sha256', $raw ), $secret ), $sig ) ) {
 			throw new RemoteError( 'The reply from the other site failed signature verification.' );
