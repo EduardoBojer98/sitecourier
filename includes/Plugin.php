@@ -13,6 +13,7 @@ class Plugin {
 		add_action( 'rest_api_init', array( AdminApi::class, 'register' ) );
 		add_action( 'admin_menu', array( Admin::class, 'menu' ) );
 		add_action( 'admin_init', array( Offsite::class, 'oauth_return' ) );
+		add_action( 'admin_notices', array( Storage::class, 'admin_notice' ) );
 		Updater::register();
 		add_filter( 'plugin_action_links_' . plugin_basename( SITECOURIER_FILE ), array( Admin::class, 'action_links' ) );
 		add_filter(
@@ -42,6 +43,10 @@ class Plugin {
 	public static function tick() {
 		Jobs::tick();
 		Profiles::run_due();
+		// Rename 0.3.0 backup files to non-executable names, a few seconds at a time, while no job is using storage.
+		if ( ! get_option( 'sitecourier_names_converted' ) && ! Jobs::all( array( 'status' => Jobs::RUNNABLE ) ) && Files::convert_legacy( microtime( true ) + 10 ) ) {
+			update_option( 'sitecourier_names_converted', 1, false );
+		}
 	}
 
 	public static function daily() {

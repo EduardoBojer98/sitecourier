@@ -4,7 +4,7 @@ Tags: migration, backup, staging, clone, wp-cli
 Requires at least: 6.2
 Tested up to: 7.2
 Requires PHP: 7.4
-Stable tag: 0.3.0
+Stable tag: 0.3.1
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -35,7 +35,7 @@ SiteCourier moves WordPress sites between local, staging and production from you
 
 * Make backups by hand, download them as a portable zip and import them on another site. Big zips upload in resumable pieces.
 * Optional AES-256 password for backup zips.
-* Optionally copy backups to Google Drive, Dropbox, S3-compatible storage or WebDAV.
+* Optionally copy backups to Google Drive, Dropbox, S3-compatible storage or WebDAV. This is off until you set up a destination; see External services.
 
 **Find and replace**
 
@@ -49,28 +49,66 @@ Group environments by client and project, compare two sites, save migrations as 
 
 * Only administrators can use SiteCourier.
 * Every request between sites is signed with HMAC-SHA256, with timestamp, nonce and replay protection. Connections have scopes you grant.
+* The write scopes let the connected site replace this site's database and files, including its users and active plugins, when its administrator starts a migration and types this site's domain to confirm. Grant them only to sites you control; production sites are safest pulled from with read scopes.
+* A connected site can only roll back its own pushes. Restoring any other backup can only be started by an administrator on this site.
 * Connection secrets, offsite credentials and the backup zip password are stored encrypted with AES-256-GCM.
-* Backups live in a private folder under `wp-content`.
+* Backups and transfer files live in a folder with a random name inside the uploads folder. It ships with Apache and IIS deny rules, and the dashboard checks over HTTP that the folder cannot be downloaded. On nginx you add one rule (see the FAQ). Developers can move it outside the web root with the `sitecourier_storage_base` filter.
 
 **Limitations**
 
 * Single sites only. Multisite is refused at activation.
-* Only tables with the site's prefix migrate.
+* Only tables with the site's prefix migrate. Tables of another WordPress install in the same database are never read or changed, even when its prefix starts with this site's prefix (for example `wp_` and `wp_shop_`).
 * Plugin data such as WooCommerce moves with its tables, so it is replaced, not merged.
 * Uninstalling deletes all SiteCourier data, including its backups.
 
-= External services =
+== External services ==
 
-SiteCourier sends no data to the plugin author and has no telemetry. It makes HTTP requests only in these cases, and only when you or a job or schedule you created ask it to:
+SiteCourier has no account, no telemetry, no analytics, no license checks and no update checks. It sends nothing to the plugin author. Out of the box, no data leaves your site. Data leaves only when you connect another site or set up offsite backup storage, and then only to the destination you chose.
 
-1. **Sites you connect.** The pairing request and signed requests to the WordPress sites you connect, to read or write the data you selected (database rows, files, and basic site information such as versions, URLs, paths and table list). The service is whatever site you entered; its terms and privacy are yours to set.
-2. **Offsite backup storage, only if you configure it.** Backup zips (encrypted if you set a zip password) and your credentials for the provider are sent to the provider you choose:
-   * Google Drive: [Terms](https://policies.google.com/terms), [Privacy](https://policies.google.com/privacy)
-   * Dropbox: [Terms](https://www.dropbox.com/terms), [Privacy](https://www.dropbox.com/privacy)
-   * Amazon S3 and S3-compatible storage (Backblaze B2, Cloudflare R2, Wasabi, DigitalOcean Spaces, MinIO): the endpoint you enter. For Amazon S3: [Terms](https://aws.amazon.com/service-terms/), [Privacy](https://aws.amazon.com/privacy/). For other providers see their own terms.
-   * WebDAV (Nextcloud, ownCloud, a NAS): the server you enter; see that server operator's terms.
+= Other WordPress sites you connect (SiteCourier on both ends) =
 
-There are no tracking pixels, analytics, license checks or background reports.
+* What it is: another WordPress site you control that also runs SiteCourier. It is not a third-party service; you choose its address.
+* What it is used for: pushing this site to it, pulling it here, content sync, comparing sites, and listing or restoring its backups.
+* What is sent and when: only after you pair the two sites (a one-time key you create, approved by an administrator on the other site) and then start or schedule a job. Requests carry the database rows, files and site details (URLs, paths, versions, table list, active plugins and themes) that the job needs, signed with the pairing secret. A site can only do what the scopes you granted allow.
+* Terms and privacy: the other site's own terms and privacy policy apply, which you set as its owner.
+
+= Google Drive (optional offsite backups) =
+
+* Used for: storing copies of backup zips, and listing and downloading them for import.
+* Sent: during sign-in, your OAuth client ID, client secret and the sign-in code go to Google (accounts.google.com, oauth2.googleapis.com); afterwards the access token, backup zips (encrypted if you set a backup password) and their file names go to googleapis.com.
+* When: only after you add Google Drive under Settings > Offsite storage and click Connect, and then each time you or a schedule you created copies, lists or downloads a backup.
+* [Google Terms of Service](https://policies.google.com/terms), [Google Privacy Policy](https://policies.google.com/privacy)
+
+= Dropbox (optional offsite backups) =
+
+* Used for: storing copies of backup zips, and listing and downloading them for import.
+* Sent: during sign-in, your app key, app secret and the sign-in code go to Dropbox (www.dropbox.com, api.dropboxapi.com); afterwards the access token, backup zips (encrypted if you set a backup password) and their file names go to api.dropboxapi.com and content.dropboxapi.com.
+* When: only after you add Dropbox under Settings > Offsite storage and click Connect, and then each time you or a schedule you created copies, lists or downloads a backup.
+* [Dropbox Terms of Service](https://www.dropbox.com/terms), [Dropbox Privacy Policy](https://www.dropbox.com/privacy)
+
+= Amazon S3 (optional offsite backups) =
+
+* Used for: storing copies of backup zips, and listing and downloading them for import. Used when you add S3 storage and leave the Endpoint field empty; requests then go to `<bucket>.s3.<region>.amazonaws.com`.
+* Sent: backup zips (encrypted if you set a backup password), their file names, the bucket name and requests signed with your access key (AWS Signature Version 4; the secret key itself is never sent).
+* When: only after you add the storage under Settings > Offsite storage, and then each time you or a schedule you created copies, lists or downloads a backup.
+* [AWS Service Terms](https://aws.amazon.com/service-terms/), [AWS Privacy Notice](https://aws.amazon.com/privacy/)
+
+= Other S3-compatible storage (optional offsite backups) =
+
+* Used for: the same as Amazon S3, at an endpoint address you enter, for example Backblaze B2, Cloudflare R2, Wasabi, DigitalOcean Spaces or your own MinIO server.
+* Sent and when: the same data, at the same times, as for Amazon S3, to the endpoint you entered.
+* Terms and privacy: you pick the provider, and that provider's terms of service and privacy policy apply.
+
+= WebDAV (optional offsite backups) =
+
+* Used for: storing copies of backup zips on a WebDAV server you enter, for example Nextcloud, ownCloud or a NAS.
+* Sent: backup zips (encrypted if you set a backup password), their file names, and the username and password you entered (HTTP Basic authentication over HTTPS).
+* When: only after you add the storage under Settings > Offsite storage, and then each time you or a schedule you created copies, lists or downloads a backup.
+* Terms and privacy: the terms and privacy policy of whoever runs that server apply.
+
+= Email notifications (optional) =
+
+If you enter an address under Settings, job results are sent with WordPress's own `wp_mail()`, through whatever mail setup your site already uses.
 
 == Installation ==
 
@@ -94,7 +132,14 @@ Yes. The site that can reach the other always drives the job. A local site can p
 
 = Is my data sent to a third party? =
 
-No. SiteCourier contacts only the sites you connect and, if you configure it, your own offsite backup storage. See the External services section above. There is no telemetry.
+Not by default. Out of the box nothing leaves your site, and nothing is ever sent to the plugin author: there is no telemetry and no license or update check.
+
+Data leaves your site only when you set it up:
+
+* When you connect another site and run a migration, sync or comparison, the selected database rows and files go to that site, which you control.
+* When you add offsite backup storage, backup zips go to the provider you chose: Google Drive, Dropbox, Amazon S3 or another S3-compatible provider, or a WebDAV server. Your sign-in details for that provider go to it as well. Set a backup password to encrypt the zips before they are sent.
+
+See External services for exactly what is sent, when, and each provider's terms and privacy policy.
 
 = Can I undo a migration? =
 
@@ -102,9 +147,11 @@ Yes. Every migration keeps a verified backup. Open the job and click Roll back. 
 
 = Where are backups stored and how do I protect them on nginx? =
 
-In `wp-content/sitecourier-storage-<random>/`, which ships with Apache and IIS deny rules. On nginx add this to your server config:
+Database backups are tables in your database. Files are kept in a folder named `sitecourier-storage-<random>` inside your uploads folder. File names in it are encoded so that no stored file has a `.php` (or any other executable) extension. The folder ships with Apache and IIS deny rules. Nginx ignores those, so add this to your server config:
 
-`location ~* /wp-content/sitecourier-storage- { deny all; }`
+`location ~* /sitecourier-storage- { deny all; }`
+
+The SiteCourier dashboard checks over HTTP whether the folder can be downloaded and warns you if it can. To keep it outside the web root, return a different base folder from the `sitecourier_storage_base` filter.
 
 = Does it work on multisite? =
 
@@ -113,6 +160,10 @@ No. Multisite is not supported and the plugin refuses to run there.
 = What happens when I uninstall it? =
 
 All SiteCourier data is deleted, including its backups. Download any backup you want to keep first.
+
+= Where is the source code? =
+
+Everything in the plugin is the source. There is no build step and nothing is minified: `assets/admin.js` and `assets/admin.css` are hand-written. The development repository, with tests and the release script, is public at [github.com/EduardoBojer98/sitecourier](https://github.com/EduardoBojer98/sitecourier).
 
 = Does it have WP-CLI commands? =
 
@@ -127,6 +178,14 @@ Yes: `wp sitecourier` runs migrations, find and replace and more.
 5. Find and replace on this site.
 
 == Changelog ==
+
+= 0.3.1 =
+* Storage moved into the uploads folder (still under a random name); existing backups move with it. Developers can move it outside the web root with the `sitecourier_storage_base` filter.
+* Files in staging and file backups are stored under encoded names with a non-executable `.sc` extension; backups made with 0.3.0 are renamed in the background after the update. The storage folder's `index.php` is now empty.
+* New health check: SiteCourier tests over HTTP whether its storage folder can be downloaded, and warns with the nginx rule if it can.
+* Tables of another WordPress install in the same database are never listed, read or replaced, including installs whose prefix starts with this site's (`wp_2_`, `wp_site_2_`).
+* A connected site can only roll back the backups its own pushes created.
+* Readme: External services section and an accurate answer about what leaves your site.
 
 = 0.3.0 =
 * New: find and replace on this site (admin and WP-CLI), serialization-safe, with dry run, backup first and Roll back.
@@ -150,6 +209,9 @@ Yes: `wp sitecourier` runs migrations, find and replace and more.
 * First pre-release: pairing, push, pull and clone, atomic table swap, verified backups and rollback, dry run, profiles and schedules, content sync, WP-CLI.
 
 == Upgrade Notice ==
+
+= 0.3.1 =
+Security hardening: storage folder moved into uploads with non-executable file names, stricter table isolation and an HTTP check of the storage folder. Update both connected sites.
 
 = 0.3.0 =
 Adds find and replace, leave-out options and encrypted backup zips. Update both connected sites.

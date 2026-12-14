@@ -48,10 +48,12 @@ class Ops {
 		return $a['key'];
 	}
 
+	/** Validate a table suffix from a peer: it must name a table of this site (see Db::live), never another install's. */
 	public static function suffix( $s, $must_exist = true ) {
-		if ( ! Security::is_identifier( $s ) || 0 === stripos( $s, 'sitecourier_' ) ) {
+		if ( ! Security::is_identifier( $s ) ) {
 			throw new \InvalidArgumentException( 'Invalid table.' );
 		}
+		Db::live( $s );
 		if ( $must_exist && ! isset( Db::tables()[ $s ] ) ) {
 			throw new \InvalidArgumentException( 'Unknown table.' );
 		}
@@ -188,14 +190,14 @@ class Ops {
 		return $out;
 	}
 
-	public static function op_db_swap( array $a ) {
+	public static function op_db_swap( array $a, $env = null ) {
 		$key  = self::key( $a );
 		$sufs = array();
 		foreach ( (array) ( $a['suffixes'] ?? array() ) as $s ) {
 			$sufs[] = self::suffix( $s, false );
 		}
 		$r    = Db::swap( $key, $sufs, array_map( 'intval', (array) ( $a['counts'] ?? array() ) ) );
-		$id   = Backups::record( $key, 'pre-migration', (string) ( $a['label'] ?? '' ), $r['tables'], $r['verified'] );
+		$id   = Backups::record( $key, 'pre-migration', (string) ( $a['label'] ?? '' ), $r['tables'], $r['verified'], $env ? $env['id'] : null );
 		return array(
 			'backup_id' => $id,
 			'verified'  => $r['verified'],
@@ -265,11 +267,11 @@ class Ops {
 		return array( 'written' => $n );
 	}
 
-	public static function op_files_finalize( array $a ) {
+	public static function op_files_finalize( array $a, $env = null ) {
 		$key = self::key( $a );
 		$r   = Files::finalize( $key, (array) ( $a['items'] ?? array() ), (array) ( $a['deletes'] ?? array() ) );
 		if ( Backups::by_key( $key ) || Files::backup_size( $key )['files'] || is_file( Storage::dir() . "/backup/$key/created.txt" ) ) {
-			Backups::record( $key, 'pre-migration', (string) ( $a['label'] ?? '' ), null, true ); // Only when something was actually backed up.
+			Backups::record( $key, 'pre-migration', (string) ( $a['label'] ?? '' ), null, true, $env ? $env['id'] : null ); // Only when something was actually backed up.
 		}
 		return $r;
 	}
@@ -298,11 +300,31 @@ class Ops {
 		return Sync::op_trash( $a );
 	}
 
-	public static function op_backups() {
-		return Backups::all();
+	/** A peer sees only the backups its own pushes made here; a local caller ($env null) sees all. */
+	private static function mine( $b, $env ) {
+		return $b && ( ! $env || (int) $b['env_id'] === (int) $env['id'] );
 	}
 
-	public static function op_backup_restore( array $a ) {
-		return Backups::restore( (int) ( $a['id'] ?? 0 ), microtime( true ) + 15 );
+	public static function op_backups( array $a = array(), $env = null ) {
+		return array_values(
+			array_filter(
+				Backups::all(),
+				static function ( $b ) use ( $env ) {
+					return self::mine( $b, $env );
+				}
+			)
+		);
+	}
+
+	/**
+	 * Roll back. A peer may only undo its own push (the backup that push made), never restore anything else on
+	 * this site; restoring any other backup needs an administrator here.
+	 */
+	public static function op_backup_restore( array $a, $env = null ) {
+		$id = (int) ( $a['id'] ?? 0 );
+		if ( ! self::mine( Backups::get( $id ), $env ) ) {
+			throw new \InvalidArgumentException( 'That backup was not made by this connection. Restore it from the SiteCourier dashboard of that site.' );
+		}
+		return Backups::restore( $id, microtime( true ) + 15 );
 	}
 }

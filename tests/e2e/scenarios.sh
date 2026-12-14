@@ -37,7 +37,7 @@ eq "mirror fixture arrived" "$(wpa eval "echo (int) file_exists('$UP/$M');")" "1
 wpb eval "unlink('$UP/$M');" >/dev/null
 has "mirror push" "$(wpb sitecourier migrate 1 --direction=push --files=uploads --mirror --yes)" "completed."
 eq "file deleted on source is removed on destination" "$(wpa eval "echo (int) file_exists('$UP/$M');")" "0"
-eq "removed file kept in destination backup" "$(wpa eval "echo count(glob(WP_CONTENT_DIR.'/sitecourier-storage-*/backup/*/uploads/$M'));")" "1"
+eq "removed file kept in destination backup" "$(wpa eval "echo count(glob(SiteCourier\\Storage::dir().'/backup/*/uploads/'.SiteCourier\\Files::stored('$M')));")" "1"
 
 echo "== manual backup and restore (site A)"
 wpa option update a_marker before >/dev/null

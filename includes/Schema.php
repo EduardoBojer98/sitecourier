@@ -5,7 +5,7 @@ defined( 'ABSPATH' ) || exit;
 
 /** Tables, options and storage directory lifecycle. */
 class Schema {
-	const DB_VERSION = 1;
+	const DB_VERSION = 2; // 2: backups.env_id
 
 	public static function table( $name ) {
 		global $wpdb;
@@ -131,6 +131,7 @@ class Schema {
   files longtext NULL,
   verified tinyint(1) NOT NULL DEFAULT 0,
   status varchar(20) NOT NULL DEFAULT 'available',
+  env_id bigint(20) unsigned NULL,
   created_at datetime NOT NULL,
   PRIMARY KEY  (id),
   UNIQUE KEY job_key (job_key)

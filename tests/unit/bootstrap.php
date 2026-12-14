@@ -13,6 +13,8 @@ function apply_filters( $h, $v ) { return $v; }
 function wp_parse_url( $u, $c = -1 ) { return parse_url( $u, $c ); }
 function __( $s ) { return $s; }
 function wp_mkdir_p( $d ) { return is_dir( $d ) || mkdir( $d, 0777, true ); }
+function wp_upload_dir() { return array( 'basedir' => WP_CONTENT_DIR . '/uploads', 'baseurl' => 'http://unit.test/wp-content/uploads' ); }
+function untrailingslashit( $s ) { return rtrim( $s, '/\\' ); }
 class WP_Error { public $code; public function __construct( $c = '', $m = '' ) { $this->code = $c; } }
 function is_wp_error( $x ) { return $x instanceof WP_Error; }
 spl_autoload_register( function ( $c ) { if ( 0 === strpos( $c, 'SiteCourier\\' ) ) { require SITECOURIER_DIR . '/includes/' . substr( $c, 12 ) . '.php'; } } );

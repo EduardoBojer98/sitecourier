@@ -106,7 +106,8 @@ class Archive {
 				foreach ( new \RecursiveIteratorIterator( new \RecursiveDirectoryIterator( $bdir, \FilesystemIterator::SKIP_DOTS ) ) as $f ) {
 					$rel = substr( $f->getPathname(), strlen( $bdir ) + 1 );
 					if ( $f->isFile() && ! $f->isLink() && 'created.txt' !== $rel ) {
-						$name = 'files/' . str_replace( '\\', '/', $rel );
+						list( $root, $path ) = array_pad( explode( '/', str_replace( '\\', '/', $rel ), 2 ), 2, '' );
+						$name                = 'files/' . $root . '/' . Files::unstored( $path ); // Real names in the zip, so it stays portable.
 						$zip->addFile( $f->getPathname(), $name );
 						$zip->setCompressionName( $name, \ZipArchive::CM_STORE ); // Media is already compressed; storing is much faster.
 					}
@@ -237,7 +238,8 @@ class Archive {
 					$to = "$dir/db/{$m[1]}.{$m[2]}";
 				} elseif ( preg_match( '#^files/([a-z-]+)/(.+)$#D', $name, $m ) && isset( $roots[ $m[1] ] ) && ! Files::excluded( $m[2], array() ) && '/' !== substr( $name, -1 ) ) {
 					wp_mkdir_p( "$bdir/{$m[1]}" );
-					$to = Security::safe_path( "$bdir/{$m[1]}", $m[2], false ); // Rejects .., absolute paths, control chars and symlinks.
+					// Check the real name (rejects .., absolute paths, control chars, symlinks), then store it non-executable.
+					$to = Security::safe_path( "$bdir/{$m[1]}", $m[2], false ) ? Security::safe_path( "$bdir/{$m[1]}", Files::stored( $m[2] ), false ) : false;
 					if ( ! $to ) {
 						$j['report']['skipped'][] = $name;
 						continue;

@@ -199,7 +199,7 @@ class RemoteClient {
 					$err = $err ? $err : $e;
 				}
 				curl_multi_remove_handle( $mh, $ch ); // phpcs:ignore WordPress.WP.AlternativeFunctions.curl_curl_multi_remove_handle -- WordPress HTTP API cannot pin the resolved IP (SSRF/DNS-rebinding guard), run parallel requests or resume uploads
-				curl_close( $ch ); // phpcs:ignore WordPress.WP.AlternativeFunctions.curl_curl_close -- WordPress HTTP API cannot pin the resolved IP (SSRF/DNS-rebinding guard), run parallel requests or resume uploads
+				unset( $ch ); // Frees the handle; curl_close() is a deprecated no-op since PHP 8.
 			}
 			curl_multi_close( $mh ); // phpcs:ignore WordPress.WP.AlternativeFunctions.curl_curl_multi_close -- WordPress HTTP API cannot pin the resolved IP (SSRF/DNS-rebinding guard), run parallel requests or resume uploads
 			if ( $err ) {

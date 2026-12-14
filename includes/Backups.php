@@ -10,8 +10,8 @@ class Backups {
 		return Schema::table( 'backups' );
 	}
 
-	/** Create or extend the record for $key. Returns id. */
-	public static function record( $key, $kind, $label, $tables, $verified ) {
+	/** Create or extend the record for $key. Returns id. $env_id: the connection whose push made it, null when made here. */
+	public static function record( $key, $kind, $label, $tables, $verified, $env_id = null ) {
 		global $wpdb;
 		$row   = self::by_key( $key );
 		$files = Files::backup_size( $key );
@@ -33,6 +33,7 @@ class Backups {
 				'kind'       => $kind,
 				'label'      => sanitize_text_field( $label ),
 				'status'     => 'available',
+				'env_id'     => $env_id ? (int) $env_id : null,
 				'created_at' => current_time( 'mysql', true ),
 			)
 		);
@@ -56,6 +57,7 @@ class Backups {
 			$r['tables'] = $r['tables'] ? json_decode( $r['tables'], true ) : array();
 			$r['files']  = $r['files'] ? json_decode( $r['files'], true ) : array();
 			$r['id']     = (int) $r['id'];
+			$r['env_id'] = $r['env_id'] ? (int) $r['env_id'] : null;
 		}
 		return $r;
 	}

@@ -13,7 +13,7 @@ There are no tracking pixels, analytics, license checks or background reports.
 ## Data stored on your site
 - Connected environments (name, URL, client/project labels, notes, scopes, last-seen times) and their connection secret, encrypted with AES-256-GCM.
 - Job history, reports and an audit log (who did what, when) — kept 180 days.
-- Backups (renamed database tables and copies of replaced files) in a private directory, deleted by retention, by you, or on uninstall.
+- Backups (renamed database tables and copies of replaced files) in a randomly named folder in uploads (checked over HTTP to be unreachable), deleted by retention, by you, or on uninstall.
 - Information about the other site (versions, table names, counts) is shown to administrators and stored with the environment.
 
 ## Data shared with connected sites

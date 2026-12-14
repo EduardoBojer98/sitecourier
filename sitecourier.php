@@ -2,7 +2,7 @@
 /**
  * Plugin Name:       SiteCourier
  * Description:       Secure, self-hosted migrations, backups and environment management. No accounts, no telemetry.
- * Version:           0.3.0
+ * Version:           0.3.1
  * Author:            Eduardo Eugen Bojer
  * Author URI:        https://eduardobojer.com/
  * Requires at least: 6.2
@@ -15,7 +15,7 @@
 
 defined( 'ABSPATH' ) || exit;
 
-define( 'SITECOURIER_VERSION', '0.3.0' );
+define( 'SITECOURIER_VERSION', '0.3.1' );
 define( 'SITECOURIER_PROTOCOL', 1 );
 define( 'SITECOURIER_FILE', __FILE__ );
 define( 'SITECOURIER_DIR', __DIR__ );

@@ -211,11 +211,11 @@ class Offsite {
 	/* ====================== S3 (SigV4) ====================== */
 
 	private static function s3_url( array $c, $key, array $query = array() ) {
-		$ep   = rtrim( $c['endpoint'] ? $c['endpoint'] : 'https://s3.' . ( $c['region'] ? $c['region'] : 'us-east-1' ) . '.amazonaws.com', '/' ); // phpcs:ignore PluginCheck.CodeAnalysis.Offloading.OffloadedContent -- false positive: user-configured S3-compatible endpoint for offsite backups, no plugin assets are loaded from it
+		$ep   = rtrim( $c['endpoint'] ? $c['endpoint'] : 'https://s3.' . ( $c['region'] ? $c['region'] : 'us-east-1' ) . '.amazonaws.com', '/' ); // phpcs:ignore PluginCheck.CodeAnalysis.Offloading.OffloadedContent -- Amazon S3 is an external service the admin opts into for offsite backups; documented in readme.txt "External services". No plugin assets are loaded from it.
 		$path = '/' . implode( '/', array_map( 'rawurlencode', explode( '/', $key ) ) );
 		ksort( $query );
 		$qs = str_replace( '%7E', '~', http_build_query( $query, '', '&', PHP_QUERY_RFC3986 ) );
-		if ( false !== strpos( $ep, '.amazonaws.com' ) ) { // phpcs:ignore PluginCheck.CodeAnalysis.Offloading.OffloadedContent -- false positive: user-configured S3-compatible endpoint for offsite backups, no plugin assets are loaded from it
+		if ( false !== strpos( $ep, '.amazonaws.com' ) ) { // phpcs:ignore PluginCheck.CodeAnalysis.Offloading.OffloadedContent -- detects Amazon S3 (documented in readme.txt "External services") to pick its URL style. No plugin assets are loaded from it.
 			$p = wp_parse_url( $ep );
 			return array( $p['scheme'] . '://' . $c['bucket'] . '.' . $p['host'] . $path, $qs ); // Virtual-hosted style for AWS.
 		}
@@ -357,8 +357,8 @@ class Offsite {
 	private static function webdav_put( array $t, $path, $name ) {
 		$c  = $t['cfg'];
 		$fh = fopen( $path, 'rb' ); // phpcs:ignore WordPress.WP.AlternativeFunctions
-		$ch = curl_init( trailingslashit( $c['url'] ) . rawurlencode( $name ) ); // phpcs:ignore WordPress.WP.AlternativeFunctions.curl_curl_init -- WordPress HTTP API cannot pin the resolved IP (SSRF/DNS-rebinding guard), run parallel requests or resume uploads
-		curl_setopt_array( // phpcs:ignore WordPress.WP.AlternativeFunctions.curl_curl_setopt_array -- WordPress HTTP API cannot pin the resolved IP (SSRF/DNS-rebinding guard), run parallel requests or resume uploads
+		$ch = curl_init( trailingslashit( $c['url'] ) . rawurlencode( $name ) ); // phpcs:ignore WordPress.WP.AlternativeFunctions.curl_curl_init -- WordPress HTTP API loads the whole request body into memory; backup zips of several GB must stream from the file handle
+		curl_setopt_array( // phpcs:ignore WordPress.WP.AlternativeFunctions.curl_curl_setopt_array -- streamed WebDAV upload, see curl_init above
 			$ch,
 			array(
 				CURLOPT_UPLOAD         => true,
@@ -372,10 +372,10 @@ class Offsite {
 			)
 		);
 		@set_time_limit( 0 ); // phpcs:ignore WordPress.PHP.NoSilencedErrors, Squiz.PHP.DiscouragedFunctions.Discouraged -- long background job steps; some hosts disable it.
-		$body = (string) curl_exec( $ch ); // phpcs:ignore WordPress.WP.AlternativeFunctions.curl_curl_exec -- WordPress HTTP API cannot pin the resolved IP (SSRF/DNS-rebinding guard), run parallel requests or resume uploads
-		$code = (int) curl_getinfo( $ch, CURLINFO_RESPONSE_CODE ); // phpcs:ignore WordPress.WP.AlternativeFunctions.curl_curl_getinfo -- WordPress HTTP API cannot pin the resolved IP (SSRF/DNS-rebinding guard), run parallel requests or resume uploads
-		$err  = curl_error( $ch ); // phpcs:ignore WordPress.WP.AlternativeFunctions.curl_curl_error -- WordPress HTTP API cannot pin the resolved IP (SSRF/DNS-rebinding guard), run parallel requests or resume uploads
-		curl_close( $ch ); // phpcs:ignore WordPress.WP.AlternativeFunctions.curl_curl_close -- WordPress HTTP API cannot pin the resolved IP (SSRF/DNS-rebinding guard), run parallel requests or resume uploads
+		$body = (string) curl_exec( $ch ); // phpcs:ignore WordPress.WP.AlternativeFunctions.curl_curl_exec -- streamed WebDAV upload, see curl_init above
+		$code = (int) curl_getinfo( $ch, CURLINFO_RESPONSE_CODE ); // phpcs:ignore WordPress.WP.AlternativeFunctions.curl_curl_getinfo -- streamed WebDAV upload, see curl_init above
+		$err  = curl_error( $ch ); // phpcs:ignore WordPress.WP.AlternativeFunctions.curl_curl_error -- streamed WebDAV upload, see curl_init above
+		unset( $ch ); // Frees the handle; curl_close() is a deprecated no-op since PHP 8.
 		fclose( $fh ); // phpcs:ignore WordPress.WP.AlternativeFunctions
 		if ( $code < 200 || $code >= 300 ) {
 			self::fail( 'Upload', array( $code, array(), $err ? $err : $body ) );

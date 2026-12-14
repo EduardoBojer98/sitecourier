@@ -37,15 +37,10 @@ class Db {
 			),
 			ARRAY_A
 		);
-		$names = array_flip( array_column( $rows, 'n' ) );
-		$out   = array();
+		$out = array();
 		foreach ( $rows as $r ) {
-			// Another WordPress install whose prefix starts with ours (wp_ vs wp_shop_) shares this database: never touch its tables.
-			if ( preg_match( '/^(' . preg_quote( $w->prefix, '/' ) . '[A-Za-z0-9]+_)/', $r['n'], $m ) && isset( $names[ $m[1] . 'options' ], $names[ $m[1] . 'posts' ] ) ) {
-				continue;
-			}
 			$suffix = substr( $r['n'], strlen( $w->prefix ) );
-			if ( '' === $suffix || 0 === stripos( $suffix, 'sitecourier_' ) || ! Security::is_identifier( $r['n'] ) ) {
+			if ( 0 === stripos( $suffix, 'sitecourier_' ) || ! self::is_own_table( $r['n'] ) ) {
 				continue;
 			}
 			$out[ $suffix ] = array(
@@ -56,6 +51,54 @@ class Db {
 			);
 		}
 		return $out;
+	}
+
+	/** @var string[]|null */
+	private static $foreign;
+
+	/**
+	 * Prefixes of other WordPress installs in this database whose prefix starts with ours (wp_ vs wp_2_, wp_shop_,
+	 * wp_site_2_): every longer prefix P for which both P.options and P.posts exist. Their tables are never ours.
+	 */
+	public static function foreign_prefixes() {
+		if ( null === self::$foreign ) {
+			$w     = self::wpdb();
+			$names = array_flip( (array) $w->get_col( $w->prepare( 'SHOW TABLES LIKE %s', $w->esc_like( $w->prefix ) . '%' ) ) );
+			self::$foreign = array();
+			foreach ( array_keys( $names ) as $n ) {
+				$p = substr( (string) $n, 0, -7 );
+				if ( 'options' === substr( (string) $n, -7 ) && $p !== $w->prefix && 0 === strpos( $p, $w->prefix ) && isset( $names[ $p . 'posts' ] ) ) {
+					self::$foreign[] = $p;
+				}
+			}
+		}
+		return self::$foreign;
+	}
+
+	/** Does physical table $name belong to this site: our prefix, a safe identifier, and not under another install's prefix? */
+	public static function is_own_table( $name ) {
+		$w = self::wpdb();
+		if ( ! Security::is_identifier( $name ) || 0 !== strpos( $name, $w->prefix ) || strlen( $name ) === strlen( $w->prefix ) ) {
+			return false;
+		}
+		foreach ( self::foreign_prefixes() as $p ) {
+			if ( 0 === strpos( $name, $p ) ) {
+				return false;
+			}
+		}
+		return true;
+	}
+
+	/**
+	 * Live table name for $suffix. The single gate for every rename into, or out of, a live table: refuses
+	 * SiteCourier's own tables and any name that falls under another WordPress install's prefix.
+	 */
+	public static function live( $suffix ) {
+		$w = self::wpdb();
+		if ( ! is_string( $suffix ) || 0 === stripos( $suffix, 'sitecourier_' ) || ! self::is_own_table( $w->prefix . $suffix ) ) {
+			throw new \InvalidArgumentException( 'Table ' . sanitize_key( (string) $suffix ) . ' does not belong to this site.' ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- message goes to REST JSON or WP-CLI text; the admin UI renders it as text, so escaping here would corrupt output
+		}
+		return $w->prefix . $suffix;
 	}
 
 	public static function table_exists( $name ) {
@@ -480,11 +523,8 @@ class Db {
 		$renames = array();
 		$tables  = array();
 		foreach ( $suffixes as $s ) {
-			if ( ! Security::is_identifier( $s ) || 0 === stripos( $s, 'sitecourier_' ) ) {
-				throw new \InvalidArgumentException( 'Invalid table.' );
-			}
+			$live = self::live( $s );
 			$tmp  = self::key_table( 't', $key, $s );
-			$live = $w->prefix . $s;
 			$bak  = self::key_table( 'b', $key, $s );
 			if ( ! self::table_exists( $tmp ) ) {
 				throw new \RuntimeException( "Staged table for $s is missing." ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- message goes to REST JSON or WP-CLI text; the admin UI renders it as text, so escaping here would corrupt output
@@ -540,7 +580,7 @@ class Db {
 			}
 		}
 		wp_cache_flush();
-		if ( isset( $tables['options'] ) ) {
+		if ( isset( $tables['options'] ) ) { // Only SiteCourier itself is kept active, so the site can still roll back; other plugins' state is what the admin chose to copy or restore.
 			$active = (array) get_option( 'active_plugins', array() );
 			$me     = plugin_basename( SITECOURIER_FILE );
 			if ( ! in_array( $me, $active, true ) ) {
@@ -568,7 +608,7 @@ class Db {
 			if ( empty( $t['backup'] ) || ! Security::is_identifier( $s ) || ! self::table_exists( $t['backup'] ) ) {
 				continue;
 			}
-			$live         = $w->prefix . $s;
+			$live         = self::live( $s ); // Also covers backups imported from a zip, whose table names came from its manifest.
 			$exists       = self::table_exists( $live );
 			$bak          = self::key_table( 'b', $new_key, $s );
 			$tables[ $s ] = array(

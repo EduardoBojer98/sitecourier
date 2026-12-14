@@ -13,6 +13,60 @@ class Files {
 	/** Environment-specific files never copied between sites. */
 	const ALWAYS_EXCLUDE = array( 'cache', 'upgrade', 'upgrade-temp-backup', 'object-cache.php', 'advanced-cache.php', 'db.php', 'debug.log', '.git', '.svn', 'node_modules', '.DS_Store', 'wflogs', 'ai1wm-backups', 'updraft', 'backups-dup-lite', 'backups-dup-pro', 'wpvivid_backups', 'sitecourier-storage-*', 'siteferry-storage-*' ); // Old name: folders adopted from SiteFerry keep it.
 
+	/**
+	 * Name a file gets inside the storage folder (staging and backups). '%' and '.' are percent-encoded and '.sc'
+	 * is appended, so a stored file has exactly one, non-executable extension: wp-config.php -> wp-config%2Ephp.sc.
+	 * Web servers that map handlers by any extension in a name (Apache AddHandler) see only "sc".
+	 */
+	public static function stored( $rel ) {
+		return str_replace( array( '%', '.' ), array( '%25', '%2E' ), (string) $rel ) . '.sc';
+	}
+
+	/** Inverse of stored(). shortcut: names without '.sc' are trees from 0.3.0 and are used as is; a 0.3.0 file really named *.sc is misread, drop this fallback once 0.3.0 backups have aged out. */
+	public static function unstored( $rel ) {
+		return '.sc' === substr( $rel, -3 ) ? rawurldecode( substr( $rel, 0, -3 ) ) : $rel;
+	}
+
+	/**
+	 * One budgeted pass that renames files in 0.3.0 backups (stored under their real names, .php included) to
+	 * stored() names. Skips backups being restored. Returns true when nothing is left to convert.
+	 */
+	public static function convert_legacy( $deadline ) {
+		$done = true;
+		foreach ( (array) glob( Storage::dir() . '/backup/*', GLOB_ONLYDIR ) as $bdir ) {
+			$b = Security::is_job_key( basename( $bdir ) ) ? Backups::by_key( basename( $bdir ) ) : null;
+			if ( $b && 'restoring' === $b['status'] ) {
+				$done = false;
+				continue;
+			}
+			foreach ( array_keys( self::roots() ) as $root ) {
+				$rdir = "$bdir/$root";
+				if ( ! is_dir( $rdir ) || is_link( $rdir ) ) {
+					continue;
+				}
+				$legacy = array();
+				foreach ( new \RecursiveIteratorIterator( new \RecursiveDirectoryIterator( $rdir, \FilesystemIterator::SKIP_DOTS ) ) as $f ) {
+					if ( $f->isFile() && ! $f->isLink() && '.sc' !== substr( $f->getFilename(), -3 ) ) {
+						$legacy[] = substr( $f->getPathname(), strlen( $rdir ) + 1 );
+					}
+				}
+				foreach ( $legacy as $rel ) {
+					if ( microtime( true ) > $deadline ) {
+						return false;
+					}
+					self::move( "$rdir/$rel", "$rdir/" . self::stored( $rel ) );
+				}
+				foreach ( new \RecursiveIteratorIterator( new \RecursiveDirectoryIterator( $rdir, \FilesystemIterator::SKIP_DOTS ), \RecursiveIteratorIterator::CHILD_FIRST ) as $f ) {
+					if ( $f->isDir() && ! $f->isLink() && ! ( new \FilesystemIterator( $f->getPathname() ) )->valid() ) {
+						rmdir( $f->getPathname() ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_rmdir -- empty folder left by the rename above, inside the plugin's storage dir.
+					}
+				}
+			}
+		}
+		return $done;
+	}
+
+	/** Roots that can be copied. These constants are where WordPress itself keeps them; no API function returns them all. */
 	public static function roots() {
 		$up = wp_upload_dir( null, false );
 		return array(
@@ -157,11 +211,12 @@ class Files {
 		}
 		$dir = Storage::path( 'staging', $key ) . '/' . $root;
 		wp_mkdir_p( $dir );
-		$path = Security::safe_path( $dir, $rel, false );
+		$path = Security::safe_path( $dir, self::stored( $rel ), false );
 		if ( ! $path ) {
 			throw new \InvalidArgumentException( 'Path not allowed.' );
 		}
-		return $path;
+		$old = $dir . '/' . $rel; // Staged by 0.3.0 before an update in the middle of a job.
+		return ! is_file( $path ) && is_file( $old ) && ! is_link( $old ) ? $old : $path;
 	}
 
 	/** Append one verified chunk to the staged copy. Resumable: retries rewrite from $offset. */
@@ -212,21 +267,25 @@ class Files {
 		unlink( $from ); // phpcs:ignore WordPress.WP.AlternativeFunctions.unlink_unlink -- plugin-owned path validated by Security::safe_path; WP_Filesystem needs credentials, unavailable in background jobs
 	}
 
-	/** Run $fn with WordPress's maintenance page up; a .maintenance file that already existed is left alone. */
+	/**
+	 * Run $fn with WordPress's maintenance page up; a .maintenance file that already existed is left alone.
+	 * Same file, path and one-line content core's WP_Upgrader::maintenance_mode() writes (wp_maintenance() reads it),
+	 * removed again in `finally`. Written directly because this runs in cron and loopback steps without FTP credentials.
+	 */
 	public static function maintenance( callable $fn ) {
 		$f   = ABSPATH . '.maintenance';
-		$own = ! file_exists( $f ) && false !== @file_put_contents( $f, '<?php $upgrading = ' . time() . ';' ); // phpcs:ignore
+		$own = ! file_exists( $f ) && false !== @file_put_contents( $f, '<?php $upgrading = ' . time() . ';' ); // phpcs:ignore WordPress.PHP.NoSilencedErrors, WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents, PluginCheck.CodeAnalysis.WriteFile.ABSPATHDetected -- core's maintenance-mode file, see above.
 		try {
 			return $fn();
 		} finally {
 			if ( $own ) {
-				@unlink( $f ); // phpcs:ignore WordPress.WP.AlternativeFunctions
+				@unlink( $f ); // phpcs:ignore WordPress.PHP.NoSilencedErrors, WordPress.WP.AlternativeFunctions.unlink_unlink -- best effort: if removal fails, WordPress itself ignores a .maintenance file older than 10 minutes.
 			}
 		}
 	}
 
 	/**
-	 * Move staged files into place. Existing files go to backup/<key>/<root>/<path> first; new files are
+	 * Move staged files into place. Existing files go to backup/<key>/<root>/<stored path> first; new files are
 	 * recorded in backup/<key>/created.txt so a rollback can remove them.
 	 *
 	 * @param array $items   [[root, rel, mtime], ...] to install.
@@ -262,7 +321,7 @@ class Files {
 				throw new \RuntimeException( 'Staged file missing: ' . sanitize_text_field( $rel ) ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- message goes to REST JSON or WP-CLI text; the admin UI renders it as text, so escaping here would corrupt output
 			}
 			if ( is_file( $dest ) ) {
-				self::move( $dest, $bdir . '/' . $root . '/' . $rel );
+				self::move( $dest, $bdir . '/' . $root . '/' . self::stored( $rel ) );
 				++$stats['replaced'];
 			} else {
 				file_put_contents( $bdir . '/created.txt', wp_json_encode( array( $root, $rel ) ) . "\n", FILE_APPEND ); // phpcs:ignore WordPress.WP.AlternativeFunctions
@@ -278,7 +337,7 @@ class Files {
 			list( $root, $rel ) = array_pad( (array) $d, 2, null );
 			$dest               = Security::safe_path( self::root( $root ), $rel );
 			if ( $dest && is_file( $dest ) ) {
-				self::move( $dest, $bdir . '/' . $root . '/' . $rel );
+				self::move( $dest, $bdir . '/' . $root . '/' . self::stored( $rel ) );
 				++$stats['deleted'];
 			}
 		}
@@ -302,7 +361,7 @@ class Files {
 				if ( is_array( $e ) && 2 === count( $e ) ) {
 					$dest = Security::safe_path( self::root( $e[0] ), $e[1] );
 					if ( $dest && is_file( $dest ) ) {
-						self::move( $dest, "$ndir/{$e[0]}/{$e[1]}" );
+						self::move( $dest, "$ndir/{$e[0]}/" . self::stored( $e[1] ) );
 					}
 				}
 			}
@@ -321,13 +380,13 @@ class Files {
 				if ( $f->isLink() || ! $f->isFile() ) {
 					continue;
 				}
-				$rel  = substr( $f->getPathname(), strlen( $rdir ) + 1 );
+				$rel  = self::unstored( substr( $f->getPathname(), strlen( $rdir ) + 1 ) );
 				$dest = Security::safe_path( self::root( $root ), $rel );
 				if ( ! $dest ) {
 					continue;
 				}
 				if ( is_file( $dest ) ) {
-					self::move( $dest, "$ndir/$root/$rel" );
+					self::move( $dest, "$ndir/$root/" . self::stored( $rel ) );
 				} else {
 					file_put_contents( "$ndir/created.txt", wp_json_encode( array( $root, $rel ) ) . "\n", FILE_APPEND ); // phpcs:ignore
 				}
@@ -344,7 +403,7 @@ class Files {
 		$base = self::root( $root );
 		$bdir = Storage::path( 'backup', $key ) . '/' . $root;
 		foreach ( $page['files'] as $f ) {
-			$to = "$bdir/{$f[0]}";
+			$to = "$bdir/" . self::stored( $f[0] );
 			wp_mkdir_p( dirname( $to ) );
 			copy( "$base/{$f[0]}", $to );
 		}

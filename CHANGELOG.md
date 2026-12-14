@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.3.1 — 2026-12-14
+WordPress.org review fixes.
+- Storage moved from `wp-content/` to the uploads folder (`wp_upload_dir()`), keeping its random name; filter `sitecourier_storage_base` to move it. Existing folders are moved on first use; if the host refuses, the old location keeps working.
+- Staged and backed-up files are stored as `<percent-encoded name>.sc` (no dots besides `.sc`), so no stored file is executable. 0.3.0 backup trees are renamed by the minute cron, a few seconds at a time and only while no job runs; until then they are still read. Zips keep real names.
+- A storage folder adopted from SiteFerry (`siteferry-storage-*`) gets the `sitecourier-storage-*` name when it moves, so one nginx rule covers it.
+- The reachability check maps the folder to its URL under uploads, wp-content or the WordPress root; a URL on another host (CDN) counts as not verified.
+- `curl_close()` (deprecated no-op since PHP 8) replaced by unsetting the handle.
+- Guard files: `index.php` is empty (existing ones are overwritten); `.htaccess` uses `IfModule` for Apache 2.2 and 2.4.
+- Health check split: "storage writable" and "storage not downloadable" (loopback request for a random `.txt` probe; cached). An admin notice with the nginx rule appears when it is downloadable.
+- Table isolation: one gate (`Db::live`) for every swap and restore, and for every table a peer names. Tables under another install's prefix (any longer prefix with both `options` and `posts` tables) are refused. New e2e test `tests/e2e/isolation.sh`.
+- A peer can list and restore only the backups its own pushes created (`backups.env_id`, DB version 2).
+- readme.txt: top-level External services section (sites, Google Drive, Dropbox, Amazon S3, S3-compatible, WebDAV) and a corrected FAQ about third parties; source-code note.
+
 ## 0.3.0 — 2026-12-10
 - Find & replace on this site (admin page and `wp sitecourier replace`): serialization-safe, dry run, verified backup first, typed confirmation, Roll back. Each batch commits together with the job position, so an interrupted run never applies a replacement twice.
 - Leave-out options for migrations: skip spam comments, skip post revisions, copy chosen tables empty (structure only). Wizard, WP-CLI (`--skip-spam --skip-revisions --empty-tables=`) and profiles. Pulls from a peer without support stop with a clear message instead of copying excluded data.

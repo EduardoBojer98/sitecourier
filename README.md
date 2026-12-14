@@ -6,7 +6,7 @@
 
 Move WordPress sites between local, staging and production from your own servers. No account, no cloud relay, no telemetry.
 
-![Version](https://img.shields.io/badge/version-0.3.0-2563eb)
+![Version](https://img.shields.io/badge/version-0.3.1-2563eb)
 ![WordPress](https://img.shields.io/badge/WordPress-6.2%2B-21759b?logo=wordpress&logoColor=white)
 ![PHP](https://img.shields.io/badge/PHP-7.4%2B-777bb4?logo=php&logoColor=white)
 ![License](https://img.shields.io/badge/license-GPL--2.0--or--later-16a34a)
@@ -158,9 +158,9 @@ Actions:
 - A connection has scopes: `db:read`, `db:write`, `files:read`, `files:write` and `backup`. Any write scope is as powerful as admin access on the site that grants it, so production sites should grant read scopes only and be pulled from.
 - Connection secrets, offsite credentials and the backup zip password are stored encrypted with AES-256-GCM, using keys derived from your WordPress salts. If you change the salts, reconnect the sites and set the zip password again.
 - Paths with traversal or symlinks are refused. Drop-ins, logs, caches and other backup plugins' files are never transferred.
-- Backups live in `wp-content/sitecourier-storage-<random>/`, which ships with Apache and IIS deny rules. On nginx, add:
+- Backups live in `wp-content/uploads/sitecourier-storage-<random>/` (filter `sitecourier_storage_base` to move it, e.g. outside the web root). Stored files get encoded names with a single `.sc` extension, so nothing in it is executable; it ships with Apache and IIS deny rules, and the dashboard checks over HTTP that it cannot be downloaded. On nginx, add:
   ```nginx
-  location ~* /wp-content/sitecourier-storage- { deny all; }
+  location ~* /sitecourier-storage- { deny all; }
   ```
 - Two independent reviews found no Critical or High issues, and every Medium finding is fixed. See [`SECURITY_AUDIT.md`](SECURITY_AUDIT.md) and [`THREAT_MODEL.md`](THREAT_MODEL.md).
 

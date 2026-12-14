@@ -278,7 +278,15 @@ class AdminApi {
 		};
 		$add( 'openssl', function_exists( 'openssl_encrypt' ) && in_array( 'aes-256-gcm', openssl_get_cipher_methods(), true ), 'OpenSSL with AES-256-GCM', 'Required to store connection secrets.' );
 		$add( 'https', is_ssl() || 0 === strpos( home_url(), 'https://' ), 'Site uses HTTPS', 'Other sites can only connect to this one over HTTPS (except hosts in SITECOURIER_ALLOWED_HOSTS).' );
-		$add( 'storage', is_writable( Storage::ensure() ), 'Private storage directory is writable' ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_is_writable -- plugin-owned storage dir; WP_Filesystem needs credentials, unavailable in background jobs
+		$add( 'storage', is_writable( Storage::ensure() ), 'Storage folder is writable' ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_is_writable -- plugin-owned storage dir; WP_Filesystem needs credentials, unavailable in background jobs
+		$pub    = Storage::public_check();
+		$labels = array(
+			'denied'  => 'Storage folder cannot be downloaded from the web (checked over HTTP)',
+			'outside' => 'Storage folder is outside the folders this site serves (custom location set with the sitecourier_storage_base filter)',
+			'public'  => 'Storage folder CAN be downloaded from the web',
+			'unknown' => 'Could not check whether the storage folder can be downloaded from the web',
+		);
+		$add( 'storage_public', in_array( $pub, array( 'denied', 'outside' ), true ), $labels[ $pub ], Storage::public_help() );
 		$add( 'cron', ! ( defined( 'DISABLE_WP_CRON' ) && DISABLE_WP_CRON ), 'WP-Cron enabled', 'Without WP-Cron, keep the job page open or use WP-CLI (or a real cron calling wp-cron.php).' );
 		$add( 'memory', wp_convert_hr_to_bytes( (string) ini_get( 'memory_limit' ) ) >= 64 * MB_IN_BYTES || -1 === (int) ini_get( 'memory_limit' ), 'PHP memory ≥ 64 MB' );
 		$free = Storage::free_space();
