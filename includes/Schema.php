@@ -13,11 +13,21 @@ class Schema {
 	}
 
 	public static function activate() {
-		if ( is_multisite() ) {
-			deactivate_plugins( plugin_basename( SITECOURIER_FILE ) );
-			wp_die( esc_html__( 'SiteCourier does not support multisite yet.', 'sitecourier' ) );
+		if ( Plugin::requirements()['hard'] ) {
+			return; // Plugin::requirement_notice() explains why. Create nothing.
 		}
 		self::install();
+		self::schedule();
+	}
+
+	/** Make sure both cron events exist. */
+	public static function schedule() {
+		if ( ! wp_next_scheduled( 'sitecourier_tick' ) ) {
+			wp_schedule_event( time() + 60, 'sitecourier_minute', 'sitecourier_tick' );
+		}
+		if ( ! wp_next_scheduled( 'sitecourier_daily' ) ) {
+			wp_schedule_event( time() + 3600, 'daily', 'sitecourier_daily' );
+		}
 	}
 
 	public static function deactivate() {
@@ -42,16 +52,16 @@ class Schema {
 		if ( ! $wpdb->get_var( $wpdb->prepare( 'SELECT COUNT(*) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = %s AND COLUMN_NAME = %s', $old . 'jobs', 'job_key' ) ) ) {
 			return;
 		}
-		$ren = array();
+		$ids = array(); // Old name, new name, old name, new name...
 		foreach ( array( 'environments', 'jobs', 'log', 'backups', 'profiles', 'nonces' ) as $t ) {
 			if ( Db::table_exists( $old . $t ) && ! Db::table_exists( self::table( $t ) ) ) {
-				$ren[] = Db::q( $old . $t ) . ' TO ' . Db::q( self::table( $t ) );
+				array_push( $ids, $old . $t, self::table( $t ) );
 			}
 		}
-		if ( $ren ) {
-			$wpdb->query( 'RENAME TABLE ' . implode( ', ', $ren ) ); // phpcs:ignore WordPress.DB.PreparedSQL -- fixed identifiers.
+		if ( $ids ) {
+			Db::rename( $ids );
 		}
-		$wpdb->query( $wpdb->prepare( "UPDATE IGNORE {$wpdb->options} SET option_name = CONCAT('sitecourier_', SUBSTRING(option_name, 11)) WHERE option_name LIKE %s", $wpdb->esc_like( 'siteferry_' ) . '%' ) );
+		$wpdb->query( $wpdb->prepare( "UPDATE IGNORE %i SET option_name = CONCAT('sitecourier_', SUBSTRING(option_name, 11)) WHERE option_name LIKE %s", $wpdb->options, $wpdb->esc_like( 'siteferry_' ) . '%' ) );
 		wp_cache_flush();
 		wp_clear_scheduled_hook( 'siteferry_tick' );
 		wp_clear_scheduled_hook( 'siteferry_daily' );
@@ -162,17 +172,23 @@ class Schema {
 		if ( ! get_option( 'sitecourier_site_key' ) ) {
 			add_option( 'sitecourier_site_key', Security::token( 32 ), '', false );
 		}
-		Storage::ensure();
+		try {
+			Storage::ensure();
+		} catch ( \Throwable $e ) {
+			Log::add( 'warning', 'install', 'Storage folder could not be created: ' . wp_specialchars_decode( $e->getMessage(), ENT_QUOTES ) ); // Plugin::requirement_notice() tells the admin.
+		}
 		update_option( 'sitecourier_db_version', self::DB_VERSION, false );
 	}
 
-	/** Called from uninstall.php: removes every table, option, backup table and stored file. */
+	/** Called from uninstall.php: removes this plugin's tables, options, transients, cron events and stored files, nothing else. */
 	public static function uninstall() {
 		global $wpdb;
+		wp_clear_scheduled_hook( 'sitecourier_tick' );
+		wp_clear_scheduled_hook( 'sitecourier_daily' );
 		// Only this site's job keys: another install sharing the database keeps its own sf* tables.
 		$keys = array_merge(
-			(array) $wpdb->get_col( 'SELECT job_key FROM `' . self::table( 'backups' ) . '`' ), // phpcs:ignore WordPress.DB.PreparedSQL
-			(array) $wpdb->get_col( 'SELECT job_key FROM `' . self::table( 'jobs' ) . '`' ) // phpcs:ignore WordPress.DB.PreparedSQL
+			(array) $wpdb->get_col( $wpdb->prepare( 'SELECT job_key FROM %i', self::table( 'backups' ) ) ),
+			(array) $wpdb->get_col( $wpdb->prepare( 'SELECT job_key FROM %i', self::table( 'jobs' ) ) )
 		);
 		foreach ( array_unique( $keys ) as $key ) {
 			if ( preg_match( '/^[a-z0-9]{6}$/', $key ) ) {
@@ -180,9 +196,20 @@ class Schema {
 			}
 		}
 		foreach ( array( 'environments', 'jobs', 'log', 'backups', 'profiles', 'nonces' ) as $t ) {
-			$wpdb->query( 'DROP TABLE IF EXISTS `' . self::table( $t ) . '`' ); // phpcs:ignore WordPress.DB.PreparedSQL
+			$wpdb->query( $wpdb->prepare( 'DROP TABLE IF EXISTS %i', self::table( $t ) ) );
 		}
-		Storage::remove_all();
-		$wpdb->query( "DELETE FROM {$wpdb->options} WHERE option_name LIKE 'sitecourier\\_%' OR option_name LIKE '\\_transient%sitecourier%'" );
+		Storage::remove_all(); // Before the options go: the folder name is stored in one.
+		$wpdb->query(
+			$wpdb->prepare(
+				'DELETE FROM %i WHERE option_name LIKE %s OR option_name LIKE %s OR option_name LIKE %s OR option_name LIKE %s OR option_name LIKE %s',
+				$wpdb->options,
+				$wpdb->esc_like( 'sitecourier_' ) . '%',
+				$wpdb->esc_like( '_transient_sitecourier_' ) . '%',
+				$wpdb->esc_like( '_transient_timeout_sitecourier_' ) . '%',
+				$wpdb->esc_like( '_site_transient_sitecourier_' ) . '%',
+				$wpdb->esc_like( '_site_transient_timeout_sitecourier_' ) . '%'
+			)
+		);
+		wp_cache_flush();
 	}
 }
