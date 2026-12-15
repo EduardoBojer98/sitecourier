@@ -186,7 +186,7 @@ class Security {
 			$ips = array( $h );
 		} else {
 			$ips = (array) gethostbynamel( $h );
-			foreach ( (array) @dns_get_record( $h, DNS_AAAA ) as $r ) { // phpcs:ignore WordPress.PHP.NoSilencedErrors -- lookup failure means "no AAAA".
+			foreach ( (array) @dns_get_record( $h, DNS_AAAA ) as $r ) { // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged -- dns_get_record warns on any lookup failure and has no non-warning variant; failure means "no AAAA".
 				if ( ! empty( $r['ipv6'] ) ) {
 					$ips[] = $r['ipv6'];
 				}

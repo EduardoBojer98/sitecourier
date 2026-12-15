@@ -45,7 +45,14 @@ class Sync {
 		if ( '' === $name || ! in_array( $type, self::types( array( $type ) ), true ) ) {
 			return null;
 		}
-		$q = get_posts( array( 'name' => $name, 'post_type' => $type, 'post_status' => array( 'publish', 'draft', 'pending', 'private', 'future' ), 'numberposts' => 1, 'suppress_filters' => true ) ); // phpcs:ignore WordPressVIPMinimum.Performance.WPQueryParams.SuppressFilters_suppress_filters -- sync must see every post regardless of other plugins filtering queries (e.g. language plugins)
+		$q = get_posts(
+			array(
+				'name'             => $name,
+				'post_type'        => $type,
+				'post_status'      => array( 'publish', 'draft', 'pending', 'private', 'future' ),
+				'numberposts'      => 1,
+			)
+		); // get_posts() suppresses query filters by default: sync sees every post whatever other plugins (e.g. language plugins) filter.
 		return $q ? $q[0] : null;
 	}
 
@@ -53,9 +60,19 @@ class Sync {
 
 	public static function op_index( array $a ) {
 		$out = array();
-		foreach ( get_posts( array( 'post_type' => self::types( $a['post_types'] ?? array() ), 'post_status' => array( 'publish', 'draft', 'pending', 'private', 'future' ), 'numberposts' => 5000, 'suppress_filters' => true ) ) as $p ) { // phpcs:ignore WordPressVIPMinimum.Performance.WPQueryParams.SuppressFilters_suppress_filters -- sync must see every post regardless of other plugins filtering queries (e.g. language plugins)
+		foreach ( get_posts(
+			array(
+				'post_type'        => self::types( $a['post_types'] ?? array() ),
+				'post_status'      => array( 'publish', 'draft', 'pending', 'private', 'future' ),
+				'numberposts'      => 5000,
+			)
+		) as $p ) { // get_posts() suppresses query filters by default: sync sees every post whatever other plugins (e.g. language plugins) filter.
 			if ( '' !== $p->post_name ) {
-				$out[ self::key( $p ) ] = array( 'title' => $p->post_title, 'modified' => $p->post_modified_gmt, 'hash' => self::hash( $p ) );
+				$out[ self::key( $p ) ] = array(
+					'title'    => $p->post_title,
+					'modified' => $p->post_modified_gmt,
+					'hash'     => self::hash( $p ),
+				);
 			}
 		}
 		return $out;
@@ -88,7 +105,7 @@ class Sync {
 		$post = (array) ( $d['post'] ?? array() );
 		$key  = ( $post['post_name'] ?? '' ) . '|' . ( $post['post_type'] ?? '' );
 		if ( ! self::types( array( $post['post_type'] ?? '' ) ) || '' === sanitize_title( $post['post_name'] ?? '' ) ) {
-			throw new \InvalidArgumentException( 'Post type not allowed for sync.' );
+			throw new \InvalidArgumentException( esc_html__( 'Post type not allowed for sync.', 'sitecourier' ) );
 		}
 		$fields = array_intersect_key( $post, array_flip( array( 'post_title', 'post_content', 'post_excerpt', 'post_status', 'post_name', 'post_type', 'menu_order', 'comment_status', 'ping_status', 'post_date_gmt', 'post_password' ) ) );
 		$fields = array_map( 'strval', $fields );
@@ -100,7 +117,7 @@ class Sync {
 		$id = $existing ? wp_update_post( $fields + array( 'ID' => $existing->ID ), true ) : wp_insert_post( $fields, true );
 		kses_init_filters();
 		if ( is_wp_error( $id ) ) {
-			throw new \RuntimeException( $id->get_error_message() ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- message goes to REST JSON or WP-CLI text; the admin UI renders it as text, so escaping here would corrupt output
+			throw new \RuntimeException( esc_html( $id->get_error_message() ) );
 		}
 		foreach ( array_keys( self::meta( $id ) ) as $k ) {
 			delete_post_meta( $id, $k );
@@ -111,7 +128,14 @@ class Sync {
 				continue;
 			}
 			foreach ( (array) $vals as $v ) { // Insert raw so serialized values are stored byte-for-byte, never unserialized.
-				$wpdb->insert( $wpdb->postmeta, array( 'post_id' => $id, 'meta_key' => $k, 'meta_value' => (string) $v ) );
+				$wpdb->insert(
+					$wpdb->postmeta,
+					array(
+						'post_id'    => $id,
+						'meta_key'   => $k,
+						'meta_value' => (string) $v,
+					)
+				);
 			}
 		}
 		wp_cache_delete( $id, 'post_meta' );
@@ -126,10 +150,14 @@ class Sync {
 			}
 		}
 		$thumb = is_string( $d['thumb'] ?? null ) ? $d['thumb'] : '';
-		$att   = $thumb ? (int) $wpdb->get_var( $wpdb->prepare( "SELECT post_id FROM {$wpdb->postmeta} WHERE meta_key = '_wp_attached_file' AND meta_value = %s LIMIT 1", $thumb ) ) : 0;
+		$att   = $thumb ? (int) $wpdb->get_var( $wpdb->prepare( "SELECT post_id FROM %i WHERE meta_key = '_wp_attached_file' AND meta_value = %s LIMIT 1", $wpdb->postmeta, $thumb ) ) : 0;
 		$att ? set_post_thumbnail( $id, $att ) : delete_post_thumbnail( $id );
 		clean_post_cache( $id );
-		return array( 'id' => (int) $id, 'hash' => self::hash( get_post( $id ) ), 'created' => ! $existing );
+		return array(
+			'id'      => (int) $id,
+			'hash'    => self::hash( get_post( $id ) ),
+			'created' => ! $existing,
+		);
 	}
 
 	public static function op_trash( array $a ) {
@@ -145,7 +173,7 @@ class Sync {
 	private static function sides( $env_id, $direction ) {
 		$env = Connections::get( (int) $env_id );
 		if ( ! $env || 'outgoing' !== $env['direction'] || 'active' !== $env['status'] ) {
-			throw new \RuntimeException( 'Environment is not connected.' );
+			throw new \RuntimeException( esc_html__( 'Environment is not connected.', 'sitecourier' ) );
 		}
 		$r = Endpoint::remote( $env );
 		$l = Endpoint::local();
@@ -180,16 +208,46 @@ class Sync {
 				$action = $d['modified'] > $s['modified'] ? 'conflict' : 'update';
 				$why    = 'conflict' === $action ? 'Different on both sides and newer on destination (no previous sync).' : 'Different; source is newer.';
 			}
-			$items[] = array( 'key' => $k, 'title' => $s['title'], 'post_type' => substr( strrchr( $k, '|' ), 1 ), 'action' => $action, 'reason' => $why, 'source_modified' => $s['modified'], 'dest_modified' => $d['modified'] ?? null );
+			$items[] = array(
+				'key'             => $k,
+				'title'           => $s['title'],
+				'post_type'       => substr( strrchr( $k, '|' ), 1 ),
+				'action'          => $action,
+				'reason'          => $why,
+				'source_modified' => $s['modified'],
+				'dest_modified'   => $d['modified'] ?? null,
+			);
 		}
 		foreach ( $b as $k => $d ) {
 			if ( ! isset( $a[ $k ] ) && isset( $base[ $k ] ) ) {
-				$items[] = array( 'key' => $k, 'title' => $d['title'], 'post_type' => substr( strrchr( $k, '|' ), 1 ), 'action' => 'delete', 'reason' => 'Deleted on source after the last sync (will be moved to Trash).', 'source_modified' => null, 'dest_modified' => $d['modified'] );
+				$items[] = array(
+					'key'             => $k,
+					'title'           => $d['title'],
+					'post_type'       => substr( strrchr( $k, '|' ), 1 ),
+					'action'          => 'delete',
+					'reason'          => 'Deleted on source after the last sync (will be moved to Trash).',
+					'source_modified' => null,
+					'dest_modified'   => $d['modified'],
+				);
 			}
 		}
 		$token = Security::token( 16 );
-		set_transient( 'sitecourier_sync_' . $token, array( 'env' => (int) $env_id, 'dir' => $direction, 'types' => $types, 'items' => wp_list_pluck( $items, 'action', 'key' ) ), HOUR_IN_SECONDS );
-		return array( 'items' => $items, 'token' => $token, 'confirm_host' => self::dest_host( $env_id, $direction ), 'unsupported' => 'Comments, users, menus, media files and WooCommerce orders are not synced; IDs inside custom fields are not remapped.' );
+		set_transient(
+			'sitecourier_sync_' . $token,
+			array(
+				'env'   => (int) $env_id,
+				'dir'   => $direction,
+				'types' => $types,
+				'items' => wp_list_pluck( $items, 'action', 'key' ),
+			),
+			HOUR_IN_SECONDS
+		);
+		return array(
+			'items'        => $items,
+			'token'        => $token,
+			'confirm_host' => self::dest_host( $env_id, $direction ),
+			'unsupported'  => 'Comments, users, menus, media files and WooCommerce orders are not synced; IDs inside custom fields are not remapped.',
+		);
 	}
 
 	private static function dest_host( $env_id, $direction ) {
@@ -200,16 +258,21 @@ class Sync {
 	/** Apply chosen actions. Only keys from the scan identified by $token are accepted; $confirm must be the destination host. */
 	public static function apply( $env_id, $direction, $token, array $chosen, $confirm = '' ) {
 		if ( strtolower( trim( (string) $confirm ) ) !== self::dest_host( $env_id, $direction ) ) {
-			throw new \RuntimeException( 'To confirm, type the destination domain: ' . self::dest_host( $env_id, $direction ) ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- message goes to REST JSON or WP-CLI text; the admin UI renders it as text, so escaping here would corrupt output
+			/* translators: %s: domain name */
+			throw new \RuntimeException( sprintf( esc_html__( 'To confirm, type the destination domain: %s', 'sitecourier' ), esc_html( self::dest_host( $env_id, $direction ) ) ) );
 		}
 		$scan = get_transient( 'sitecourier_sync_' . (string) $token );
 		if ( ! $scan || (int) $scan['env'] !== (int) $env_id || $scan['dir'] !== $direction ) {
-			throw new \RuntimeException( 'Scan expired. Scan again.' );
+			throw new \RuntimeException( esc_html__( 'Scan expired. Scan again.', 'sitecourier' ) );
 		}
 		list( $src, $dst, $env ) = self::sides( $env_id, $direction );
 		$rep                     = new Replacer( Replacer::pairs_for( $src->call( 'info' ), $dst->call( 'info' ) ) );
 		$base                    = (array) get_option( "sitecourier_sync_{$env_id}_{$direction}", array() );
-		$done                    = array( 'created' => 0, 'updated' => 0, 'trashed' => 0 );
+		$done                    = array(
+			'created' => 0,
+			'updated' => 0,
+			'trashed' => 0,
+		);
 		foreach ( $chosen as $c ) {
 			$k   = (string) ( $c['key'] ?? '' );
 			$act = (string) ( $c['action'] ?? '' );
@@ -239,7 +302,16 @@ class Sync {
 			++$done[ $r['created'] ? 'created' : 'updated' ];
 		}
 		// New baseline: every post that is now identical on both sides (unresolved conflicts keep the old one).
-		$types = array_values( array_unique( array_map( static function ( $k ) { return substr( strrchr( $k, '|' ), 1 ); }, array_keys( $scan['items'] ) ) ) ) ?: array( 'post', 'page' );
+		$types = array_values(
+			array_unique(
+				array_map(
+					static function ( $k ) {
+						return substr( strrchr( $k, '|' ), 1 );
+					},
+					array_keys( $scan['items'] )
+				)
+			)
+		) ?: array( 'post', 'page' );
 		$types = array_values( array_unique( array_merge( $types, (array) ( $scan['types'] ?? array() ) ) ) );
 		$ia    = $src->call( 'sync_index', array( 'post_types' => $types ) );
 		$ib    = $dst->call( 'sync_index', array( 'post_types' => $types ) );

@@ -5,7 +5,12 @@ defined( 'ABSPATH' ) || exit;
 
 /** Saved migration configurations, optionally scheduled. */
 class Profiles {
-	const SCHEDULES = array( '' => 0, 'hourly' => HOUR_IN_SECONDS, 'daily' => DAY_IN_SECONDS, 'weekly' => WEEK_IN_SECONDS );
+	const SCHEDULES = array(
+		''       => 0,
+		'hourly' => HOUR_IN_SECONDS,
+		'daily'  => DAY_IN_SECONDS,
+		'weekly' => WEEK_IN_SECONDS,
+	);
 
 	private static function t() {
 		return Schema::table( 'profiles' );
@@ -22,12 +27,12 @@ class Profiles {
 
 	public static function all() {
 		global $wpdb;
-		return array_map( array( __CLASS__, 'decode' ), $wpdb->get_results( 'SELECT * FROM ' . self::t() . ' ORDER BY name', ARRAY_A ) ); // phpcs:ignore WordPress.DB.PreparedSQL
+		return array_map( array( __CLASS__, 'decode' ), $wpdb->get_results( $wpdb->prepare( 'SELECT * FROM %i ORDER BY name', self::t() ), ARRAY_A ) );
 	}
 
 	public static function get( $id ) {
 		global $wpdb;
-		return self::decode( $wpdb->get_row( $wpdb->prepare( 'SELECT * FROM ' . self::t() . ' WHERE id = %d', $id ), ARRAY_A ) ); // phpcs:ignore WordPress.DB.PreparedSQL
+		return self::decode( $wpdb->get_row( $wpdb->prepare( 'SELECT * FROM %i WHERE id = %d', self::t(), $id ), ARRAY_A ) );
 	}
 
 	/** @return array|\WP_Error */
@@ -78,7 +83,17 @@ class Profiles {
 		}
 		unset( $p['params']['scheduled_confirm'], $p['params']['scheduled_by'] );
 		$now = current_time( 'mysql', true );
-		$wpdb->insert( self::t(), array( 'name' => substr( $p['name'] . ' (copy)', 0, 190 ), 'env_id' => $p['env_id'], 'params' => wp_json_encode( $p['params'] ), 'schedule' => '', 'created_at' => $now, 'updated_at' => $now ) );
+		$wpdb->insert(
+			self::t(),
+			array(
+				'name'       => substr( $p['name'] . ' (copy)', 0, 190 ),
+				'env_id'     => $p['env_id'],
+				'params'     => wp_json_encode( $p['params'] ),
+				'schedule'   => '',
+				'created_at' => $now,
+				'updated_at' => $now,
+			)
+		);
 		return self::get( (int) $wpdb->insert_id );
 	}
 
@@ -92,7 +107,7 @@ class Profiles {
 		global $wpdb;
 		$p = self::get( $id );
 		if ( ! $p ) {
-			return new \WP_Error( 'sitecourier_profile', 'Profile not found.' );
+			return new \WP_Error( 'sitecourier_profile', __( 'Profile not found.', 'sitecourier' ) );
 		}
 		$in               = $p['params'];
 		$in['type']       = 'migrate';

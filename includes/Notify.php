@@ -12,8 +12,19 @@ class Notify {
 		if ( ! $to || $j['dry_run'] || ( $ok && ! $s['notify_success'] ) || ( ! $ok && ! $s['notify_failure'] ) ) {
 			return;
 		}
-		$subject = sprintf( '[%s] SiteCourier job #%d %s', wp_specialchars_decode( get_bloginfo( 'name' ), ENT_QUOTES ), $j['id'], $ok ? 'completed' : 'failed' );
-		$body    = sprintf( "Job #%d (%s) %s.\n\n%s\n\nDetails: %s\n", $j['id'], $j['type'], $ok ? 'completed' : 'failed', $ok ? '' : 'Error: ' . $j['error'], admin_url( 'admin.php?page=sitecourier#/jobs/' . $j['id'] ) );
+		$name = wp_specialchars_decode( get_bloginfo( 'name' ), ENT_QUOTES );
+		$url  = admin_url( 'admin.php?page=sitecourier#/jobs/' . $j['id'] );
+		if ( $ok ) {
+			/* translators: 1: site name, 2: job number */
+			$subject = sprintf( __( '[%1$s] SiteCourier job #%2$d completed', 'sitecourier' ), $name, $j['id'] );
+			/* translators: 1: job number, 2: job type, 3: link to the job */
+			$body = sprintf( __( "Job #%1\$d (%2\$s) completed.\n\nDetails: %3\$s\n", 'sitecourier' ), $j['id'], $j['type'], $url );
+		} else {
+			/* translators: 1: site name, 2: job number */
+			$subject = sprintf( __( '[%1$s] SiteCourier job #%2$d failed', 'sitecourier' ), $name, $j['id'] );
+			/* translators: 1: job number, 2: job type, 3: error message, 4: link to the job */
+			$body = sprintf( __( "Job #%1\$d (%2\$s) failed.\n\nError: %3\$s\n\nDetails: %4\$s\n", 'sitecourier' ), $j['id'], $j['type'], $j['error'], $url );
+		}
 		wp_mail( $to, $subject, $body );
 	}
 }
