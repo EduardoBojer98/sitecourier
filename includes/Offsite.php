@@ -55,8 +55,13 @@ class Offsite {
 	}
 
 	private static function put( array $t ) {
-		$all            = self::raw();
-		$all[ $t['id'] ] = array( 'id' => $t['id'], 'type' => $t['type'], 'name' => $t['name'], 'cfg' => Security::encrypt( wp_json_encode( $t['cfg'] ) ) );
+		$all             = self::raw();
+		$all[ $t['id'] ] = array(
+			'id'   => $t['id'],
+			'type' => $t['type'],
+			'name' => $t['name'],
+			'cfg'  => Security::encrypt( wp_json_encode( $t['cfg'] ) ),
+		);
 		update_option( self::OPTION, $all, false );
 	}
 
@@ -123,29 +128,47 @@ class Offsite {
 			return new \WP_Error( 'sitecourier_offsite', 'This storage does not use sign-in.' );
 		}
 		$state = $id . '.' . wp_create_nonce( 'sitecourier_oauth_' . $id );
-		$q     = array( 'client_id' => $t['cfg']['client_id'], 'redirect_uri' => self::redirect_uri(), 'response_type' => 'code', 'state' => $state );
+		$q     = array(
+			'client_id'     => $t['cfg']['client_id'],
+			'redirect_uri'  => self::redirect_uri(),
+			'response_type' => 'code',
+			'state'         => $state,
+		);
 		if ( 'gdrive' === $t['type'] ) {
-			return 'https://accounts.google.com/o/oauth2/v2/auth?' . http_build_query( $q + array( 'scope' => 'https://www.googleapis.com/auth/drive.file', 'access_type' => 'offline', 'prompt' => 'consent' ) );
+			return 'https://accounts.google.com/o/oauth2/v2/auth?' . http_build_query(
+				$q + array(
+					'scope'       => 'https://www.googleapis.com/auth/drive.file',
+					'access_type' => 'offline',
+					'prompt'      => 'consent',
+				)
+			);
 		}
 		return 'https://www.dropbox.com/oauth2/authorize?' . http_build_query( $q + array( 'token_access_type' => 'offline' ) );
 	}
 
 	/** admin_init: the provider redirected back with ?code&state. */
 	public static function oauth_return() {
-		if ( ! isset( $_GET['page'], $_GET['code'], $_GET['state'] ) || 'sitecourier' !== $_GET['page'] || ! Security::can() ) { // phpcs:ignore WordPress.Security.NonceVerification -- state carries a nonce.
+		if ( ! isset( $_GET['page'], $_GET['code'], $_GET['state'] ) || 'sitecourier' !== sanitize_key( wp_unslash( $_GET['page'] ) ) || ! Security::can() ) { // phpcs:ignore WordPress.Security.NonceVerification -- state carries a nonce.
 			return;
 		}
-		list( $id, $nonce ) = array_pad( explode( '.', sanitize_text_field( wp_unslash( $_GET['state'] ) ), 2 ), 2, '' ); // phpcs:ignore WordPress.Security.NonceVerification
+		list( $id, $nonce ) = array_pad( explode( '.', sanitize_text_field( wp_unslash( $_GET['state'] ) ), 2 ), 2, '' ); // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- the OAuth state carries the nonce; it is verified on the next line before anything is used.
 		$t                  = self::get( sanitize_key( $id ) );
 		if ( ! $t || ! wp_verify_nonce( $nonce, 'sitecourier_oauth_' . $id ) ) {
 			wp_die( esc_html__( 'This sign-in link expired. Start the connection again.', 'sitecourier' ) );
 		}
 		try {
-			self::token( $t, array( 'grant_type' => 'authorization_code', 'code' => sanitize_text_field( wp_unslash( $_GET['code'] ) ), 'redirect_uri' => self::redirect_uri() ) ); // phpcs:ignore WordPress.Security.NonceVerification
+			self::token(
+				$t,
+				array(
+					'grant_type'   => 'authorization_code',
+					'code'         => sanitize_text_field( wp_unslash( $_GET['code'] ) ),
+					'redirect_uri' => self::redirect_uri(),
+				)
+			); // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- nonce from the OAuth state verified above.
 			Log::add( 'info', 'offsite_connected', sprintf( 'Offsite storage "%s" connected.', $t['name'] ) );
 			$ok = '1';
 		} catch ( \Exception $e ) {
-			Log::add( 'error', 'offsite_connect_failed', $e->getMessage() );
+			Log::add( 'error', 'offsite_connect_failed', wp_specialchars_decode( $e->getMessage(), ENT_QUOTES ) );
 			$ok = '0';
 		}
 		wp_safe_redirect( admin_url( 'admin.php?page=sitecourier#/settings?offsite=' . $ok ) );
@@ -154,10 +177,19 @@ class Offsite {
 
 	private static function token( array &$t, array $grant ) {
 		$url = 'gdrive' === $t['type'] ? 'https://oauth2.googleapis.com/token' : 'https://api.dropboxapi.com/oauth2/token';
-		$r   = wp_safe_remote_post( $url, array( 'timeout' => 30, 'body' => $grant + array( 'client_id' => $t['cfg']['client_id'], 'client_secret' => $t['cfg']['client_secret'] ) ) );
+		$r   = wp_safe_remote_post(
+			$url,
+			array(
+				'timeout' => 30,
+				'body'    => $grant + array(
+					'client_id'     => $t['cfg']['client_id'],
+					'client_secret' => $t['cfg']['client_secret'],
+				),
+			)
+		);
 		$d   = is_wp_error( $r ) ? null : json_decode( wp_remote_retrieve_body( $r ), true );
 		if ( empty( $d['access_token'] ) ) {
-			throw new \RuntimeException( 'Sign-in failed: ' . ( is_wp_error( $r ) ? $r->get_error_message() : substr( wp_strip_all_tags( wp_remote_retrieve_body( $r ) ), 0, 200 ) ) ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- message goes to REST JSON or WP-CLI text; the admin UI renders it as text, so escaping here would corrupt output
+			throw new \RuntimeException( 'Sign-in failed: ' . esc_html( is_wp_error( $r ) ? $r->get_error_message() : substr( wp_strip_all_tags( wp_remote_retrieve_body( $r ) ), 0, 200 ) ) );
 		}
 		$t['cfg']['access_token'] = $d['access_token'];
 		$t['cfg']['expires']      = time() + (int) ( $d['expires_in'] ?? 3600 ) - 60;
@@ -169,10 +201,16 @@ class Offsite {
 
 	private static function bearer( array &$t ) {
 		if ( empty( $t['cfg']['refresh_token'] ) ) {
-			throw new \RuntimeException( $t['name'] . ' is not connected yet. Click "Connect" in Settings → Offsite storage.' ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- message goes to REST JSON or WP-CLI text; the admin UI renders it as text, so escaping here would corrupt output
+			throw new \RuntimeException( esc_html( $t['name'] ) . ' is not connected yet. Click "Connect" in Settings → Offsite storage.' );
 		}
 		if ( empty( $t['cfg']['access_token'] ) || time() >= (int) $t['cfg']['expires'] ) {
-			self::token( $t, array( 'grant_type' => 'refresh_token', 'refresh_token' => $t['cfg']['refresh_token'] ) );
+			self::token(
+				$t,
+				array(
+					'grant_type'    => 'refresh_token',
+					'refresh_token' => $t['cfg']['refresh_token'],
+				)
+			);
 		}
 		return 'Bearer ' . $t['cfg']['access_token'];
 	}
@@ -181,31 +219,54 @@ class Offsite {
 
 	/** @return array [code, headers(array), body] */
 	private static function http( $method, $url, array $headers = array(), $body = null ) {
-		$r = wp_remote_request( $url, array( 'method' => $method, 'headers' => $headers, 'body' => $body, 'timeout' => 120, 'redirection' => 'GET' === $method ? 3 : 0 ) );
+		$r = wp_remote_request(
+			$url,
+			array(
+				'method'              => $method,
+				'headers'             => $headers,
+				'body'                => $body,
+				'timeout'             => 120,
+				'redirection'         => 'GET' === $method ? 3 : 0,
+				'limit_response_size' => self::PIECE + MB_IN_BYTES, // A download piece is at most PIECE bytes; nothing else is bigger.
+			)
+		);
 		if ( is_wp_error( $r ) ) {
-			throw new \RuntimeException( 'Storage not reachable: ' . $r->get_error_message() ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- message goes to REST JSON or WP-CLI text; the admin UI renders it as text, so escaping here would corrupt output
+			throw new \RuntimeException( 'Storage not reachable: ' . esc_html( $r->get_error_message() ) );
 		}
 		return array( (int) wp_remote_retrieve_response_code( $r ), wp_remote_retrieve_headers( $r ), (string) wp_remote_retrieve_body( $r ) );
 	}
 
 	private static function fail( $what, array $res ) {
-		throw new \RuntimeException( $what . ' failed (HTTP ' . $res[0] . '): ' . substr( wp_strip_all_tags( $res[2] ), 0, 200 ) ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- message goes to REST JSON or WP-CLI text; the admin UI renders it as text, so escaping here would corrupt output
+		throw new \RuntimeException( esc_html( $what ) . ' failed (HTTP ' . (int) $res[0] . '): ' . esc_html( substr( wp_strip_all_tags( $res[2] ), 0, 200 ) ) );
 	}
 
 	private static function piece( $path, $offset ) {
-		$fh = fopen( $path, 'rb' ); // phpcs:ignore WordPress.WP.AlternativeFunctions
+		// phpcs:disable WordPress.WP.AlternativeFunctions -- reads one 8 MB piece at an offset of a multi-GB zip in our storage dir; WP_Filesystem can only read whole files.
+		$fh = fopen( $path, 'rb' );
+		if ( ! $fh ) {
+			throw new \RuntimeException( 'Could not read the backup file.' );
+		}
 		fseek( $fh, $offset );
-		$data = (string) fread( $fh, self::PIECE ); // phpcs:ignore WordPress.WP.AlternativeFunctions
-		fclose( $fh ); // phpcs:ignore WordPress.WP.AlternativeFunctions
+		$data = (string) fread( $fh, self::PIECE );
+		fclose( $fh );
+		// phpcs:enable
 		return $data;
 	}
 
 	private static function append( $to, $offset, $data ) {
-		$fh = fopen( $to, 0 === $offset ? 'wb' : 'cb' ); // phpcs:ignore WordPress.WP.AlternativeFunctions
+		// phpcs:disable WordPress.WP.AlternativeFunctions -- writes one downloaded piece at an offset of a multi-GB zip in our storage dir (resumable); WP_Filesystem can only write whole files.
+		$fh = fopen( $to, 0 === $offset ? 'wb' : 'cb' );
+		if ( ! $fh ) {
+			throw new \RuntimeException( 'Could not write the download (disk full?).' );
+		}
 		ftruncate( $fh, $offset );
 		fseek( $fh, $offset );
-		fwrite( $fh, $data ); // phpcs:ignore WordPress.WP.AlternativeFunctions
-		fclose( $fh ); // phpcs:ignore WordPress.WP.AlternativeFunctions
+		$ok = fwrite( $fh, $data ) === strlen( $data );
+		fclose( $fh );
+		// phpcs:enable
+		if ( ! $ok ) {
+			throw new \RuntimeException( 'Could not write the download (disk full?).' );
+		}
 	}
 
 	/* ====================== S3 (SigV4) ====================== */
@@ -223,12 +284,18 @@ class Offsite {
 	}
 
 	private static function s3( array $t, $method, $key, array $query = array(), $body = '', array $extra = array() ) {
-		$c                = $t['cfg'];
-		list( $url, $qs ) = self::s3_url( $c, $key, $query );
-		$p                = wp_parse_url( $url );
-		$host             = $p['host'] . ( isset( $p['port'] ) ? ':' . $p['port'] : '' );
-		$region           = $c['region'] ? $c['region'] : ( false !== strpos( $host, 'r2.cloudflarestorage.com' ) ? 'auto' : 'us-east-1' );
-		$h                = array_change_key_case( $extra + array( 'host' => $host, 'x-amz-content-sha256' => hash( 'sha256', (string) $body ), 'x-amz-date' => gmdate( 'Ymd\THis\Z' ) ) );
+		$c                  = $t['cfg'];
+		list( $url, $qs )   = self::s3_url( $c, $key, $query );
+		$p                  = wp_parse_url( $url );
+		$host               = $p['host'] . ( isset( $p['port'] ) ? ':' . $p['port'] : '' );
+		$region             = $c['region'] ? $c['region'] : ( false !== strpos( $host, 'r2.cloudflarestorage.com' ) ? 'auto' : 'us-east-1' );
+		$h                  = array_change_key_case(
+			$extra + array(
+				'host'                 => $host,
+				'x-amz-content-sha256' => hash( 'sha256', (string) $body ),
+				'x-amz-date'           => gmdate( 'Ymd\THis\Z' ),
+			)
+		);
 		$h['authorization'] = self::s3_sign( $c['access_key'], $c['secret_key'], $region, $method, $p['path'], $qs, $h );
 		unset( $h['host'] );
 		return self::http( $method, $url . ( '' !== $qs ? '?' . $qs : '' ), $h, '' === $body ? null : $body );
@@ -282,7 +349,16 @@ class Offsite {
 					$st['parts']     = array();
 				}
 				$n = count( $st['parts'] ) + 1;
-				$r = self::s3( $t, 'PUT', $key, array( 'partNumber' => (string) $n, 'uploadId' => $st['upload_id'] ), $data );
+				$r = self::s3(
+					$t,
+					'PUT',
+					$key,
+					array(
+						'partNumber' => (string) $n,
+						'uploadId'   => $st['upload_id'],
+					),
+					$data
+				);
 				if ( 200 !== $r[0] || empty( $r[1]['etag'] ) ) {
 					self::fail( 'Uploading part ' . $n, $r );
 				}
@@ -303,7 +379,22 @@ class Offsite {
 				$auth = self::bearer( $t );
 				if ( empty( $st['session'] ) ) {
 					$folder = self::gdrive_folder( $t );
-					$r      = self::http( 'POST', 'https://www.googleapis.com/upload/drive/v3/files?uploadType=resumable', array( 'Authorization' => $auth, 'Content-Type' => 'application/json; charset=UTF-8', 'X-Upload-Content-Type' => 'application/zip', 'X-Upload-Content-Length' => (string) $size ), wp_json_encode( array( 'name' => $name, 'parents' => array( $folder ) ) ) );
+					$r      = self::http(
+						'POST',
+						'https://www.googleapis.com/upload/drive/v3/files?uploadType=resumable',
+						array(
+							'Authorization'           => $auth,
+							'Content-Type'            => 'application/json; charset=UTF-8',
+							'X-Upload-Content-Type'   => 'application/zip',
+							'X-Upload-Content-Length' => (string) $size,
+						),
+						wp_json_encode(
+							array(
+								'name'    => $name,
+								'parents' => array( $folder ),
+							)
+						)
+					);
 					if ( 200 !== $r[0] || empty( $r[1]['location'] ) ) {
 						self::fail( 'Starting the upload', $r );
 					}
@@ -321,7 +412,10 @@ class Offsite {
 
 			case 'dropbox':
 				$auth = self::bearer( $t );
-				$base = array( 'Authorization' => $auth, 'Content-Type' => 'application/octet-stream' );
+				$base = array(
+					'Authorization' => $auth,
+					'Content-Type'  => 'application/octet-stream',
+				);
 				if ( empty( $st['session'] ) ) {
 					$r = self::http( 'POST', 'https://content.dropboxapi.com/2/files/upload_session/start', $base + array( 'Dropbox-API-Arg' => '{"close":false}' ), $data );
 					$d = json_decode( $r[2], true );
@@ -330,13 +424,37 @@ class Offsite {
 					}
 					$st['session'] = $d['session_id'];
 				} else {
-					$r = self::http( 'POST', 'https://content.dropboxapi.com/2/files/upload_session/append_v2', $base + array( 'Dropbox-API-Arg' => wp_json_encode( array( 'cursor' => array( 'session_id' => $st['session'], 'offset' => $off ) ) ) ), $data );
+					$r = self::http(
+						'POST',
+						'https://content.dropboxapi.com/2/files/upload_session/append_v2',
+						$base + array(
+							'Dropbox-API-Arg' => wp_json_encode(
+								array(
+									'cursor' => array(
+										'session_id' => $st['session'],
+										'offset'     => $off,
+									),
+								)
+							),
+						),
+						$data
+					);
 					if ( 200 !== $r[0] ) {
 						self::fail( 'Upload', $r );
 					}
 				}
 				if ( $end >= $size ) {
-					$arg = array( 'cursor' => array( 'session_id' => $st['session'], 'offset' => $end ), 'commit' => array( 'path' => '/SiteCourier/' . $name, 'mode' => 'add', 'autorename' => true ) );
+					$arg = array(
+						'cursor' => array(
+							'session_id' => $st['session'],
+							'offset'     => $end,
+						),
+						'commit' => array(
+							'path'       => '/SiteCourier/' . $name,
+							'mode'       => 'add',
+							'autorename' => true,
+						),
+					);
 					$r   = self::http( 'POST', 'https://content.dropboxapi.com/2/files/upload_session/finish', $base + array( 'Dropbox-API-Arg' => wp_json_encode( $arg ) ), '' );
 					if ( 200 !== $r[0] ) {
 						self::fail( 'Finishing the upload', $r );
@@ -353,32 +471,74 @@ class Offsite {
 		return $end >= $size;
 	}
 
-	/** shortcut: WebDAV has no portable chunked upload, so the zip goes in one streamed PUT; very large backups need a long PHP time limit. */
+	/**
+	 * WebDAV has no portable chunked upload, so the zip goes up in one PUT through the WordPress HTTP API, streamed
+	 * from the file: the http_api_curl hook switches WordPress's own cURL handle to CURLOPT_UPLOAD with the file
+	 * handle as CURLOPT_INFILE, so memory stays flat for multi-GB files. Without cURL the request is refused before
+	 * anything is sent (the fsockopen transport would need the whole file in memory).
+	 *
+	 * @param array  $t    storage target.
+	 * @param string $path local zip in our storage dir.
+	 * @param string $name remote file name.
+	 * @throws \RuntimeException When the upload fails.
+	 */
 	private static function webdav_put( array $t, $path, $name ) {
-		$c  = $t['cfg'];
-		$fh = fopen( $path, 'rb' ); // phpcs:ignore WordPress.WP.AlternativeFunctions
-		$ch = curl_init( trailingslashit( $c['url'] ) . rawurlencode( $name ) ); // phpcs:ignore WordPress.WP.AlternativeFunctions.curl_curl_init -- WordPress HTTP API loads the whole request body into memory; backup zips of several GB must stream from the file handle
-		curl_setopt_array( // phpcs:ignore WordPress.WP.AlternativeFunctions.curl_curl_setopt_array -- streamed WebDAV upload, see curl_init above
-			$ch,
-			array(
-				CURLOPT_UPLOAD         => true,
-				CURLOPT_INFILE         => $fh,
-				CURLOPT_INFILESIZE     => filesize( $path ),
-				CURLOPT_USERPWD        => $c['username'] . ':' . $c['password'],
-				CURLOPT_RETURNTRANSFER => true,
-				CURLOPT_PROTOCOLS      => CURLPROTO_HTTP | CURLPROTO_HTTPS,
-				CURLOPT_CAINFO         => ABSPATH . WPINC . '/certificates/ca-bundle.crt',
-				CURLOPT_TIMEOUT        => 0,
-			)
-		);
-		@set_time_limit( 0 ); // phpcs:ignore WordPress.PHP.NoSilencedErrors, Squiz.PHP.DiscouragedFunctions.Discouraged -- long background job steps; some hosts disable it.
-		$body = (string) curl_exec( $ch ); // phpcs:ignore WordPress.WP.AlternativeFunctions.curl_curl_exec -- streamed WebDAV upload, see curl_init above
-		$code = (int) curl_getinfo( $ch, CURLINFO_RESPONSE_CODE ); // phpcs:ignore WordPress.WP.AlternativeFunctions.curl_curl_getinfo -- streamed WebDAV upload, see curl_init above
-		$err  = curl_error( $ch ); // phpcs:ignore WordPress.WP.AlternativeFunctions.curl_curl_error -- streamed WebDAV upload, see curl_init above
-		unset( $ch ); // Frees the handle; curl_close() is a deprecated no-op since PHP 8.
-		fclose( $fh ); // phpcs:ignore WordPress.WP.AlternativeFunctions
-		if ( $code < 200 || $code >= 300 ) {
-			self::fail( 'Upload', array( $code, array(), $err ? $err : $body ) );
+		$c    = $t['cfg'];
+		$url  = trailingslashit( $c['url'] ) . rawurlencode( $name );
+		$size = (int) filesize( $path );
+		$fh   = fopen( $path, 'rb' ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fopen -- read handle that cURL streams the multi-GB upload from (CURLOPT_INFILE); WP_Filesystem has no streaming read.
+		if ( ! $fh ) {
+			throw new \RuntimeException( 'Could not read the backup file.' );
+		}
+		$used   = false;
+		$stream = static function ( $handle, $r, $u ) use ( $fh, $size, $url, &$used ) {
+			if ( $u !== $url ) {
+				return;
+			}
+			// phpcs:disable WordPress.WP.AlternativeFunctions.curl_curl_setopt -- configures WordPress's own cURL handle in http_api_curl (the hook WordPress provides); the request itself is made by wp_remote_request().
+			curl_setopt( $handle, CURLOPT_UPLOAD, true );
+			curl_setopt( $handle, CURLOPT_INFILE, $fh );
+			curl_setopt( $handle, CURLOPT_INFILESIZE, $size );
+			curl_setopt( $handle, CURLOPT_TIMEOUT, 0 ); // Size-dependent; a stall is caught by the low-speed limit instead.
+			curl_setopt( $handle, CURLOPT_LOW_SPEED_LIMIT, 1024 );
+			curl_setopt( $handle, CURLOPT_LOW_SPEED_TIME, 120 );
+			// phpcs:enable
+			$used = true;
+		};
+		$refuse = static function () {
+			throw new \WpOrg\Requests\Exception( 'Uploading large backups to WebDAV needs the PHP cURL extension.', 'sitecourier_no_curl' );
+		};
+		add_action( 'http_api_curl', $stream, 10, 3 );
+		add_action( 'requests-fsockopen.before_request', $refuse );
+		if ( function_exists( 'set_time_limit' ) ) {
+			set_time_limit( 0 ); // phpcs:ignore Squiz.PHP.DiscouragedFunctions.Discouraged -- one long streamed upload in a background job step.
+		}
+		try {
+			$r = wp_remote_request(
+				$url,
+				array(
+					'method'      => 'PUT',
+					'timeout'     => 120,
+					'redirection' => 0,
+					'body'        => '',
+					'headers'     => array(
+						'Authorization'  => 'Basic ' . base64_encode( $c['username'] . ':' . $c['password'] ),
+						'Content-Type'   => 'application/zip',
+						'Content-Length' => (string) $size,
+					),
+				)
+			);
+		} finally {
+			remove_action( 'http_api_curl', $stream, 10 );
+			remove_action( 'requests-fsockopen.before_request', $refuse );
+			fclose( $fh ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fclose -- closes the CURLOPT_INFILE handle above.
+		}
+		if ( is_wp_error( $r ) ) {
+			throw new \RuntimeException( 'Storage not reachable: ' . esc_html( $r->get_error_message() ) );
+		}
+		$code = (int) wp_remote_retrieve_response_code( $r );
+		if ( ! $used || $code < 200 || $code >= 300 ) {
+			self::fail( 'Upload', array( $used ? $code : 0, array(), $used ? (string) wp_remote_retrieve_body( $r ) : 'the upload was not streamed' ) );
 		}
 	}
 
@@ -386,7 +546,20 @@ class Offsite {
 		if ( ! empty( $t['cfg']['folder'] ) ) {
 			return $t['cfg']['folder'];
 		}
-		$r = self::http( 'POST', 'https://www.googleapis.com/drive/v3/files', array( 'Authorization' => self::bearer( $t ), 'Content-Type' => 'application/json' ), wp_json_encode( array( 'name' => 'SiteCourier Backups', 'mimeType' => 'application/vnd.google-apps.folder' ) ) );
+		$r = self::http(
+			'POST',
+			'https://www.googleapis.com/drive/v3/files',
+			array(
+				'Authorization' => self::bearer( $t ),
+				'Content-Type'  => 'application/json',
+			),
+			wp_json_encode(
+				array(
+					'name'     => 'SiteCourier Backups',
+					'mimeType' => 'application/vnd.google-apps.folder',
+				)
+			)
+		);
 		$d = json_decode( $r[2], true );
 		if ( empty( $d['id'] ) ) {
 			self::fail( 'Creating the Drive folder', $r );
@@ -401,14 +574,27 @@ class Offsite {
 		$out = array();
 		switch ( $t['type'] ) {
 			case 's3':
-				$r = self::s3( $t, 'GET', '', array( 'list-type' => '2', 'prefix' => self::s3_key( $t, '' ) ) );
+				$r = self::s3(
+					$t,
+					'GET',
+					'',
+					array(
+						'list-type' => '2',
+						'prefix'    => self::s3_key( $t, '' ),
+					)
+				);
 				if ( 200 !== $r[0] ) {
 					self::fail( 'Listing', $r );
 				}
 				preg_match_all( '#<Contents>.*?<Key>([^<]+)</Key>.*?<LastModified>([^<]+)</LastModified>.*?<Size>(\d+)</Size>.*?</Contents>#s', $r[2], $m, PREG_SET_ORDER );
 				foreach ( $m as $x ) {
 					$k     = html_entity_decode( $x[1], ENT_QUOTES | ENT_XML1 );
-					$out[] = array( 'id' => $k, 'name' => basename( $k ), 'size' => (int) $x[3], 'modified' => $x[2] );
+					$out[] = array(
+						'id'       => $k,
+						'name'     => basename( $k ),
+						'size'     => (int) $x[3],
+						'modified' => $x[2],
+					);
 				}
 				break;
 			case 'gdrive':
@@ -419,11 +605,24 @@ class Offsite {
 					self::fail( 'Listing', $r );
 				}
 				foreach ( (array) ( $d['files'] ?? array() ) as $f ) {
-					$out[] = array( 'id' => $f['id'], 'name' => $f['name'], 'size' => (int) ( $f['size'] ?? 0 ), 'modified' => $f['modifiedTime'] );
+					$out[] = array(
+						'id'       => $f['id'],
+						'name'     => $f['name'],
+						'size'     => (int) ( $f['size'] ?? 0 ),
+						'modified' => $f['modifiedTime'],
+					);
 				}
 				break;
 			case 'dropbox':
-				$r = self::http( 'POST', 'https://api.dropboxapi.com/2/files/list_folder', array( 'Authorization' => self::bearer( $t ), 'Content-Type' => 'application/json' ), '{"path":"/SiteCourier"}' );
+				$r = self::http(
+					'POST',
+					'https://api.dropboxapi.com/2/files/list_folder',
+					array(
+						'Authorization' => self::bearer( $t ),
+						'Content-Type'  => 'application/json',
+					),
+					'{"path":"/SiteCourier"}'
+				);
 				if ( 409 === $r[0] ) {
 					return array(); // Folder not created yet: nothing uploaded.
 				}
@@ -432,13 +631,25 @@ class Offsite {
 				}
 				foreach ( (array) ( json_decode( $r[2], true )['entries'] ?? array() ) as $f ) {
 					if ( 'file' === ( $f['.tag'] ?? '' ) ) {
-						$out[] = array( 'id' => $f['path_lower'], 'name' => $f['name'], 'size' => (int) $f['size'], 'modified' => $f['server_modified'] );
+						$out[] = array(
+							'id'       => $f['path_lower'],
+							'name'     => $f['name'],
+							'size'     => (int) $f['size'],
+							'modified' => $f['server_modified'],
+						);
 					}
 				}
 				break;
 			case 'webdav':
 				$c = $t['cfg'];
-				$r = self::http( 'PROPFIND', trailingslashit( $c['url'] ), array( 'Depth' => '1', 'Authorization' => 'Basic ' . base64_encode( $c['username'] . ':' . $c['password'] ) ) );
+				$r = self::http(
+					'PROPFIND',
+					trailingslashit( $c['url'] ),
+					array(
+						'Depth'         => '1',
+						'Authorization' => 'Basic ' . base64_encode( $c['username'] . ':' . $c['password'] ),
+					)
+				);
 				if ( 207 !== $r[0] ) {
 					self::fail( 'Listing', $r );
 				}
@@ -447,7 +658,12 @@ class Offsite {
 					if ( preg_match( '#<(?:\w+:)?href>([^<]+\.zip)</#i', $x, $hr ) ) {
 						preg_match( '#getcontentlength>(\d+)<#', $x, $sz );
 						preg_match( '#getlastmodified>([^<]+)<#', $x, $mt );
-						$out[] = array( 'id' => rawurldecode( basename( $hr[1] ) ), 'name' => rawurldecode( basename( $hr[1] ) ), 'size' => (int) ( $sz[1] ?? 0 ), 'modified' => $mt[1] ?? '' );
+						$out[] = array(
+							'id'       => rawurldecode( basename( $hr[1] ) ),
+							'name'     => rawurldecode( basename( $hr[1] ) ),
+							'size'     => (int) ( $sz[1] ?? 0 ),
+							'modified' => $mt[1] ?? '',
+						);
 					}
 				}
 				break;
@@ -479,7 +695,7 @@ class Offsite {
 				}
 			}
 			if ( ! isset( $st['size'] ) ) {
-				throw new \RuntimeException( 'That backup file no longer exists in ' . $t['name'] . '.' ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- message goes to REST JSON or WP-CLI text; the admin UI renders it as text, so escaping here would corrupt output
+				throw new \RuntimeException( 'That backup file no longer exists in ' . esc_html( $t['name'] ) . '.' );
 			}
 		}
 		$range = array( 'Range' => 'bytes=' . $off . '-' . ( $off + self::PIECE - 1 ) );
@@ -491,7 +707,14 @@ class Offsite {
 				$r = self::http( 'GET', 'https://www.googleapis.com/drive/v3/files/' . rawurlencode( $id ) . '?alt=media', $range + array( 'Authorization' => self::bearer( $t ) ) );
 				break;
 			case 'dropbox':
-				$r = self::http( 'POST', 'https://content.dropboxapi.com/2/files/download', $range + array( 'Authorization' => self::bearer( $t ), 'Dropbox-API-Arg' => wp_json_encode( array( 'path' => $id ) ) ) );
+				$r = self::http(
+					'POST',
+					'https://content.dropboxapi.com/2/files/download',
+					$range + array(
+						'Authorization'   => self::bearer( $t ),
+						'Dropbox-API-Arg' => wp_json_encode( array( 'path' => $id ) ),
+					)
+				);
 				break;
 			default:
 				$c = $t['cfg'];
