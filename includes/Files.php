@@ -27,6 +27,101 @@ class Files {
 		return '.sc' === substr( $rel, -3 ) ? rawurldecode( substr( $rel, 0, -3 ) ) : $rel;
 	}
 
+	/* ---------- Local file helpers: the only place the plugin reads, writes, moves or deletes small local files ---------- */
+
+	/** @var \WP_Filesystem_Direct|null */
+	private static $fs;
+
+	/**
+	 * WordPress's direct filesystem class. Instantiated directly instead of through WP_Filesystem(), because job
+	 * steps run in WP-Cron and loopback requests where FTP/SSH credentials can never be asked for.
+	 *
+	 * @return \WP_Filesystem_Direct
+	 */
+	public static function fs() {
+		if ( null === self::$fs ) {
+			require_once ABSPATH . 'wp-admin/includes/class-wp-filesystem-base.php';
+			require_once ABSPATH . 'wp-admin/includes/class-wp-filesystem-direct.php';
+			self::$fs = new \WP_Filesystem_Direct( null );
+		}
+		return self::$fs;
+	}
+
+	/** Mode for files we create; core's FS_CHMOD_FILE when WordPress defined it. */
+	private static function file_mode() {
+		return defined( 'FS_CHMOD_FILE' ) ? FS_CHMOD_FILE : 0644;
+	}
+
+	/**
+	 * Contents of a local file, or false.
+	 *
+	 * @param string $path absolute local path built by the plugin (never a URL).
+	 * @return string|false
+	 */
+	public static function get_contents( $path ) {
+		return is_file( $path ) ? self::fs()->get_contents( $path ) : false;
+	}
+
+	/**
+	 * Replace a local file's contents.
+	 *
+	 * @param string $path absolute local path built by the plugin.
+	 * @param string $data contents.
+	 * @return bool
+	 */
+	public static function put_contents( $path, $data ) {
+		return self::fs()->put_contents( $path, (string) $data, self::file_mode() );
+	}
+
+	/**
+	 * Append to a local file (job logs and row cursors in the storage dir). WP_Filesystem has no append mode.
+	 *
+	 * @param string $path absolute local path built by the plugin.
+	 * @param string $data bytes to append.
+	 * @return bool
+	 */
+	public static function append( $path, $data ) {
+		$fh = fopen( $path, 'ab' ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fopen -- append-only stream; WP_Filesystem has no append. Path is in the plugin's storage dir.
+		if ( ! $fh ) {
+			return false;
+		}
+		$ok = fwrite( $fh, (string) $data ) === strlen( (string) $data ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fwrite -- see fopen above.
+		fclose( $fh ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fclose -- see fopen above.
+		return $ok;
+	}
+
+	/**
+	 * Delete one local file (never a directory, never follows a link to a directory).
+	 *
+	 * @param string $path absolute local path.
+	 */
+	public static function delete( $path ) {
+		if ( is_file( $path ) || is_link( $path ) ) {
+			wp_delete_file( $path );
+		}
+	}
+
+	/**
+	 * Remove an empty directory.
+	 *
+	 * @param string $dir absolute local path.
+	 * @return bool
+	 */
+	public static function rmdir( $dir ) {
+		return self::fs()->rmdir( $dir, false );
+	}
+
+	/**
+	 * Copy a local file, overwriting the target.
+	 *
+	 * @param string $from source path.
+	 * @param string $to   target path.
+	 * @return bool
+	 */
+	public static function copy( $from, $to ) {
+		return self::fs()->copy( $from, $to, true, self::file_mode() );
+	}
+
 	/**
 	 * One budgeted pass that renames files in 0.3.0 backups (stored under their real names, .php included) to
 	 * stored() names. Skips backups being restored. Returns true when nothing is left to convert.
@@ -140,7 +235,11 @@ class Files {
 		while ( count( $files ) < $limit && microtime( true ) - $t0 < 10 ) {
 			if ( null === $dir ) {
 				if ( ! $stack ) {
-					return array( 'files' => $files, 'cursor' => null, 'skipped' => $skipped );
+					return array(
+						'files'   => $files,
+						'cursor'  => null,
+						'skipped' => $skipped,
+					);
 				}
 				$dir    = array_pop( $stack );
 				$offset = 0;
@@ -175,7 +274,11 @@ class Files {
 		}
 		return array(
 			'files'   => $files,
-			'cursor'  => array( 'stack' => $stack, 'dir' => $dir, 'offset' => $offset ),
+			'cursor'  => array(
+				'stack'  => $stack,
+				'dir'    => $dir,
+				'offset' => $offset,
+			),
 			'skipped' => $skipped,
 		);
 	}
@@ -188,13 +291,15 @@ class Files {
 		$size   = filesize( $path );
 		$offset = max( 0, (int) $offset );
 		$length = max( 1, min( self::MAX_CHUNK, (int) $length ) );
-		$fh     = fopen( $path, 'rb' ); // phpcs:ignore WordPress.WP.AlternativeFunctions
+		// phpcs:disable WordPress.WP.AlternativeFunctions -- reads one chunk at an offset of a file that may be several GB; WP_Filesystem only reads whole files. $path passed Security::safe_path() above.
+		$fh = fopen( $path, 'rb' );
 		if ( ! $fh ) {
 			throw new \RuntimeException( 'File not readable.' );
 		}
 		fseek( $fh, $offset );
-		$data = (string) fread( $fh, $length ); // phpcs:ignore WordPress.WP.AlternativeFunctions
-		fclose( $fh ); // phpcs:ignore WordPress.WP.AlternativeFunctions
+		$data = (string) fread( $fh, $length );
+		fclose( $fh );
+		// phpcs:enable
 		return array(
 			'data'     => base64_encode( $data ),
 			'sha'      => hash( 'sha256', $data ),
@@ -242,29 +347,45 @@ class Files {
 		if ( $offset > $have ) {
 			throw new \RuntimeException( 'Chunk out of order.' );
 		}
-		$fh = fopen( $path, 'c+b' ); // phpcs:ignore WordPress.WP.AlternativeFunctions
+		// phpcs:disable WordPress.WP.AlternativeFunctions -- writes one chunk at an offset (resumable transfer of files up to several GB); WP_Filesystem only writes whole files. $path passed Security::safe_path().
+		$fh = fopen( $path, 'c+b' );
+		if ( ! $fh ) {
+			throw new \RuntimeException( 'Could not write file (disk full or not writable).' );
+		}
 		ftruncate( $fh, $offset );
 		fseek( $fh, $offset );
-		fwrite( $fh, $data ); // phpcs:ignore WordPress.WP.AlternativeFunctions
-		fclose( $fh ); // phpcs:ignore WordPress.WP.AlternativeFunctions
+		$ok = fwrite( $fh, $data ) === strlen( $data );
+		fclose( $fh );
+		// phpcs:enable
+		if ( ! $ok ) {
+			throw new \RuntimeException( 'Could not write file (disk full?).' );
+		}
 		clearstatcache( true, $path );
 		$done = filesize( $path ) === $size;
 		if ( $done && ! hash_equals( (string) $file_sha, hash_file( 'sha256', $path ) ) ) {
-			unlink( $path ); // phpcs:ignore WordPress.WP.AlternativeFunctions.unlink_unlink -- plugin-owned path validated by Security::safe_path; WP_Filesystem needs credentials, unavailable in background jobs
+			self::delete( $path );
 			throw new \RuntimeException( 'File checksum mismatch; it will be re-sent.' );
 		}
 		return array( 'done' => $done );
 	}
 
-	private static function move( $from, $to ) {
-		wp_mkdir_p( dirname( $to ) );
-		if ( @rename( $from, $to ) ) { // phpcs:ignore WordPress.PHP.NoSilencedErrors, WordPress.WP.AlternativeFunctions.rename_rename -- plugin-owned path validated by Security::safe_path; WP_Filesystem needs credentials, unavailable in background jobs
-			return;
+	/**
+	 * Move a local file (rename, or copy + delete across file systems), overwriting the target.
+	 *
+	 * @param string $from source path, validated by the caller.
+	 * @param string $to   target path, validated by the caller.
+	 * @throws \RuntimeException When the file could not be moved.
+	 */
+	public static function move( $from, $to ) {
+		if ( is_link( $to ) ) {
+			self::delete( $to ); // Removes the link itself. WP_Filesystem would treat a link to a folder as that folder and empty it.
+		} elseif ( is_dir( $to ) ) { // WP_Filesystem would delete the whole directory to overwrite it; a file never replaces a directory.
+			throw new \RuntimeException( 'Could not move file: a folder with that name exists.' );
 		}
-		if ( ! copy( $from, $to ) ) {
+		wp_mkdir_p( dirname( $to ) );
+		if ( ! self::fs()->move( $from, $to, true ) ) {
 			throw new \RuntimeException( 'Could not move file.' );
 		}
-		unlink( $from ); // phpcs:ignore WordPress.WP.AlternativeFunctions.unlink_unlink -- plugin-owned path validated by Security::safe_path; WP_Filesystem needs credentials, unavailable in background jobs
 	}
 
 	/**
@@ -274,12 +395,12 @@ class Files {
 	 */
 	public static function maintenance( callable $fn ) {
 		$f   = ABSPATH . '.maintenance';
-		$own = ! file_exists( $f ) && false !== @file_put_contents( $f, '<?php $upgrading = ' . time() . ';' ); // phpcs:ignore WordPress.PHP.NoSilencedErrors, WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents, PluginCheck.CodeAnalysis.WriteFile.ABSPATHDetected -- core's maintenance-mode file, see above.
+		$own = ! file_exists( $f ) && self::put_contents( $f, '<?php $upgrading = ' . time() . ';' );
 		try {
 			return $fn();
 		} finally {
 			if ( $own ) {
-				@unlink( $f ); // phpcs:ignore WordPress.PHP.NoSilencedErrors, WordPress.WP.AlternativeFunctions.unlink_unlink -- best effort: if removal fails, WordPress itself ignores a .maintenance file older than 10 minutes.
+				self::delete( $f ); // If this fails, WordPress itself ignores a .maintenance file older than 10 minutes.
 			}
 		}
 	}
@@ -292,14 +413,16 @@ class Files {
 	 * @param array $deletes [[root, rel], ...] to remove (moved to backup).
 	 */
 	public static function finalize( $key, array $items, array $deletes ) {
-		$stats = self::maintenance( function () use ( $key, $items, $deletes ) {
-			return self::install( $key, $items, $deletes );
-		} );
-		$code = array( 'plugins', 'themes', 'mu-plugins' );
+		$stats = self::maintenance(
+			function () use ( $key, $items, $deletes ) {
+				return self::install( $key, $items, $deletes );
+			}
+		);
+		$code  = array( 'plugins', 'themes', 'mu-plugins' );
 		if ( ( $stats['installed'] || $stats['deleted'] ) && function_exists( 'opcache_reset' ) && ! ini_get( 'opcache.restrict_api' ) ) {
 			foreach ( array_merge( $items, $deletes ) as $it ) {
 				if ( in_array( ( (array) $it )[0] ?? null, $code, true ) ) {
-					@opcache_reset(); // phpcs:ignore WordPress.PHP.NoSilencedErrors
+					@opcache_reset(); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged -- warns when a host restricts the opcache API in a way restrict_api does not show; a failed reset only delays code refresh.
 					break;
 				}
 			}
@@ -309,27 +432,32 @@ class Files {
 
 	private static function install( $key, array $items, array $deletes ) {
 		$bdir  = Storage::path( 'backup', $key );
-		$stats = array( 'installed' => 0, 'replaced' => 0, 'deleted' => 0 );
+		$stats = array(
+			'installed' => 0,
+			'replaced'  => 0,
+			'deleted'   => 0,
+		);
 		foreach ( $items as $it ) {
 			list( $root, $rel, $mtime ) = array_pad( (array) $it, 3, null );
-			$staged = self::staged( $key, $root, $rel );
-			$dest   = Security::safe_path( self::root( $root ), $rel );
+			$staged                     = self::staged( $key, $root, $rel );
+			$dest                       = Security::safe_path( self::root( $root ), $rel );
 			if ( ! is_file( $staged ) ) {
 				if ( $dest && is_file( $dest ) ) { // Already installed by an earlier, interrupted call.
 					continue;
 				}
-				throw new \RuntimeException( 'Staged file missing: ' . sanitize_text_field( $rel ) ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- message goes to REST JSON or WP-CLI text; the admin UI renders it as text, so escaping here would corrupt output
+				throw new \RuntimeException( 'Staged file missing: ' . esc_html( sanitize_text_field( $rel ) ) );
 			}
 			if ( is_file( $dest ) ) {
 				self::move( $dest, $bdir . '/' . $root . '/' . self::stored( $rel ) );
 				++$stats['replaced'];
-			} else {
-				file_put_contents( $bdir . '/created.txt', wp_json_encode( array( $root, $rel ) ) . "\n", FILE_APPEND ); // phpcs:ignore WordPress.WP.AlternativeFunctions
+			} elseif ( ! self::append( $bdir . '/created.txt', wp_json_encode( array( $root, $rel ) ) . "\n" ) ) {
+					throw new \RuntimeException( 'Could not record the rollback list (disk full?).' ); // Without it a rollback could not remove this file.
+
 			}
 			self::move( $staged, $dest );
-			@chmod( $dest, defined( 'FS_CHMOD_FILE' ) ? FS_CHMOD_FILE : 0644 ); // phpcs:ignore
+			self::fs()->chmod( $dest, self::file_mode() );
 			if ( $mtime ) {
-				@touch( $dest, (int) $mtime ); // phpcs:ignore
+				self::fs()->touch( $dest, (int) $mtime );
 			}
 			++$stats['installed'];
 		}
@@ -365,7 +493,7 @@ class Files {
 					}
 				}
 			}
-			unlink( $created ); // phpcs:ignore WordPress.WP.AlternativeFunctions.unlink_unlink -- plugin-owned path validated by Security::safe_path; WP_Filesystem needs credentials, unavailable in background jobs
+			self::delete( $created );
 		}
 		foreach ( array_keys( self::roots() ) as $root ) {
 			$rdir = "$bdir/$root";
@@ -387,8 +515,8 @@ class Files {
 				}
 				if ( is_file( $dest ) ) {
 					self::move( $dest, "$ndir/$root/" . self::stored( $rel ) );
-				} else {
-					file_put_contents( "$ndir/created.txt", wp_json_encode( array( $root, $rel ) ) . "\n", FILE_APPEND ); // phpcs:ignore
+				} elseif ( ! self::append( "$ndir/created.txt", wp_json_encode( array( $root, $rel ) ) . "\n" ) ) {
+						throw new \RuntimeException( 'Could not record the rollback list (disk full?).' );
 				}
 				self::move( $f->getPathname(), $dest );
 			}
@@ -399,7 +527,14 @@ class Files {
 
 	/** Copy one root into backup/<key>/<root> (manual backups), budgeted by $cursor. */
 	public static function copy_root( $root, $key, $cursor, $exclude ) {
-		$page = self::manifest( $root, $cursor, array( 'exclude' => $exclude, 'limit' => 500 ) );
+		$page = self::manifest(
+			$root,
+			$cursor,
+			array(
+				'exclude' => $exclude,
+				'limit'   => 500,
+			)
+		);
 		$base = self::root( $root );
 		$bdir = Storage::path( 'backup', $key ) . '/' . $root;
 		foreach ( $page['files'] as $f ) {
@@ -407,7 +542,11 @@ class Files {
 			wp_mkdir_p( dirname( $to ) );
 			copy( "$base/{$f[0]}", $to );
 		}
-		return array( 'cursor' => $page['cursor'], 'count' => count( $page['files'] ), 'bytes' => array_sum( array_column( $page['files'], 1 ) ) );
+		return array(
+			'cursor' => $page['cursor'],
+			'count'  => count( $page['files'] ),
+			'bytes'  => array_sum( array_column( $page['files'], 1 ) ),
+		);
 	}
 
 	public static function backup_size( $key ) {
@@ -422,6 +561,9 @@ class Files {
 				}
 			}
 		}
-		return array( 'files' => $n, 'bytes' => $b );
+		return array(
+			'files' => $n,
+			'bytes' => $b,
+		);
 	}
 }
