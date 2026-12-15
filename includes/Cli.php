@@ -478,7 +478,14 @@ class Cli {
 		self::out(
 			array_map(
 				static function ( $p ) {
-					return array( 'id' => $p['id'], 'name' => $p['name'], 'env_id' => $p['env_id'], 'direction' => $p['params']['direction'] ?? '', 'schedule' => $p['schedule'], 'last_run' => $p['last_run'] );
+					return array(
+						'id'        => $p['id'],
+						'name'      => $p['name'],
+						'env_id'    => $p['env_id'],
+						'direction' => $p['params']['direction'] ?? '',
+						'schedule'  => $p['schedule'],
+						'last_run'  => $p['last_run'],
+					);
 				},
 				Profiles::all()
 			),
