@@ -49,15 +49,15 @@ class Jobs {
 			if ( ! $p['db'] && ! $p['roots'] ) {
 				return new \WP_Error( 'sitecourier_job', __( 'Select at least one thing to migrate.', 'sitecourier' ) );
 			}
-			$p['exclude']       = array_values( array_filter( array_map( 'sanitize_text_field', (array) ( $in['exclude'] ?? array() ) ) ) );
-			$p['replacements']  = array();
+			$p['exclude']      = array_values( array_filter( array_map( 'sanitize_text_field', (array) ( $in['exclude'] ?? array() ) ) ) );
+			$p['replacements'] = array();
 			foreach ( (array) ( $in['replacements'] ?? array() ) as $r ) {
 				if ( is_array( $r ) && isset( $r[0], $r[1] ) && is_string( $r[0] ) && is_string( $r[1] ) && '' !== $r[0] ) {
 					$p['replacements'][] = array( $r[0], $r[1] );
 				}
 			}
-			$p['replace_guids'] = ! empty( $in['options']['replace_guids'] );
-			$p['mirror']        = ! empty( $in['options']['mirror'] );
+			$p['replace_guids']  = ! empty( $in['options']['replace_guids'] );
+			$p['mirror']         = ! empty( $in['options']['mirror'] );
 			$p['skip_spam']      = ! empty( $in['options']['skip_spam'] );
 			$p['skip_revisions'] = ! empty( $in['options']['skip_revisions'] );
 			$p['empty_tables']   = array_values( array_unique( array_map( 'strval', (array) ( $in['options']['empty_tables'] ?? array() ) ) ) );
@@ -66,16 +66,16 @@ class Jobs {
 					return new \WP_Error( 'sitecourier_job', __( 'Invalid table name in the list of tables to copy empty.', 'sitecourier' ) );
 				}
 			}
-			$p['rows']          = max( 10, min( 5000, (int) ( $in['options']['rows'] ?? Settings::get( 'rows_per_batch' ) ) ) );
-			$p['chunk']         = max( 65536, min( Files::MAX_CHUNK, (int) ( $in['options']['chunk'] ?? Settings::get( 'chunk_bytes' ) ) ) );
-			$need               = 'push' === $p['direction'] ? array( 'db:write', 'files:write' ) : array( 'db:read', 'files:read' );
-			$scopes             = explode( ',', $env['scopes'] );
+			$p['rows']  = max( 10, min( 5000, (int) ( $in['options']['rows'] ?? Settings::get( 'rows_per_batch' ) ) ) );
+			$p['chunk'] = max( 65536, min( Files::MAX_CHUNK, (int) ( $in['options']['chunk'] ?? Settings::get( 'chunk_bytes' ) ) ) );
+			$need       = 'push' === $p['direction'] ? array( 'db:write', 'files:write' ) : array( 'db:read', 'files:read' );
+			$scopes     = explode( ',', $env['scopes'] );
 			if ( ( $p['db'] && ! in_array( $need[0], $scopes, true ) ) || ( $p['roots'] && ! in_array( $need[1], $scopes, true ) ) ) {
 				return new \WP_Error( 'sitecourier_scope', __( 'The other site did not grant this connection permission for that direction.', 'sitecourier' ) );
 			}
 			$dest_host = 'push' === $p['direction'] ? wp_parse_url( $env['url'], PHP_URL_HOST ) : wp_parse_url( home_url(), PHP_URL_HOST );
 			if ( ! $dry && strtolower( trim( (string) ( $in['confirm'] ?? '' ) ) ) !== strtolower( (string) $dest_host ) ) {
-				return new \WP_Error( 'sitecourier_confirm', sprintf( /* translators: %s host */ __( 'To confirm, type the destination domain: %s', 'sitecourier' ), $dest_host ) );
+				return new \WP_Error( 'sitecourier_confirm', sprintf( /* translators: %s: domain name */ __( 'To confirm, type the destination domain: %s', 'sitecourier' ), $dest_host ) );
 			}
 			$production = 'push' === $p['direction'] ? 'production' === $env['env_type'] : 'production' === wp_get_environment_type();
 		} elseif ( 'backup' === $type ) {
@@ -105,7 +105,7 @@ class Jobs {
 			}
 			$host = wp_parse_url( home_url(), PHP_URL_HOST );
 			if ( ! $dry && strtolower( trim( (string) ( $in['confirm'] ?? '' ) ) ) !== strtolower( (string) $host ) ) {
-				return new \WP_Error( 'sitecourier_confirm', sprintf( /* translators: %s host */ __( 'To confirm, type the domain of this site: %s', 'sitecourier' ), $host ) );
+				return new \WP_Error( 'sitecourier_confirm', sprintf( /* translators: %s: domain name */ __( 'To confirm, type the domain of this site: %s', 'sitecourier' ), $host ) );
 			}
 			$production = 'production' === wp_get_environment_type();
 		} elseif ( 'restore' === $type ) {
@@ -120,7 +120,7 @@ class Jobs {
 			}
 			$host = $env ? wp_parse_url( $env['url'], PHP_URL_HOST ) : wp_parse_url( home_url(), PHP_URL_HOST );
 			if ( strtolower( trim( (string) ( $in['confirm'] ?? '' ) ) ) !== strtolower( (string) $host ) ) {
-				return new \WP_Error( 'sitecourier_confirm', sprintf( /* translators: %s host */ __( 'To confirm, type the domain being restored: %s', 'sitecourier' ), $host ) );
+				return new \WP_Error( 'sitecourier_confirm', sprintf( /* translators: %s: domain name */ __( 'To confirm, type the domain being restored: %s', 'sitecourier' ), $host ) );
 			}
 			$production = $env ? 'production' === $env['env_type'] : 'production' === wp_get_environment_type();
 		} elseif ( 'export' === $type ) {
@@ -130,22 +130,26 @@ class Jobs {
 			}
 			$p['upload_to']  = array_values( array_filter( array_map( 'sanitize_key', (array) ( $in['upload_to'] ?? array() ) ), array( Offsite::class, 'get' ) ) );
 			$p['remove_zip'] = ! empty( $in['remove_zip'] ) && $p['upload_to'];
-			$production     = false;
+			$production      = false;
 		} elseif ( 'import' === $type ) {
 			$p['upload'] = (string) ( $in['upload'] ?? '' );
 			if ( isset( $in['from']['target'], $in['from']['id'] ) && Offsite::get( (string) $in['from']['target'] ) ) { // Download from offsite storage first.
 				$p['upload'] = strtolower( wp_generate_password( 6, false ) );
-				$p['from']   = array( 'target' => (string) $in['from']['target'], 'id' => substr( (string) $in['from']['id'], 0, 1024 ) );
+				$p['from']   = array(
+					'target' => (string) $in['from']['target'],
+					'id'     => substr( (string) $in['from']['id'], 0, 1024 ),
+				);
 				Storage::path( 'work', $p['upload'] );
 			} elseif ( ! Security::is_job_key( $p['upload'] ) || ! is_file( Storage::dir() . '/work/' . $p['upload'] . '/import.zip' ) ) {
 				return new \WP_Error( 'sitecourier_job', __( 'Upload not found.', 'sitecourier' ) );
 			}
 			$production = false;
 		} else {
-			return new \WP_Error( 'sitecourier_job', 'Unknown job type.' );
+			return new \WP_Error( 'sitecourier_job', __( 'Unknown job type.', 'sitecourier' ) );
 		}
 
-		$local = static function ( $t, $env_id ) { // Replace and local restore rewrite this site's own database, which has no environment.
+		$local = static function ( $t, $env_id ) {
+			// Replace and local restore rewrite this site's own database, which has no environment.
 			return 'replace' === $t || ( 'restore' === $t && ! $env_id );
 		};
 		$pull  = static function ( $t, $dir ) {
@@ -197,7 +201,7 @@ class Jobs {
 
 	public static function get( $id ) {
 		global $wpdb;
-		$j = $wpdb->get_row( $wpdb->prepare( 'SELECT * FROM ' . self::t() . ' WHERE id = %d', $id ), ARRAY_A ); // phpcs:ignore WordPress.DB.PreparedSQL
+		$j = $wpdb->get_row( $wpdb->prepare( 'SELECT * FROM %i WHERE id = %d', self::t(), $id ), ARRAY_A );
 		if ( ! $j ) {
 			return null;
 		}
@@ -212,19 +216,11 @@ class Jobs {
 	/** Lightweight list for UI (no state blob). */
 	public static function all( array $f = array() ) {
 		global $wpdb;
-		$where = '1=1';
-		$args  = array();
-		if ( ! empty( $f['status'] ) ) {
-			$st     = (array) $f['status'];
-			$where .= ' AND status IN (' . implode( ',', array_fill( 0, count( $st ), '%s' ) ) . ')';
-			$args   = array_merge( $args, $st );
-		}
-		if ( ! empty( $f['env_id'] ) ) {
-			$where .= ' AND env_id = %d';
-			$args[] = (int) $f['env_id'];
-		}
-		$args[] = max( 1, min( 200, (int) ( $f['limit'] ?? 50 ) ) );
-		$rows   = $wpdb->get_results( $wpdb->prepare( 'SELECT id, job_key, type, status, stage, env_id, profile_id, dry_run, params, progress, error, created_by, approved_by, created_at, updated_at, finished_at FROM ' . self::t() . " WHERE $where ORDER BY id DESC LIMIT %d", $args ), ARRAY_A ); // phpcs:ignore WordPress.DB.PreparedSQL
+		$st     = ! empty( $f['status'] ) ? array_map( 'strval', (array) $f['status'] ) : array( '' );
+		$env_id = ! empty( $f['env_id'] ) ? (int) $f['env_id'] : 0;
+		$limit  = max( 1, min( 200, (int) ( $f['limit'] ?? 50 ) ) );
+		$args   = array_merge( array( self::t(), empty( $f['status'] ) ? 0 : 1 ), $st, array( $env_id, $env_id, $limit ) );
+		$rows   = $wpdb->get_results( $wpdb->prepare( 'SELECT id, job_key, type, status, stage, env_id, profile_id, dry_run, params, progress, error, created_by, approved_by, created_at, updated_at, finished_at FROM %i WHERE ( %d = 0 OR status IN (' . implode( ',', array_fill( 0, count( $st ), '%s' ) ) . ') ) AND ( %d = 0 OR env_id = %d ) ORDER BY id DESC LIMIT %d', $args ), ARRAY_A );
 		foreach ( $rows as &$r ) {
 			$r['id']       = (int) $r['id'];
 			$r['params']   = json_decode( $r['params'], true );
@@ -257,47 +253,69 @@ class Jobs {
 		$j   = self::get( $id );
 		$uid = null === $user_id ? get_current_user_id() : (int) $user_id;
 		if ( ! $j ) {
-			return new \WP_Error( 'sitecourier_job', 'Job not found.' );
+			return new \WP_Error( 'sitecourier_job', __( 'Job not found.', 'sitecourier' ) );
 		}
 		$st = $j['status'];
 		switch ( $action ) {
 			case 'pause':
 				if ( ! in_array( $st, self::RUNNABLE, true ) ) {
-					return new \WP_Error( 'sitecourier_job', 'Job is not running.' );
+					return new \WP_Error( 'sitecourier_job', __( 'Job is not running.', 'sitecourier' ) );
 				}
 				$wpdb->update( self::t(), array( 'status' => 'paused' ), array( 'id' => $id ) );
 				break;
 			case 'resume':
 				if ( ! in_array( $st, array( 'paused', 'failed' ), true ) ) {
-					return new \WP_Error( 'sitecourier_job', 'Only paused or failed jobs can be resumed.' );
+					return new \WP_Error( 'sitecourier_job', __( 'Only paused or failed jobs can be resumed.', 'sitecourier' ) );
 				}
 				$state            = $j['state'];
 				$state['retries'] = 0;
-				$wpdb->update( self::t(), array( 'status' => 'pending', 'error' => null, 'state' => wp_json_encode( $state ) ), array( 'id' => $id ) );
+				$wpdb->update(
+					self::t(),
+					array(
+						'status' => 'pending',
+						'error'  => null,
+						'state'  => wp_json_encode( $state ),
+					),
+					array( 'id' => $id )
+				);
 				Plugin::schedule_tick();
 				break;
 			case 'cancel':
 				if ( in_array( $j['stage'], array( 'importing', 'validating', 'replacing', 'completed' ), true ) && ! $j['dry_run'] ) {
-					return new \WP_Error( 'sitecourier_job', 'Data was already written; use Roll back instead of Cancel.' );
+					return new \WP_Error( 'sitecourier_job', __( 'Data was already written; use Roll back instead of Cancel.', 'sitecourier' ) );
 				}
 				if ( in_array( $st, array( 'completed', 'cancelled' ), true ) ) {
-					return new \WP_Error( 'sitecourier_job', 'Job already finished.' );
+					return new \WP_Error( 'sitecourier_job', __( 'Job already finished.', 'sitecourier' ) );
 				}
-				$wpdb->update( self::t(), array( 'status' => 'cancelled', 'finished_at' => current_time( 'mysql', true ) ), array( 'id' => $id ) );
+				$wpdb->update(
+					self::t(),
+					array(
+						'status'      => 'cancelled',
+						'finished_at' => current_time( 'mysql', true ),
+					),
+					array( 'id' => $id )
+				);
 				self::cleanup( $j );
 				break;
 			case 'approve':
 				if ( 'awaiting_approval' !== $st ) {
-					return new \WP_Error( 'sitecourier_job', 'Job does not need approval.' );
+					return new \WP_Error( 'sitecourier_job', __( 'Job does not need approval.', 'sitecourier' ) );
 				}
 				if ( (int) $j['created_by'] === $uid && ! apply_filters( 'sitecourier_allow_self_approval', false ) ) {
 					return new \WP_Error( 'sitecourier_job', __( 'Another administrator must approve this production job.', 'sitecourier' ) );
 				}
-				$wpdb->update( self::t(), array( 'status' => 'pending', 'approved_by' => $uid ), array( 'id' => $id ) );
+				$wpdb->update(
+					self::t(),
+					array(
+						'status'      => 'pending',
+						'approved_by' => $uid,
+					),
+					array( 'id' => $id )
+				);
 				Plugin::schedule_tick();
 				break;
 			default:
-				return new \WP_Error( 'sitecourier_job', 'Unknown action.' );
+				return new \WP_Error( 'sitecourier_job', __( 'Unknown action.', 'sitecourier' ) );
 		}
 		Log::add( 'cancel' === $action ? 'warning' : 'info', 'job_' . $action, sprintf( 'Job #%d: %s.', $id, $action ), $id );
 		return self::get( $id );
@@ -330,7 +348,7 @@ class Jobs {
 			return array( null, $remote ?: Endpoint::local() );
 		}
 		if ( ! $env || 'active' !== $env['status'] ) {
-			throw new \RuntimeException( 'The environment for this job is no longer connected.' );
+			throw new \RuntimeException( esc_html__( 'The environment for this job is no longer connected.', 'sitecourier' ) );
 		}
 		return 'push' === $j['params']['direction'] ? array( Endpoint::local(), $remote ) : array( $remote, Endpoint::local() );
 	}
@@ -340,7 +358,7 @@ class Jobs {
 			list( , $dst ) = self::endpoints( $j );
 			$dst->call( 'cleanup', array( 'key' => $j['job_key'] ) );
 		} catch ( \Exception $e ) {
-			Log::add( 'warning', 'cleanup_failed', 'Cleanup on the destination failed: ' . $e->getMessage(), $j['id'] );
+			Log::add( 'warning', 'cleanup_failed', 'Cleanup on the destination failed: ' . wp_specialchars_decode( $e->getMessage(), ENT_QUOTES ), $j['id'] );
 		}
 		Storage::remove( 'work', $j['job_key'] );
 		if ( 'replace' === $j['type'] && ! Backups::by_key( $j['job_key'] ) ) {
@@ -363,19 +381,21 @@ class Jobs {
 	public static function step( $id ) {
 		global $wpdb;
 		$token = bin2hex( random_bytes( 16 ) );
-		$got   = $wpdb->query( $wpdb->prepare( 'UPDATE ' . self::t() . " SET lock_token = %s, locked_until = %d WHERE id = %d AND locked_until < %d AND status IN ('pending','running')", $token, time() + self::budget() + 60, $id, time() ) ); // phpcs:ignore WordPress.DB.PreparedSQL
+		$got   = $wpdb->query( $wpdb->prepare( "UPDATE %i SET lock_token = %s, locked_until = %d WHERE id = %d AND locked_until < %d AND status IN ('pending','running')", self::t(), $token, time() + self::budget() + 60, $id, time() ) );
 		if ( 1 !== $got ) {
 			return self::get( $id );
 		}
 		wp_raise_memory_limit( 'admin' );
-		@set_time_limit( max( 60, self::budget() + 30 ) ); // phpcs:ignore WordPress.PHP.NoSilencedErrors, Squiz.PHP.DiscouragedFunctions.Discouraged -- long background job steps; some hosts disable it.
+		if ( function_exists( 'set_time_limit' ) ) { // Hosts may disable it.
+			set_time_limit( max( 60, self::budget() + 30 ) ); // phpcs:ignore Squiz.PHP.DiscouragedFunctions.Discouraged -- long background job steps have no WordPress equivalent.
+		}
 		ignore_user_abort( true );
 		$j = self::get( $id );
 		if ( 'pending' === $j['status'] ) {
 			$j['status'] = 'running';
 			if ( 'pending' === $j['stage'] ) {
-				$j['stage']                   = 'preparing';
-				$j['progress']['started']     = time();
+				$j['stage']               = 'preparing';
+				$j['progress']['started'] = time();
 				do_action( 'sitecourier_job_started', $j );
 			}
 		}
@@ -386,7 +406,7 @@ class Jobs {
 				self::unit( $j, $deadline );
 				$j['state']['retries'] = 0;
 				// Re-read status so a pause/cancel from another request is honoured.
-				$live = $wpdb->get_row( $wpdb->prepare( 'SELECT status, lock_token FROM ' . self::t() . ' WHERE id = %d', $id ), ARRAY_A ); // phpcs:ignore WordPress.DB.PreparedSQL
+				$live = $wpdb->get_row( $wpdb->prepare( 'SELECT status, lock_token FROM %i WHERE id = %d', self::t(), $id ), ARRAY_A );
 				if ( ! $live || $live['lock_token'] !== $token ) {
 					return self::get( $id ); // Our lock expired and another runner took over: its state wins.
 				}
@@ -401,19 +421,25 @@ class Jobs {
 			$max                   = $rate ? 12 : self::MAX_RETRIES;
 			if ( $e->transient && $j['state']['retries'] <= $max ) {
 				sleep( $rate ? min( 30, 2 ** min( 5, $j['state']['retries'] ) ) : min( 10, 2 * $j['state']['retries'] ) ); // Self-kicked steps would otherwise burn every retry in seconds.
-				$j['error'] = 'Retrying (' . $j['state']['retries'] . '/' . $max . '): ' . $e->getMessage();
+				$j['error'] = 'Retrying (' . $j['state']['retries'] . '/' . $max . '): ' . wp_specialchars_decode( $e->getMessage(), ENT_QUOTES );
 				Log::add( 'warning', 'job_retry', $j['error'], $id );
 			} else {
-				self::fail( $j, $e->getMessage() );
+				self::fail( $j, wp_specialchars_decode( $e->getMessage(), ENT_QUOTES ) );
 			}
 		} catch ( \Throwable $e ) {
-			self::fail( $j, $e instanceof \RuntimeException || $e instanceof \InvalidArgumentException ? $e->getMessage() : 'Internal error (' . get_class( $e ) . ').' );
-			if ( ! ( $e instanceof \RuntimeException || $e instanceof \InvalidArgumentException ) && defined( 'WP_DEBUG' ) && WP_DEBUG ) {
-				error_log( 'SiteCourier job ' . $id . ': ' . $e ); // phpcs:ignore WordPress.PHP.DevelopmentFunctions
+			self::fail( $j, $e instanceof \RuntimeException || $e instanceof \InvalidArgumentException ? wp_specialchars_decode( $e->getMessage(), ENT_QUOTES ) : 'Internal error (' . get_class( $e ) . ').' );
+			if ( ! ( $e instanceof \RuntimeException || $e instanceof \InvalidArgumentException ) ) {
+				Log::add( 'error', 'job_exception', get_class( $e ) . ': ' . wp_specialchars_decode( $e->getMessage(), ENT_QUOTES ) . ' at ' . basename( $e->getFile() ) . ':' . $e->getLine(), $id ); // Detail stays local; the job shows only the class.
 			}
 		}
-		if ( $wpdb->get_var( $wpdb->prepare( 'SELECT lock_token FROM ' . self::t() . ' WHERE id = %d', $id ) ) === $token ) { // phpcs:ignore WordPress.DB.PreparedSQL
-			self::save( $j, array( 'lock_token' => null, 'locked_until' => 0 ) );
+		if ( $wpdb->get_var( $wpdb->prepare( 'SELECT lock_token FROM %i WHERE id = %d', self::t(), $id ) ) === $token ) {
+			self::save(
+				$j,
+				array(
+					'lock_token'   => null,
+					'locked_until' => 0,
+				)
+			);
 			if ( in_array( $j['status'], self::RUNNABLE, true ) ) {
 				Plugin::kick( $id ); // Keep going without a browser tab.
 			}
@@ -431,9 +457,9 @@ class Jobs {
 
 	private static function finish( array &$j ) {
 		global $wpdb;
-		$j['status']                = 'completed';
-		$j['stage']                 = 'completed';
-		$j['progress']['finished']  = time();
+		$j['status']               = 'completed';
+		$j['stage']                = 'completed';
+		$j['progress']['finished'] = time();
 		$wpdb->update( self::t(), array( 'finished_at' => current_time( 'mysql', true ) ), array( 'id' => $j['id'] ) );
 		if ( 'migrate' === $j['type'] && ! $j['dry_run'] ) {
 			Connections::mark_migrated( (int) $j['env_id'] );
@@ -444,7 +470,15 @@ class Jobs {
 		$bid  = (int) ( $j['report']['backup_id'] ?? 0 );
 		$here = in_array( $j['type'], array( 'backup', 'replace' ), true ) || ( 'migrate' === $j['type'] && 'pull' === ( $j['params']['direction'] ?? '' ) );
 		if ( $auto && $bid && $here && ! $j['dry_run'] ) { // Backups made on this site also go offsite.
-			$ex = self::create( array( 'type' => 'export', 'backup_id' => $bid, 'upload_to' => $auto, 'remove_zip' => true ), (int) $j['created_by'] );
+			$ex = self::create(
+				array(
+					'type'       => 'export',
+					'backup_id'  => $bid,
+					'upload_to'  => $auto,
+					'remove_zip' => true,
+				),
+				(int) $j['created_by']
+			);
 			if ( is_wp_error( $ex ) ) {
 				Log::add( 'error', 'offsite_auto_failed', 'Could not start the offsite copy: ' . $ex->get_error_message(), $j['id'] );
 			}
@@ -494,7 +528,8 @@ class Jobs {
 			case 'validating':
 				return self::unit_validate( $j, $dst );
 		}
-		throw new \RuntimeException( 'Unknown stage ' . $j['stage'] ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- message goes to REST JSON or WP-CLI text; the admin UI renders it as text, so escaping here would corrupt output
+		/* translators: %s: job stage name */
+		throw new \RuntimeException( sprintf( esc_html__( 'Unknown stage %s', 'sitecourier' ), esc_html( $j['stage'] ) ) );
 	}
 
 	/* ====================== migrate stages ====================== */
@@ -505,13 +540,14 @@ class Jobs {
 		$di   = $dst->call( 'info' );
 		$warn = array();
 		if ( (int) $si['protocol'] !== (int) $di['protocol'] ) {
-			throw new \RuntimeException( 'Both sites must run compatible SiteCourier versions (protocol ' . (int) $si['protocol'] . ' vs ' . (int) $di['protocol'] . ').' );
+			/* translators: 1: protocol version of the source site, 2: protocol version of the destination site */
+			throw new \RuntimeException( sprintf( esc_html__( 'Both sites must run compatible SiteCourier versions (protocol %1$d vs %2$d).', 'sitecourier' ), (int) $si['protocol'], (int) $di['protocol'] ) );
 		}
 		if ( ! empty( $si['multisite'] ) || ! empty( $di['multisite'] ) ) {
-			throw new \RuntimeException( 'Multisite is not supported.' );
+			throw new \RuntimeException( esc_html__( 'Multisite is not supported.', 'sitecourier' ) );
 		}
 		if ( $si['env_id'] === $di['env_id'] ) {
-			throw new \RuntimeException( 'Source and destination are the same site.' );
+			throw new \RuntimeException( esc_html__( 'Source and destination are the same site.', 'sitecourier' ) );
 		}
 		if ( version_compare( (string) $si['php'], (string) $di['php'], '>' ) && version_compare( (string) $si['php'], '8.0', '>=' ) && version_compare( (string) $di['php'], '8.0', '<' ) ) {
 			$warn[] = sprintf( 'Source runs PHP %s, destination PHP %s: plugins/themes may need a newer PHP.', $si['php'], $di['php'] );
@@ -525,14 +561,15 @@ class Jobs {
 		}
 		$leave = self::leave( $p );
 		if ( $p['db'] && $leave && ! in_array( 'leaveout', (array) ( $si['features'] ?? array() ), true ) ) {
-			throw new \RuntimeException( 'The other site runs an older SiteCourier. Update it to use the leave-out options.' );
+			throw new \RuntimeException( esc_html__( 'The other site runs an older SiteCourier. Update it to use the leave-out options.', 'sitecourier' ) );
 		}
 		$tables = array();
 		$bytes  = 0;
 		if ( $p['db'] ) {
 			$bad = array_diff( $leave['empty'] ?? array(), array_keys( $si['tables'] ) );
 			if ( $bad ) {
-				throw new \RuntimeException( 'Unknown table to copy empty: ' . implode( ', ', $bad ) ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- message goes to REST JSON or WP-CLI text; the admin UI renders it as text, so escaping here would corrupt output
+				/* translators: %s: comma-separated table names */
+				throw new \RuntimeException( sprintf( esc_html__( 'Unknown table to copy empty: %s', 'sitecourier' ), esc_html( implode( ', ', $bad ) ) ) );
 			}
 			$want = null === $p['tables'] ? array_keys( $si['tables'] ) : array_values( array_intersect( $p['tables'], array_keys( $si['tables'] ) ) );
 			$want = array_values( array_diff( $want, (array) apply_filters( 'sitecourier_excluded_tables', array(), $j ) ) );
@@ -543,7 +580,8 @@ class Jobs {
 				}
 			);
 			if ( $long ) {
-				throw new \RuntimeException( 'Table names too long to stage: ' . implode( ', ', $long ) ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- message goes to REST JSON or WP-CLI text; the admin UI renders it as text, so escaping here would corrupt output
+				/* translators: %s: comma-separated table names */
+				throw new \RuntimeException( sprintf( esc_html__( 'Table names too long to stage: %s', 'sitecourier' ), esc_html( implode( ', ', $long ) ) ) );
 			}
 			foreach ( array_chunk( $want, 25 ) as $chunk ) {
 				foreach ( $src->call( 'db_schema', array( 'tables' => $chunk ) + self::leave_arg( $p ) ) as $s => $schema ) {
@@ -577,36 +615,52 @@ class Jobs {
 		}
 		$roots = array();
 		foreach ( $p['roots'] as $r => $sel ) {
-			$roots[] = array( 'root' => $r, 'only' => true === $sel ? null : $sel );
+			$roots[] = array(
+				'root' => $r,
+				'only' => true === $sel ? null : $sel,
+			);
 		}
 		$auto = Replacer::pairs_for( $si, $di );
 		$auto = apply_filters( 'sitecourier_replacements', array_merge( $p['replacements'], $auto ), $si, $di );
 		if ( null !== $di['free_space'] && $di['free_space'] < 2 * $bytes ) {
 			$warn[] = 'Destination disk space may be insufficient (needs about ' . size_format( 2 * $bytes ) . ' free for staging and backup).';
 		}
-		$j['state']['plan'] = array(
+		$j['state']['plan']  = array(
 			'src'    => array_diff_key( $si, array( 'tables' => 1 ) ),
 			'dst'    => array_diff_key( $di, array( 'tables' => 1 ) ),
 			'tables' => $tables,
 			'roots'  => $roots,
 			'pairs'  => $auto,
 		);
-		$j['state']['db']    = array( 'i' => 0, 'cursor' => null, 'created' => false, 'sent' => array(), 'replaced' => array() );
-		$j['state']['files'] = array( 'i' => 0, 'phase' => 'src', 'cursor' => null );
+		$j['state']['db']    = array(
+			'i'        => 0,
+			'cursor'   => null,
+			'created'  => false,
+			'sent'     => array(),
+			'replaced' => array(),
+		);
+		$j['state']['files'] = array(
+			'i'      => 0,
+			'phase'  => 'src',
+			'cursor' => null,
+		);
 		$j['report']         = array(
-			'warnings'      => $warn,
-			'source'        => $si['home'],
-			'destination'   => $di['home'],
-			'direction'     => $p['direction'],
-			'tables'        => array_map(
+			'warnings'           => $warn,
+			'source'             => $si['home'],
+			'destination'        => $di['home'],
+			'direction'          => $p['direction'],
+			'tables'             => array_map(
 				static function ( $t ) {
-					return array( 'table' => $t['suffix'], 'rows' => $t['rows'] );
+					return array(
+						'table' => $t['suffix'],
+						'rows'  => $t['rows'],
+					);
 				},
 				$tables
 			),
 			'db_bytes_estimated' => $bytes,
-			'left_out'      => $p['db'] ? $leave : array(),
-			'replacements'  => array_slice( $auto, 0, 50 ),
+			'left_out'           => $p['db'] ? $leave : array(),
+			'replacements'       => array_slice( $auto, 0, 50 ),
 		);
 		$j['progress']       = array_merge(
 			$j['progress'],
@@ -635,7 +689,13 @@ class Jobs {
 			if ( ! in_array( $t['suffix'], array( 'options', 'posts', 'postmeta' ), true ) ) {
 				continue;
 			}
-			$page = $src->call( 'db_rows', array( 'suffix' => $t['suffix'], 'limit' => 200 ) + self::leave_arg( $p ) );
+			$page = $src->call(
+				'db_rows',
+				array(
+					'suffix' => $t['suffix'],
+					'limit'  => 200,
+				) + self::leave_arg( $p )
+			);
 			$n    = 0;
 			$ex   = array();
 			foreach ( $page['rows'] as $r ) {
@@ -645,11 +705,20 @@ class Jobs {
 				foreach ( $r as $i => $v ) {
 					if ( count( $ex ) < 3 && is_string( $v ) && $new[ $i ] !== $v ) {
 						$at   = max( 0, strspn( $v ^ $new[ $i ], "\0" ) - 40 );
-						$ex[] = array( 'column' => $t['schema']['columns'][ $i ]['name'], 'before' => substr( $v, $at, 160 ), 'after' => substr( $new[ $i ], $at, 160 ) );
+						$ex[] = array(
+							'column' => $t['schema']['columns'][ $i ]['name'],
+							'before' => substr( $v, $at, 160 ),
+							'after'  => substr( $new[ $i ], $at, 160 ),
+						);
 					}
 				}
 			}
-			$out[] = array( 'table' => $t['suffix'], 'rows_sampled' => count( $page['rows'] ), 'replacements' => $n, 'examples' => $ex );
+			$out[] = array(
+				'table'        => $t['suffix'],
+				'rows_sampled' => count( $page['rows'] ),
+				'replacements' => $n,
+				'examples'     => $ex,
+			);
 		}
 		return $out;
 	}
@@ -682,8 +751,8 @@ class Jobs {
 			$j['stage'] = 'transferring';
 			return;
 		}
-		$t = $plan['tables'][ $st['i'] ];
-		$s = $t['suffix'];
+		$t                        = $plan['tables'][ $st['i'] ];
+		$s                        = $t['suffix'];
 		$j['progress']['current'] = 'Table ' . $s;
 		if ( ! $st['created'] ) {
 			$dst->call(
@@ -700,7 +769,13 @@ class Jobs {
 			$st['sent'][ $s ] = 0;
 		}
 		if ( ! empty( $st['pending'] ) ) { // Interrupted between insert and save: did that page land?
-			$have = (int) ( $dst->call( 'db_count', array( 'key' => $j['job_key'], 'suffixes' => array( $s ) ) )[ $s ] ?? -1 );
+			$have = (int) ( $dst->call(
+				'db_count',
+				array(
+					'key'      => $j['job_key'],
+					'suffixes' => array( $s ),
+				)
+			)[ $s ] ?? -1 );
 			$pend = $st['pending'];
 			if ( $have === $st['sent'][ $s ] + $pend['n'] ) {
 				$st['cursor']                = $pend['next'];
@@ -712,7 +787,8 @@ class Jobs {
 					++$j['progress']['tables_done'];
 				}
 			} elseif ( $have !== $st['sent'][ $s ] ) {
-				throw new \RuntimeException( "Staged table $s is inconsistent after an interruption; cancel and start the job again." ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- message goes to REST JSON or WP-CLI text; the admin UI renders it as text, so escaping here would corrupt output
+				/* translators: %s: table name */
+				throw new \RuntimeException( sprintf( esc_html__( 'Staged table %s is inconsistent after an interruption; cancel and start the job again.', 'sitecourier' ), esc_html( $s ) ) );
 			}
 			$st['pending'] = null;
 			return;
@@ -733,7 +809,11 @@ class Jobs {
 		}
 		if ( $rows ) {
 			// Write-ahead: if we die after the insert but before saving, the next run can tell.
-			$st['pending'] = array( 'next' => $page['cursor'], 'n' => count( $rows ), 'done' => $page['done'] );
+			$st['pending'] = array(
+				'next' => $page['cursor'],
+				'n'    => count( $rows ),
+				'done' => $page['done'],
+			);
 			self::save( $j );
 			$dst->call(
 				'db_insert',
@@ -745,10 +825,10 @@ class Jobs {
 				)
 			);
 		}
-		$st['pending']         = null;
-		$st['cursor']          = $page['cursor'];
-		$st['sent'][ $s ]     += count( $rows );
-		$st['replaced'][ $s ]  = ( $st['replaced'][ $s ] ?? 0 ) + $n;
+		$st['pending']               = null;
+		$st['cursor']                = $page['cursor'];
+		$st['sent'][ $s ]           += count( $rows );
+		$st['replaced'][ $s ]        = ( $st['replaced'][ $s ] ?? 0 ) + $n;
 		$j['progress']['rows_done'] += count( $rows );
 		if ( $rep->skipped ) {
 			$j['report']['serialized_skipped'] = ( $j['report']['serialized_skipped'] ?? 0 ) + $rep->skipped;
@@ -771,17 +851,17 @@ class Jobs {
 	}
 
 	private static function unit_files( array &$j, Endpoint $src, Endpoint $dst, $deadline ) {
-		$plan  = $j['state']['plan'];
-		$st    = &$j['state']['files'];
-		$roots = $plan['roots'];
-		$p     = $j['params'];
+		$plan       = $j['state']['plan'];
+		$st         = &$j['state']['files'];
+		$roots      = $plan['roots'];
+		$p          = $j['params'];
 		$p['chunk'] = self::chunk( $j );
 
 		if ( $st['i'] < count( $roots ) ) { // Phase 1: list both sides, root by root.
-			$r    = $roots[ $st['i'] ];
-			$side = 'src' === $st['phase'] ? $src : $dst;
+			$r                        = $roots[ $st['i'] ];
+			$side                     = 'src' === $st['phase'] ? $src : $dst;
 			$j['progress']['current'] = 'Listing ' . $r['root'] . ( 'src' === $st['phase'] ? ' on the source' : ' on the destination' );
-			$res  = $side->call(
+			$res                      = $side->call(
 				'files_manifest',
 				array(
 					'root'    => $r['root'],
@@ -790,11 +870,14 @@ class Jobs {
 					'only'    => $r['only'],
 				)
 			);
-			$fh = fopen( self::work( $j, $st['phase'] . '-' . $r['root'] . '.jsonl' ), null === $st['cursor'] ? 'wb' : 'ab' ); // phpcs:ignore
+			$buf                      = '';
 			foreach ( $res['files'] as $f ) {
-				fwrite( $fh, wp_json_encode( $f ) . "\n" ); // phpcs:ignore
+				$buf .= wp_json_encode( $f ) . "\n"; // One manifest page, bounded by the peer's page size.
 			}
-			fclose( $fh ); // phpcs:ignore
+			$list = self::work( $j, $st['phase'] . '-' . $r['root'] . '.jsonl' );
+			if ( ! ( null === $st['cursor'] ? Files::put_contents( $list, $buf ) : Files::append( $list, $buf ) ) ) {
+				throw new \RuntimeException( esc_html__( 'Could not write to the job work folder.', 'sitecourier' ) );
+			}
 			$st['cursor'] = $res['cursor'];
 			if ( null === $res['cursor'] ) {
 				if ( 'src' === $st['phase'] ) {
@@ -808,8 +891,9 @@ class Jobs {
 		}
 
 		if ( ! isset( $st['todo'] ) ) { // Phase 2: diff (size + mtime, like rsync's quick check).
-			$todo  = fopen( self::work( $j, 'todo.jsonl' ), 'wb' ); // phpcs:ignore
-			$del   = fopen( self::work( $j, 'delete.jsonl' ), 'wb' ); // phpcs:ignore
+			// phpcs:disable WordPress.WP.AlternativeFunctions.file_system_operations_fopen, WordPress.WP.AlternativeFunctions.file_system_operations_fwrite, WordPress.WP.AlternativeFunctions.file_system_operations_fclose -- streams the diff of two file lists to jsonl files in the job work dir (self::work); the lists can hold millions of lines, so they cannot be buffered for WP_Filesystem.
+			$todo  = fopen( self::work( $j, 'todo.jsonl' ), 'wb' );
+			$del   = fopen( self::work( $j, 'delete.jsonl' ), 'wb' );
 			$count = 0;
 			$dels  = 0;
 			$bytes = 0;
@@ -824,26 +908,31 @@ class Jobs {
 					if ( $h && (int) $h[0] === (int) $f[1] && (int) $h[1] === (int) $f[2] ) {
 						continue;
 					}
-					fwrite( $todo, wp_json_encode( array( $r['root'], $f[0], (int) $f[1], (int) $f[2] ) ) . "\n" ); // phpcs:ignore
+					fwrite( $todo, wp_json_encode( array( $r['root'], $f[0], (int) $f[1], (int) $f[2] ) ) . "\n" );
 					++$count;
 					$bytes += (int) $f[1];
 				}
 				if ( $p['mirror'] ) {
 					foreach ( array_keys( $have ) as $path ) {
-						fwrite( $del, wp_json_encode( array( $r['root'], (string) $path ) ) . "\n" ); // phpcs:ignore
+						fwrite( $del, wp_json_encode( array( $r['root'], (string) $path ) ) . "\n" );
 						++$dels;
 					}
 				}
 			}
-			fclose( $todo ); // phpcs:ignore
-			fclose( $del ); // phpcs:ignore
+			fclose( $todo );
+			fclose( $del );
+			// phpcs:enable WordPress.WP.AlternativeFunctions.file_system_operations_fopen, WordPress.WP.AlternativeFunctions.file_system_operations_fwrite, WordPress.WP.AlternativeFunctions.file_system_operations_fclose
 			$st['todo']                   = $count;
 			$st['deletes']                = $dels;
 			$st['line']                   = 0;
 			$st['offset']                 = 0;
 			$j['progress']['files_total'] = $count;
 			$j['progress']['bytes_total'] = $bytes;
-			$j['report']['files']         = array( 'to_transfer' => $count, 'bytes' => $bytes, 'to_delete' => $dels );
+			$j['report']['files']         = array(
+				'to_transfer' => $count,
+				'bytes'       => $bytes,
+				'to_delete'   => $dels,
+			);
 			$free                         = $plan['dst']['free_space'] ?? null;
 			if ( null !== $free && $free < 2 * $bytes ) {
 				$j['report']['warnings'][] = 'Destination disk space may be insufficient for the files (needs about ' . size_format( 2 * $bytes ) . ' free for staging and backup, has ' . size_format( $free ) . ').';
@@ -869,7 +958,15 @@ class Jobs {
 				continue;
 			}
 			try {
-				$chunk = $src->call( 'files_read', array( 'root' => $root, 'path' => $path, 'offset' => $st['offset'], 'length' => $p['chunk'] ) );
+				$chunk = $src->call(
+					'files_read',
+					array(
+						'root'   => $root,
+						'path'   => $path,
+						'offset' => $st['offset'],
+						'length' => $p['chunk'],
+					)
+				);
 			} catch ( \Exception $e ) {
 				if ( 0 !== $st['offset'] || false === stripos( $e->getMessage(), 'not readable' ) ) {
 					throw $e;
@@ -884,7 +981,7 @@ class Jobs {
 				$st['size']     = (int) $chunk['size'];
 				$st['mtime']    = (int) $chunk['mtime'];
 			}
-			$len = strlen( (string) base64_decode( $chunk['data'] ) );
+			$len = strlen( (string) base64_decode( $chunk['data'], true ) );
 			try {
 				$dst->call(
 					'files_write',
@@ -913,7 +1010,7 @@ class Jobs {
 			$st['offset']                += $len;
 			$j['progress']['bytes_done'] += $len;
 			if ( $st['offset'] >= $st['size'] ) {
-				file_put_contents( self::work( $j, 'done.jsonl' ), wp_json_encode( array( $root, $path, $st['mtime'] ) ) . "\n", FILE_APPEND ); // phpcs:ignore
+				Files::append( self::work( $j, 'done.jsonl' ), wp_json_encode( array( $root, $path, $st['mtime'] ) ) . "\n" );
 				++$st['line'];
 				$st['done']      = ( $st['done'] ?? 0 ) + 1;
 				$st['offset']    = 0;
@@ -922,7 +1019,8 @@ class Jobs {
 				$file->next();
 			}
 			if ( 0 === $len && 0 !== $st['size'] ) {
-				throw new \RuntimeException( 'Source returned an empty chunk for ' . $path ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- message goes to REST JSON or WP-CLI text; the admin UI renders it as text, so escaping here would corrupt output
+				/* translators: %s: file path */
+				throw new \RuntimeException( sprintf( esc_html__( 'Source returned an empty chunk for %s', 'sitecourier' ), esc_html( $path ) ) );
 			}
 		}
 	}
@@ -978,11 +1076,20 @@ class Jobs {
 				foreach ( $files as $n => $f ) {
 					$got[] = array( $g[ $n ], $f );
 					if ( empty( $f['missing'] ) ) {
-						$w[] = array( 'root' => $g[ $n ][0], 'path' => $g[ $n ][1], 'data' => $f['data'], 'sha' => $f['sha'], 'size' => (int) $f['size'] );
+						$w[] = array(
+							'root' => $g[ $n ][0],
+							'path' => $g[ $n ][1],
+							'data' => $f['data'],
+							'sha'  => $f['sha'],
+							'size' => (int) $f['size'],
+						);
 					}
 				}
 				if ( $w ) {
-					$put[] = array( 'key' => $j['job_key'], 'items' => $w );
+					$put[] = array(
+						'key'   => $j['job_key'],
+						'items' => $w,
+					);
 				}
 				if ( count( $files ) < count( $g ) ) {
 					break;
@@ -1015,7 +1122,7 @@ class Jobs {
 			++$st['line'];
 		}
 		$j['progress']['current'] = count( $got ) . ' files, last ' . $it[0] . '/' . $it[1];
-		file_put_contents( self::work( $j, 'done.jsonl' ), $done, FILE_APPEND ); // phpcs:ignore
+		Files::append( self::work( $j, 'done.jsonl' ), $done );
 		$file->seek( $st['line'] );
 		return true;
 	}
@@ -1024,24 +1131,33 @@ class Jobs {
 		if ( ! is_file( $path ) ) {
 			return;
 		}
-		$fh = fopen( $path, 'rb' ); // phpcs:ignore
-		while ( ( $l = fgets( $fh ) ) !== false ) { // phpcs:ignore
+		// phpcs:disable WordPress.WP.AlternativeFunctions.file_system_operations_fopen, WordPress.WP.AlternativeFunctions.file_system_operations_fclose -- line-by-line jsonl cursor over a file in the job work dir (self::work); the list can be larger than memory.
+		$fh = fopen( $path, 'rb' );
+		while ( ( $l = fgets( $fh ) ) !== false ) {
 			$d = json_decode( $l, true );
 			if ( is_array( $d ) ) {
 				yield $d;
 			}
 		}
-		fclose( $fh ); // phpcs:ignore
+		fclose( $fh );
+		// phpcs:enable WordPress.WP.AlternativeFunctions.file_system_operations_fopen, WordPress.WP.AlternativeFunctions.file_system_operations_fclose
 	}
 
 	/** Before anything destructive: everything staged must be complete. */
 	private static function unit_precheck( array &$j, Endpoint $dst ) {
 		$sent = (array) $j['state']['db']['sent'];
 		if ( $sent ) {
-			$got = $dst->call( 'db_count', array( 'key' => $j['job_key'], 'suffixes' => array_keys( $sent ) ) );
+			$got = $dst->call(
+				'db_count',
+				array(
+					'key'      => $j['job_key'],
+					'suffixes' => array_keys( $sent ),
+				)
+			);
 			foreach ( $sent as $s => $n ) {
 				if ( (int) ( $got[ $s ] ?? -1 ) !== (int) $n ) {
-					throw new \RuntimeException( "Staged table $s has " . (int) ( $got[ $s ] ?? 0 ) . " rows, expected $n. Nothing was changed on the destination; resume to retry." ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- message goes to REST JSON or WP-CLI text; the admin UI renders it as text, so escaping here would corrupt output
+					/* translators: 1: table name, 2: rows found, 3: rows expected */
+					throw new \RuntimeException( sprintf( esc_html__( 'Staged table %1$s has %2$d rows, expected %3$d. Nothing was changed on the destination; resume to retry.', 'sitecourier' ), esc_html( $s ), (int) ( $got[ $s ] ?? 0 ), (int) $n ) );
 				}
 			}
 			foreach ( $j['state']['plan']['tables'] as $t ) {
@@ -1050,7 +1166,11 @@ class Jobs {
 				}
 			}
 		}
-		$j['state']['import'] = array( 'line' => 0, 'del' => 0, 'db' => false );
+		$j['state']['import'] = array(
+			'line' => 0,
+			'del'  => 0,
+			'db'   => false,
+		);
 		$j['stage']           = 'importing';
 	}
 
@@ -1067,12 +1187,20 @@ class Jobs {
 				$items[] = json_decode( $file->current(), true );
 				$file->next();
 			}
-			$r                        = $dst->call( 'files_finalize', array( 'key' => $j['job_key'], 'items' => $items, 'deletes' => array(), 'label' => $label ) );
-			$im['line']              += count( $items );
+			$r                              = $dst->call(
+				'files_finalize',
+				array(
+					'key'     => $j['job_key'],
+					'items'   => $items,
+					'deletes' => array(),
+					'label'   => $label,
+				)
+			);
+			$im['line']                    += count( $items );
 			$j['report']['files_installed'] = ( $j['report']['files_installed'] ?? 0 ) + $r['installed'];
 			$j['report']['files_replaced']  = ( $j['report']['files_replaced'] ?? 0 ) + $r['replaced'];
 			if ( ! $items ) {
-				throw new \RuntimeException( 'Transfer list is incomplete; resume to retry.' );
+				throw new \RuntimeException( esc_html__( 'Transfer list is incomplete; resume to retry.', 'sitecourier' ) );
 			}
 			return;
 		}
@@ -1084,8 +1212,16 @@ class Jobs {
 				$batch[] = json_decode( $file->current(), true );
 				$file->next();
 			}
-			$r          = $dst->call( 'files_finalize', array( 'key' => $j['job_key'], 'items' => array(), 'deletes' => $batch, 'label' => $label ) );
-			$im['del'] += count( $batch );
+			$r                            = $dst->call(
+				'files_finalize',
+				array(
+					'key'     => $j['job_key'],
+					'items'   => array(),
+					'deletes' => $batch,
+					'label'   => $label,
+				)
+			);
+			$im['del']                   += count( $batch );
 			$j['report']['files_deleted'] = ( $j['report']['files_deleted'] ?? 0 ) + $r['deleted'];
 			return;
 		}
@@ -1102,7 +1238,7 @@ class Jobs {
 		if ( $sent && ! $im['db'] ) {
 			$im['swapping'] = true;
 			self::save( $j );
-			$r = $dst->call(
+			$r        = $dst->call(
 				'db_swap',
 				array(
 					'key'      => $j['job_key'],
@@ -1111,13 +1247,13 @@ class Jobs {
 					'label'    => $label,
 				)
 			);
-			$im['db']                     = true;
+			$im['db'] = true;
 			if ( 'pull' === $j['params']['direction'] ) {
 				Backups::prune(); // Our own swap: apply retention now (peer-triggered swaps are pruned by the daily job).
 			}
-			$j['report']['backup_id']     = $r['backup_id'];
-			$j['report']['backup_verified'] = $r['verified'];
-			$j['report']['db_counts']     = $r['tables'];
+			$j['report']['backup_id']         = $r['backup_id'];
+			$j['report']['backup_verified']   = $r['verified'];
+			$j['report']['db_counts']         = $r['tables'];
 			$j['report']['replacements_made'] = array_sum( (array) $j['state']['db']['replaced'] );
 		}
 		if ( ! isset( $j['report']['backup_id'] ) && ( ( $j['state']['files']['done'] ?? 0 ) + ( $j['state']['files']['deletes'] ?? 0 ) ) > 0 ) {
@@ -1145,7 +1281,7 @@ class Jobs {
 		}
 		$j['report']['validation'] = $errs ? $errs : array( 'Row counts and site address verified.' );
 		if ( $errs ) {
-			throw new \RuntimeException( implode( ' ', $errs ) . ' A backup of the previous destination state is available for rollback.' ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- message goes to REST JSON or WP-CLI text; the admin UI renders it as text, so escaping here would corrupt output
+			throw new \RuntimeException( esc_html( implode( ' ', $errs ) . ' ' . __( 'A backup of the previous destination state is available for rollback.', 'sitecourier' ) ) );
 		}
 		$dst->call( 'cleanup', array( 'key' => $j['job_key'] ) );
 		self::finish( $j );
@@ -1157,22 +1293,34 @@ class Jobs {
 		$p  = $j['params'];
 		$st = &$j['state'];
 		if ( empty( $st['init'] ) ) {
-			$tables       = array_keys( Db::tables() );
-			$st['tables'] = $p['db'] ? ( null === $p['tables'] ? $tables : array_values( array_intersect( $p['tables'], $tables ) ) ) : array();
-			$st['ti']     = 0;
-			$st['cursor'] = null;
-			$st['ri']     = 0;
-			$st['fcur']   = null;
-			$st['map']    = array();
-			$st['init']   = true;
-			$j['stage']   = 'backing_up';
-			$j['progress'] = array_merge( $j['progress'], array( 'tables_total' => count( $st['tables'] ), 'tables_done' => 0, 'files_done' => 0, 'bytes_done' => 0 ) );
+			$tables        = array_keys( Db::tables() );
+			$st['tables']  = $p['db'] ? ( null === $p['tables'] ? $tables : array_values( array_intersect( $p['tables'], $tables ) ) ) : array();
+			$st['ti']      = 0;
+			$st['cursor']  = null;
+			$st['ri']      = 0;
+			$st['fcur']    = null;
+			$st['map']     = array();
+			$st['init']    = true;
+			$j['stage']    = 'backing_up';
+			$j['progress'] = array_merge(
+				$j['progress'],
+				array(
+					'tables_total' => count( $st['tables'] ),
+					'tables_done'  => 0,
+					'files_done'   => 0,
+					'bytes_done'   => 0,
+				)
+			);
 			return;
 		}
 		if ( $st['ti'] < count( $st['tables'] ) ) {
 			$s = $st['tables'][ $st['ti'] ];
 			if ( null === $st['cursor'] ) {
-				$st['map'][ $s ] = array( 'live' => $GLOBALS['wpdb']->prefix . $s, 'backup' => Db::key_table( 'b', $j['job_key'], $s ), 'rows' => Db::count( $GLOBALS['wpdb']->prefix . $s ) );
+				$st['map'][ $s ] = array(
+					'live'   => $GLOBALS['wpdb']->prefix . $s,
+					'backup' => Db::key_table( 'b', $j['job_key'], $s ),
+					'rows'   => Db::count( $GLOBALS['wpdb']->prefix . $s ),
+				);
 			}
 			$r = Db::copy_page( $s, $j['job_key'], $st['cursor'], 2000 );
 			if ( true === $r ) {
@@ -1185,7 +1333,7 @@ class Jobs {
 			return;
 		}
 		if ( $st['ri'] < count( $p['roots'] ) ) {
-			$r = Files::copy_root( $p['roots'][ $st['ri'] ], $j['job_key'], $st['fcur'], array() );
+			$r                            = Files::copy_root( $p['roots'][ $st['ri'] ], $j['job_key'], $st['fcur'], array() );
 			$j['progress']['files_done'] += $r['count'];
 			$j['progress']['bytes_done'] += $r['bytes'];
 			$st['fcur']                   = $r['cursor'];
@@ -1197,11 +1345,11 @@ class Jobs {
 		$verified = true;
 		foreach ( $st['map'] as $s => $t ) {
 			if ( Db::count( $t['backup'] ) !== (int) $t['rows'] ) {
-				$verified = false;
+				$verified                  = false;
 				$j['report']['warnings'][] = "Table $s changed while it was being copied.";
 			}
 		}
-		$id                    = Backups::record( $j['job_key'], 'manual', $p['label'] ?: 'Manual backup', $st['map'], $verified );
+		$id                       = Backups::record( $j['job_key'], 'manual', $p['label'] ?: 'Manual backup', $st['map'], $verified );
 		$j['report']['backup_id'] = $id;
 		$j['report']['verified']  = $verified;
 		Backups::prune();
@@ -1212,18 +1360,18 @@ class Jobs {
 	public static function cleanup_stale() {
 		global $wpdb;
 		// Downloadable zips are kept for a day.
-		foreach ( (array) $wpdb->get_col( $wpdb->prepare( 'SELECT job_key FROM ' . self::t() . " WHERE type = 'export' AND updated_at < %s", gmdate( 'Y-m-d H:i:s', time() - DAY_IN_SECONDS ) ) ) as $k ) { // phpcs:ignore WordPress.DB.PreparedSQL
+		foreach ( (array) $wpdb->get_col( $wpdb->prepare( "SELECT job_key FROM %i WHERE type = 'export' AND updated_at < %s", self::t(), gmdate( 'Y-m-d H:i:s', time() - DAY_IN_SECONDS ) ) ) as $k ) {
 			if ( Security::is_job_key( $k ) ) {
 				Storage::remove( 'work', $k );
 			}
 		}
 		Storage::purge_uploads(); // Abandoned chunked imports.
-		$old = $wpdb->get_col( $wpdb->prepare( 'SELECT id FROM ' . self::t() . " WHERE status IN ('failed','paused') AND updated_at < %s", gmdate( 'Y-m-d H:i:s', time() - WEEK_IN_SECONDS ) ) ); // phpcs:ignore WordPress.DB.PreparedSQL
+		$old = $wpdb->get_col( $wpdb->prepare( "SELECT id FROM %i WHERE status IN ('failed','paused') AND updated_at < %s", self::t(), gmdate( 'Y-m-d H:i:s', time() - WEEK_IN_SECONDS ) ) );
 		foreach ( $old as $id ) {
 			$j = self::get( (int) $id );
 			if ( $j && in_array( $j['type'], array( 'migrate', 'replace' ), true ) && ! in_array( $j['stage'], array( 'importing', 'validating' ), true ) ) {
 				// Conditional: a job resumed since the SELECT is left alone.
-				$n = $wpdb->query( $wpdb->prepare( 'UPDATE ' . self::t() . " SET status = 'cancelled', error = %s WHERE id = %d AND status IN ('failed','paused') AND locked_until < %d", 'Expired after 7 days; staging data removed.', $j['id'], time() ) ); // phpcs:ignore WordPress.DB.PreparedSQL
+				$n = $wpdb->query( $wpdb->prepare( "UPDATE %i SET status = 'cancelled', error = %s WHERE id = %d AND status IN ('failed','paused') AND locked_until < %d", self::t(), 'Expired after 7 days; staging data removed.', $j['id'], time() ) );
 				if ( 1 === $n ) {
 					Log::add( 'info', 'job_expired', sprintf( 'Job #%d expired after 7 days; staging data removed.', $j['id'] ), $j['id'] );
 					self::cleanup( $j );
@@ -1234,7 +1382,12 @@ class Jobs {
 
 	/** Called by cron: advance every runnable job a little. */
 	public static function tick() {
-		foreach ( self::all( array( 'status' => self::RUNNABLE, 'limit' => 5 ) ) as $j ) {
+		foreach ( self::all(
+			array(
+				'status' => self::RUNNABLE,
+				'limit'  => 5,
+			)
+		) as $j ) {
 			self::step( $j['id'] );
 		}
 	}

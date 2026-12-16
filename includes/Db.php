@@ -37,7 +37,7 @@ class Db {
 			),
 			ARRAY_A
 		);
-		$out = array();
+		$out  = array();
 		foreach ( $rows as $r ) {
 			$suffix = substr( $r['n'], strlen( $w->prefix ) );
 			if ( 0 === stripos( $suffix, 'sitecourier_' ) || ! self::is_own_table( $r['n'] ) ) {
@@ -62,8 +62,8 @@ class Db {
 	 */
 	public static function foreign_prefixes() {
 		if ( null === self::$foreign ) {
-			$w     = self::wpdb();
-			$names = array_flip( (array) $w->get_col( $w->prepare( 'SHOW TABLES LIKE %s', $w->esc_like( $w->prefix ) . '%' ) ) );
+			$w             = self::wpdb();
+			$names         = array_flip( (array) $w->get_col( $w->prepare( 'SHOW TABLES LIKE %s', $w->esc_like( $w->prefix ) . '%' ) ) );
 			self::$foreign = array();
 			foreach ( array_keys( $names ) as $n ) {
 				$p = substr( (string) $n, 0, -7 );
@@ -96,7 +96,7 @@ class Db {
 	public static function live( $suffix ) {
 		$w = self::wpdb();
 		if ( ! is_string( $suffix ) || 0 === stripos( $suffix, 'sitecourier_' ) || ! self::is_own_table( $w->prefix . $suffix ) ) {
-			throw new \InvalidArgumentException( 'Table ' . sanitize_key( (string) $suffix ) . ' does not belong to this site.' ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- message goes to REST JSON or WP-CLI text; the admin UI renders it as text, so escaping here would corrupt output
+			throw new \InvalidArgumentException( 'Table ' . esc_html( sanitize_key( (string) $suffix ) ) . ' does not belong to this site.' );
 		}
 		return $w->prefix . $suffix;
 	}
@@ -107,31 +107,48 @@ class Db {
 	}
 
 	public static function count( $name ) {
-		return (int) self::wpdb()->get_var( 'SELECT COUNT(*) FROM ' . self::q( $name ) ); // phpcs:ignore WordPress.DB.PreparedSQL
+		global $wpdb;
+		self::q( $name );
+		return (int) $wpdb->get_var( $wpdb->prepare( 'SELECT COUNT(*) FROM %i', $name ) );
 	}
 
 	/**
 	 * Rows that never leave the site: SiteCourier's own options (site key, pairing, storage name) and transients,
 	 * plus what the user left out ($leave: skip_spam, skip_revisions, empty = table suffixes). Meta subqueries use this site's prefix.
+	 *
+	 * @param string $suffix table suffix.
+	 * @param array  $leave  leave-out options.
+	 * @return array{0: string, 1: array} WHERE condition template (literal SQL and placeholders only) and its args; ['', []] for none.
 	 */
 	public static function own_rows_filter( $suffix, array $leave = array() ) {
-		$px = self::wpdb()->prefix;
-		$f  = array();
+		$w    = self::wpdb();
+		$px   = $w->prefix;
+		$f    = array();
+		$args = array();
 		if ( 'options' === $suffix ) {
-			$f[] = "`option_name` NOT LIKE 'sitecourier\\_%' AND `option_name` NOT LIKE '\\_transient\\_%' AND `option_name` NOT LIKE '\\_site\\_transient\\_%'";
+			$f[]  = '%i NOT LIKE %s AND %i NOT LIKE %s AND %i NOT LIKE %s';
+			$args = array_merge( $args, array( 'option_name', $w->esc_like( 'sitecourier_' ) . '%', 'option_name', $w->esc_like( '_transient_' ) . '%', 'option_name', $w->esc_like( '_site_transient_' ) . '%' ) );
 		}
 		if ( in_array( $suffix, (array) ( $leave['empty'] ?? array() ), true ) ) {
 			$f[] = '1 = 0';
 		}
-		if ( ! empty( $leave['skip_spam'] ) ) {
-			'comments' === $suffix && $f[]    = "`comment_approved` <> 'spam'";
-			'commentmeta' === $suffix && $f[] = '`comment_id` NOT IN (SELECT `comment_ID` FROM ' . self::q( $px . 'comments' ) . " WHERE `comment_approved` = 'spam')"; // phpcs:ignore WordPress.DB.PreparedSQL
+		if ( ! empty( $leave['skip_spam'] ) && 'comments' === $suffix ) {
+			$f[]  = '%i <> %s';
+			$args = array_merge( $args, array( 'comment_approved', 'spam' ) );
 		}
-		if ( ! empty( $leave['skip_revisions'] ) ) {
-			'posts' === $suffix && $f[]    = "`post_type` <> 'revision'";
-			'postmeta' === $suffix && $f[] = '`post_id` NOT IN (SELECT `ID` FROM ' . self::q( $px . 'posts' ) . " WHERE `post_type` = 'revision')"; // phpcs:ignore WordPress.DB.PreparedSQL
+		if ( ! empty( $leave['skip_spam'] ) && 'commentmeta' === $suffix ) {
+			$f[]  = '%i NOT IN (SELECT %i FROM %i WHERE %i = %s)';
+			$args = array_merge( $args, array( 'comment_id', 'comment_ID', $px . 'comments', 'comment_approved', 'spam' ) );
 		}
-		return implode( ' AND ', $f );
+		if ( ! empty( $leave['skip_revisions'] ) && 'posts' === $suffix ) {
+			$f[]  = '%i <> %s';
+			$args = array_merge( $args, array( 'post_type', 'revision' ) );
+		}
+		if ( ! empty( $leave['skip_revisions'] ) && 'postmeta' === $suffix ) {
+			$f[]  = '%i NOT IN (SELECT %i FROM %i WHERE %i = %s)';
+			$args = array_merge( $args, array( 'post_id', 'ID', $px . 'posts', 'post_type', 'revision' ) );
+		}
+		return array( implode( ' AND ', $f ), $args );
 	}
 
 	/** Structured, engine-neutral description of a table. */
@@ -168,7 +185,8 @@ class Db {
 			);
 		}
 		$idx = array();
-		foreach ( $w->get_results( 'SHOW INDEX FROM ' . self::q( $name ), ARRAY_A ) as $i ) { // phpcs:ignore WordPress.DB.PreparedSQL
+		self::q( $name );
+		foreach ( (array) $w->get_results( $w->prepare( 'SHOW INDEX FROM %i', $name ), ARRAY_A ) as $i ) {
 			$k = $i['Key_name'];
 			if ( ! isset( $idx[ $k ] ) ) {
 				$idx[ $k ] = array(
@@ -210,8 +228,12 @@ class Db {
 			$fks[ $n ]['cols'][]     = $f['COLUMN_NAME'];
 			$fks[ $n ]['ref_cols'][] = $f['REFERENCED_COLUMN_NAME'];
 		}
-		$filter = self::own_rows_filter( $suffix, $leave );
-		$t      = $w->get_row( $w->prepare( 'SELECT ENGINE, TABLE_COLLATION FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = %s', $name ), ARRAY_A );
+		list( $filter, $fargs ) = self::own_rows_filter( $suffix, $leave );
+		$rows                   = null;
+		if ( $with_count ) {
+			$rows = $filter ? (int) $w->get_var( $w->prepare( 'SELECT COUNT(*) FROM %i WHERE ' . $filter, array_merge( array( $name ), $fargs ) ) ) : self::count( $name ); // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared, PluginCheck.Security.DirectDB.UnescapedDBParameter -- $filter is own_rows_filter()'s template of literal SQL and placeholders; its values are prepare() arguments.
+		}
+		$t = $w->get_row( $w->prepare( 'SELECT ENGINE, TABLE_COLLATION FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = %s', $name ), ARRAY_A );
 		return array(
 			'suffix'    => $suffix,
 			'columns'   => $cols,
@@ -220,45 +242,148 @@ class Db {
 			'engine'    => $t['ENGINE'],
 			'collation' => $t['TABLE_COLLATION'],
 			'pk'        => isset( $idx['PRIMARY'] ) ? array_column( $idx['PRIMARY']['cols'], 0 ) : array(),
-			'rows'      => $with_count ? ( $filter ? (int) $w->get_var( 'SELECT COUNT(*) FROM ' . self::q( $name ) . ' WHERE ' . $filter ) : self::count( $name ) ) : null, // phpcs:ignore WordPress.DB.PreparedSQL
+			'rows'      => $rows,
 		);
 	}
 
-	const TYPE_PATTERNS = array(
-		'/^(tinyint|smallint|mediumint|int|integer|bigint)(\(\d{1,3}\))?( unsigned)?( zerofill)?$/',
-		'/^(decimal|numeric|float|double|real)(\(\d{1,3}(,\d{1,3})?\))?( unsigned)?( zerofill)?$/',
-		'/^bit(\(\d{1,2}\))?$/',
-		'/^(char|varchar|binary|varbinary)\(\d{1,5}\)$/',
-		'/^(tinytext|text|mediumtext|longtext|tinyblob|blob|mediumblob|longblob|json|date|year|boolean|bool|uuid|inet4|inet6|geometry|point|linestring|polygon|multipoint|multilinestring|multipolygon|geometrycollection|geomcollection)$/',
-		'/^(time|datetime|timestamp|year)(\(\d\))?$/',
-		"/^(enum|set)\\('(?:[^'\\\\]|\\\\.|'')*'(?:,'(?:[^'\\\\]|\\\\.|'')*')*\\)$/s",
-	);
+	/** Column types that take no arguments. */
+	const PLAIN_TYPES = array( 'tinytext', 'text', 'mediumtext', 'longtext', 'tinyblob', 'blob', 'mediumblob', 'longblob', 'json', 'date', 'year', 'boolean', 'bool', 'uuid', 'inet4', 'inet6', 'geometry', 'point', 'linestring', 'polygon', 'multipoint', 'multilinestring', 'multipolygon', 'geometrycollection', 'geomcollection' );
 
-	public static function valid_type( $type ) {
-		foreach ( self::TYPE_PATTERNS as $re ) {
-			if ( preg_match( $re, strtolower( $type ) ) ) {
-				return true;
-			}
+	/** Foreign key rules allowed as written. */
+	const FK_RULES = array( 'RESTRICT', 'CASCADE', 'SET NULL', 'NO ACTION', 'SET DEFAULT' );
+
+	/**
+	 * Parse an untrusted column type (COLUMN_TYPE from another site or an archive) into a prepare() template
+	 * fragment built from literal keywords only, plus its arguments. Nothing of the input is copied into the
+	 * template: lengths become %d, ENUM/SET members become %s.
+	 *
+	 * @param mixed $type column type such as "varchar(191)" or "enum('a','b')".
+	 * @return array{0: string, 1: array}|null [template, args], or null when the type is not allowed.
+	 */
+	public static function parse_type( $type ) {
+		if ( ! is_string( $type ) || strlen( $type ) > 300000 ) {
+			return null;
 		}
-		return false;
+		$t = trim( $type );
+		if ( preg_match( '/^(tinyint|smallint|mediumint|int|integer|bigint|decimal|numeric|float|double|real)(?:\((\d{1,3})(?:,(\d{1,3}))?\))?( unsigned)?( zerofill)?$/iD', $t, $m ) ) {
+			$int = in_array( strtolower( $m[1] ), array( 'tinyint', 'smallint', 'mediumint', 'int', 'integer', 'bigint' ), true );
+			if ( $int && isset( $m[3] ) && '' !== $m[3] ) {
+				return null; // int(1,2) does not exist.
+			}
+			$args = array();
+			$tpl  = strtolower( $m[1] );
+			if ( isset( $m[2] ) && '' !== $m[2] ) {
+				$tpl   .= isset( $m[3] ) && '' !== $m[3] ? '(%d,%d)' : '(%d)';
+				$args[] = (int) $m[2];
+				if ( isset( $m[3] ) && '' !== $m[3] ) {
+					$args[] = (int) $m[3];
+				}
+			}
+			$tpl .= ! empty( $m[4] ) ? ' unsigned' : '';
+			$tpl .= ! empty( $m[5] ) ? ' zerofill' : '';
+			return array( $tpl, $args );
+		}
+		if ( preg_match( '/^bit(?:\((\d{1,2})\))?$/iD', $t, $m ) ) {
+			return isset( $m[1] ) ? array( 'bit(%d)', array( (int) $m[1] ) ) : array( 'bit', array() );
+		}
+		if ( preg_match( '/^(char|varchar|binary|varbinary)\((\d{1,5})\)$/iD', $t, $m ) ) {
+			return array( strtolower( $m[1] ) . '(%d)', array( (int) $m[2] ) );
+		}
+		if ( preg_match( '/^(time|datetime|timestamp)(?:\(([0-6])\))?$/iD', $t, $m ) ) {
+			return isset( $m[2] ) ? array( strtolower( $m[1] ) . '(%d)', array( (int) $m[2] ) ) : array( strtolower( $m[1] ), array() );
+		}
+		if ( preg_match( '/^year\(4\)$/iD', $t ) ) {
+			return array( 'year', array() );
+		}
+		if ( in_array( strtolower( $t ), self::PLAIN_TYPES, true ) ) {
+			return array( strtolower( $t ), array() );
+		}
+		if ( preg_match( '/^(enum|set)\((.+)\)$/isD', $t, $m ) ) {
+			$kind = strtolower( $m[1] );
+			$vals = self::parse_members( $m[2], 'set' === $kind ? 64 : 1024 );
+			return $vals ? array( $kind . '(' . implode( ',', array_fill( 0, count( $vals ), '%s' ) ) . ')', $vals ) : null;
+		}
+		return null;
 	}
 
+	/**
+	 * Split an ENUM/SET member list written as 'a','it''s' into plain strings. Quotes are only ever doubled;
+	 * a backslash anywhere is refused, so the result means the same under every sql_mode (with and without
+	 * NO_BACKSLASH_ESCAPES). Control characters, invalid UTF-8, empty lists and oversized members are refused.
+	 *
+	 * @param string $list text between the parentheses.
+	 * @param int    $max  most members allowed.
+	 * @return string[]|null
+	 */
+	public static function parse_members( $list, $max ) {
+		$vals = array();
+		$n    = strlen( $list );
+		$i    = 0;
+		while ( $i < $n ) {
+			if ( "'" !== $list[ $i ] ) {
+				return null;
+			}
+			++$i;
+			$v = '';
+			while ( true ) {
+				if ( $i >= $n || '\\' === $list[ $i ] ) {
+					return null;
+				}
+				if ( "'" === $list[ $i ] ) {
+					if ( $i + 1 < $n && "'" === $list[ $i + 1 ] ) {
+						$v .= "'";
+						$i += 2;
+						continue;
+					}
+					++$i;
+					break;
+				}
+				$v .= $list[ $i ];
+				++$i;
+			}
+			if ( strlen( $v ) > 1020 || preg_match( '/[\x00-\x1f\x7f]/', $v ) || ! preg_match( '//u', $v ) ) {
+				return null; // MySQL members are at most 255 characters (1020 bytes in utf8mb4).
+			}
+			$vals[] = $v;
+			if ( count( $vals ) > $max ) {
+				return null;
+			}
+			if ( $i === $n ) {
+				return $vals;
+			}
+			if ( ',' !== $list[ $i ] || $i + 1 === $n ) {
+				return null;
+			}
+			++$i;
+		}
+		return null;
+	}
+
+	/** @var array<string,string>|null collation => charset on this server. */
 	private static $collations;
 
-	/** Map a source collation to one this server supports; returns [charset, collation]. */
+	/**
+	 * Map a source collation to one this server supports; returns [charset, collation], both taken from this
+	 * server's SHOW COLLATION list, never from the input.
+	 *
+	 * @param mixed $coll collation requested by the other side.
+	 * @return string[]
+	 */
 	private static function collation( $coll ) {
 		$w = self::wpdb();
 		if ( null === self::$collations ) {
 			self::$collations = array();
-			foreach ( $w->get_results( 'SHOW COLLATION', ARRAY_A ) as $r ) {
-				self::$collations[ $r['Collation'] ] = $r['Charset'];
+			foreach ( (array) $w->get_results( 'SHOW COLLATION', ARRAY_A ) as $r ) {
+				if ( preg_match( '/^[A-Za-z0-9_]{1,64}$/D', (string) $r['Collation'] ) && preg_match( '/^[A-Za-z0-9_]{1,64}$/D', (string) $r['Charset'] ) ) {
+					self::$collations[ $r['Collation'] ] = $r['Charset'];
+				}
 			}
 		}
 		if ( is_string( $coll ) && isset( self::$collations[ $coll ] ) ) {
 			return array( self::$collations[ $coll ], $coll );
 		}
-		$charset = is_string( $coll ) ? strtok( $coll, '_' ) : 'utf8mb4';
-		foreach ( array( $charset . '_unicode_ci', $charset . '_general_ci', 'utf8mb4_unicode_ci' ) as $try ) {
+		$charset = is_string( $coll ) ? (string) strtok( $coll, '_' ) : 'utf8mb4';
+		foreach ( array( $charset . '_unicode_ci', $charset . '_general_ci', 'utf8mb4_unicode_ci', 'utf8mb4_general_ci' ) as $try ) {
 			if ( isset( self::$collations[ $try ] ) ) {
 				return array( self::$collations[ $try ], $try );
 			}
@@ -267,94 +392,191 @@ class Db {
 	}
 
 	/**
-	 * Build CREATE TABLE for $target from an untrusted schema array.
+	 * Default clause for one column: [template fragment, args]. Values become %s arguments; only
+	 * CURRENT_TIMESTAMP(n) and b'0101' bit literals are recognised as non-strings.
 	 *
-	 * @param array $schema     from schema() on the other site.
-	 * @param array $name_of    suffix => physical table name on this side (for foreign keys).
+	 * @param array $c column from an untrusted schema.
+	 * @return array{0: string, 1: array}
+	 * @throws \InvalidArgumentException When the default is not allowed.
 	 */
-	public static function build_create( $target, array $schema, array $name_of = array() ) {
-		$w     = self::wpdb();
-		$lines = array();
-		$names = array();
-		if ( empty( $schema['columns'] ) || ! is_array( $schema['columns'] ) || count( $schema['columns'] ) > 1000 ) {
+	private static function default_clause( array $c ) {
+		$d = $c['default'] ?? null;
+		if ( is_array( $d ) && isset( $d['expr'] ) ) {
+			if ( ! is_string( $d['expr'] ) || ! preg_match( '/^CURRENT_TIMESTAMP(?:\(([0-6])\))?$/iD', $d['expr'], $m ) ) {
+				throw new \InvalidArgumentException( 'Unsupported default expression.' );
+			}
+			return isset( $m[1] ) ? array( ' DEFAULT CURRENT_TIMESTAMP(%d)', array( (int) $m[1] ) ) : array( ' DEFAULT CURRENT_TIMESTAMP', array() );
+		}
+		if ( is_array( $d ) && isset( $d['value'] ) && is_scalar( $d['value'] ) ) {
+			$v = (string) $d['value'];
+			if ( strlen( $v ) > 65535 || preg_match( '/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/', $v ) ) {
+				throw new \InvalidArgumentException( 'Unsupported default value.' );
+			}
+			if ( preg_match( "/^b'([01]{1,64})'$/D", $v, $m ) ) {
+				return array( ' DEFAULT b%s', array( $m[1] ) );
+			}
+			return array( ' DEFAULT %s', array( $v ) );
+		}
+		if ( ! empty( $c['nullable'] ) && ! preg_match( '/text|blob|json|geometry|point|polygon|linestring/i', (string) $c['type'] ) ) {
+			return array( ' DEFAULT NULL', array() );
+		}
+		return array( '', array() );
+	}
+
+	/**
+	 * CREATE TABLE for $target from an untrusted schema array, as a prepare() template and its arguments.
+	 * The template holds only literal keywords chosen here; identifiers are %i, numbers %d, strings %s.
+	 * Safe under any sql_mode: prepare() escapes for the connection's current mode.
+	 *
+	 * @param string $target  physical table name to create.
+	 * @param array  $schema  from schema() on the other site, or an archive.
+	 * @param array  $name_of suffix => physical table name on this side (for foreign keys).
+	 * @return array{0: string, 1: array}
+	 * @throws \InvalidArgumentException When any part is not allowed.
+	 */
+	private static function create_parts( $target, array $schema, array $name_of ) {
+		$label = sanitize_key( is_string( $schema['suffix'] ?? null ) ? $schema['suffix'] : '' );
+		if ( ! Security::is_identifier( $target ) || empty( $schema['columns'] ) || ! is_array( $schema['columns'] ) || count( $schema['columns'] ) > 1000 ) {
 			throw new \InvalidArgumentException( 'Schema has no columns.' );
 		}
+		$lines = array();
+		$args  = array( $target );
+		$names = array();
 		foreach ( $schema['columns'] as $c ) {
-			if ( ! is_array( $c ) || ! Security::is_identifier( $c['name'] ?? null ) || ! is_string( $c['type'] ?? null ) || ! self::valid_type( $c['type'] ) ) {
-				throw new \InvalidArgumentException( 'Unsupported column definition in table ' . sanitize_key( $schema['suffix'] ?? '' ) . '.' );
+			$type = is_array( $c ) ? self::parse_type( $c['type'] ?? null ) : null;
+			if ( ! $type || ! Security::is_identifier( $c['name'] ?? null ) || isset( $names[ $c['name'] ] ) ) {
+				throw new \InvalidArgumentException( 'Unsupported column definition in table ' . esc_html( $label ) . '.' );
 			}
 			if ( ! empty( $c['generated'] ) ) {
 				throw new \InvalidArgumentException( 'Generated columns are not supported yet.' );
 			}
 			$names[ $c['name'] ] = true;
-			$sql                 = self::q( $c['name'] ) . ' ' . $c['type'];
-			if ( ! empty( $c['collation'] ) && preg_match( '/^(char|varchar|tinytext|text|mediumtext|longtext|enum|set)/i', $c['type'] ) ) {
-				list( $cs, $co ) = self::collation( (string) $c['collation'] );
-				$sql            .= " CHARACTER SET $cs COLLATE $co";
+			$sql                 = '%i ' . $type[0];
+			$args[]              = $c['name'];
+			$args                = array_merge( $args, $type[1] );
+			if ( ! empty( $c['collation'] ) && preg_match( '/^(char|varchar|tinytext|text|mediumtext|longtext|enum|set)/', $type[0] ) ) {
+				list( $cs, $co ) = self::collation( $c['collation'] );
+				$sql            .= " CHARACTER SET $cs COLLATE $co"; // Names from this server's SHOW COLLATION.
 			}
-			$sql .= empty( $c['nullable'] ) ? ' NOT NULL' : ' NULL';
-			if ( is_array( $c['default'] ?? null ) ) {
-				if ( isset( $c['default']['expr'] ) ) {
-					if ( ! preg_match( '/^CURRENT_TIMESTAMP(\(\d\))?$/', $c['default']['expr'] ) ) {
-						throw new \InvalidArgumentException( 'Unsupported default expression.' );
-					}
-					$sql .= ' DEFAULT ' . $c['default']['expr'];
-				} elseif ( isset( $c['default']['value'] ) && is_scalar( $c['default']['value'] ) ) {
-					$v    = (string) $c['default']['value'];
-					$sql .= preg_match( "/^b'[01]{1,64}'$/", $v ) ? " DEFAULT $v" : ' DEFAULT ' . self::literal( $v );
-				}
-			} elseif ( ! empty( $c['nullable'] ) && ! preg_match( '/text|blob|json|geometry|point|polygon|linestring/i', $c['type'] ) ) {
-				$sql .= ' DEFAULT NULL';
-			}
+			$sql            .= empty( $c['nullable'] ) ? ' NOT NULL' : ' NULL';
+			list( $df, $da ) = self::default_clause( $c );
+			$sql            .= $df;
+			$args            = array_merge( $args, $da );
 			if ( ! empty( $c['on_update'] ) ) {
-				$sql .= ' ON UPDATE CURRENT_TIMESTAMP';
+				$sql .= preg_match( '/^(datetime|timestamp)\(%d\)$/', $type[0] ) ? ' ON UPDATE CURRENT_TIMESTAMP(%d)' : ' ON UPDATE CURRENT_TIMESTAMP';
+				if ( preg_match( '/^(datetime|timestamp)\(%d\)$/', $type[0] ) ) {
+					$args[] = $type[1][0];
+				}
 			}
 			if ( ! empty( $c['auto'] ) ) {
 				$sql .= ' AUTO_INCREMENT';
 			}
 			$lines[] = $sql;
 		}
-		foreach ( (array) ( $schema['indexes'] ?? array() ) as $i ) {
-			$cols = array();
-			foreach ( (array) ( $i['cols'] ?? array() ) as $col ) {
-				if ( ! isset( $names[ $col[0] ?? '' ] ) ) {
+		$indexes = (array) ( $schema['indexes'] ?? array() );
+		if ( count( $indexes ) > 128 ) {
+			throw new \InvalidArgumentException( 'Invalid index.' );
+		}
+		foreach ( $indexes as $i ) {
+			$cols  = array();
+			$iargs = array();
+			foreach ( is_array( $i ) ? (array) ( $i['cols'] ?? array() ) : array() as $col ) {
+				$cn = is_array( $col ) ? ( $col[0] ?? '' ) : '';
+				if ( ! is_string( $cn ) || ! isset( $names[ $cn ] ) ) {
 					throw new \InvalidArgumentException( 'Index references unknown column.' );
 				}
-				$cols[] = self::q( $col[0] ) . ( isset( $col[1] ) ? '(' . absint( $col[1] ) . ')' : '' );
+				$iargs[] = $cn;
+				if ( isset( $col[1] ) ) {
+					$len = (int) $col[1];
+					if ( $len < 1 || $len > 3072 ) {
+						throw new \InvalidArgumentException( 'Invalid index.' );
+					}
+					$cols[]  = '%i(%d)';
+					$iargs[] = $len;
+				} else {
+					$cols[] = '%i';
+				}
 			}
-			if ( ! $cols || ! Security::is_identifier( $i['name'] ?? null ) ) {
+			if ( ! $cols || count( $cols ) > 32 || ! Security::is_identifier( $i['name'] ?? null ) ) {
 				throw new \InvalidArgumentException( 'Invalid index.' );
 			}
 			$type = strtoupper( (string) ( $i['type'] ?? '' ) );
 			if ( 'PRIMARY' === $i['name'] ) {
 				$lines[] = 'PRIMARY KEY (' . implode( ',', $cols ) . ')';
-			} elseif ( 'FULLTEXT' === $type || 'SPATIAL' === $type ) {
-				$lines[] = "$type KEY " . self::q( $i['name'] ) . ' (' . implode( ',', $cols ) . ')';
 			} else {
-				$lines[] = ( empty( $i['unique'] ) ? 'KEY ' : 'UNIQUE KEY ' ) . self::q( $i['name'] ) . ' (' . implode( ',', $cols ) . ')';
+				$kind    = 'FULLTEXT' === $type || 'SPATIAL' === $type ? "$type KEY" : ( empty( $i['unique'] ) ? 'KEY' : 'UNIQUE KEY' );
+				$lines[] = $kind . ' %i (' . implode( ',', $cols ) . ')';
+				array_unshift( $iargs, $i['name'] );
 			}
+			$args = array_merge( $args, $iargs );
 		}
-		$rules = array( 'RESTRICT', 'CASCADE', 'SET NULL', 'NO ACTION', 'SET DEFAULT' );
 		foreach ( (array) ( $schema['fks'] ?? array() ) as $f ) {
-			if ( ! isset( $name_of[ $f['ref'] ?? '' ] ) ) {
+			if ( ! is_array( $f ) || ! is_string( $f['ref'] ?? null ) || ! isset( $name_of[ $f['ref'] ] ) ) {
 				continue; // Referenced table not part of this transfer: constraint dropped (reported in plan).
 			}
-			$c  = array_map( array( __CLASS__, 'q' ), (array) $f['cols'] );
-			$rc = array_map( array( __CLASS__, 'q' ), (array) $f['ref_cols'] );
-			if ( ! $c || count( $c ) !== count( $rc ) || ! in_array( $f['on_update'], $rules, true ) || ! in_array( $f['on_delete'], $rules, true ) ) {
+			$c  = array_values( (array) ( $f['cols'] ?? array() ) );
+			$rc = array_values( (array) ( $f['ref_cols'] ?? array() ) );
+			foreach ( array_merge( $c, $rc, array( $name_of[ $f['ref'] ] ) ) as $id ) {
+				if ( ! Security::is_identifier( $id ) ) {
+					throw new \InvalidArgumentException( 'Invalid foreign key.' );
+				}
+			}
+			$upd = $f['on_update'] ?? '';
+			$del = $f['on_delete'] ?? '';
+			if ( ! $c || count( $c ) !== count( $rc ) || count( $c ) > 16 || ! in_array( $upd, self::FK_RULES, true ) || ! in_array( $del, self::FK_RULES, true ) ) {
 				throw new \InvalidArgumentException( 'Invalid foreign key.' );
 			}
-			$lines[] = 'FOREIGN KEY (' . implode( ',', $c ) . ') REFERENCES ' . self::q( $name_of[ $f['ref'] ] ) . ' (' . implode( ',', $rc ) . ") ON DELETE {$f['on_delete']} ON UPDATE {$f['on_update']}";
+			$ph      = implode( ',', array_fill( 0, count( $c ), '%i' ) );
+			$lines[] = "FOREIGN KEY ($ph) REFERENCES %i ($ph) ON DELETE $del ON UPDATE $upd"; // Rules from FK_RULES.
+			$args    = array_merge( $args, $c, array( $name_of[ $f['ref'] ] ), $rc );
 		}
+		$w               = self::wpdb();
 		$engine          = in_array( $schema['engine'] ?? '', array( 'InnoDB', 'MyISAM', 'Aria' ), true ) ? $schema['engine'] : 'InnoDB';
 		$engines         = array_map( 'strtolower', (array) $w->get_col( "SELECT ENGINE FROM information_schema.ENGINES WHERE SUPPORT IN ('YES','DEFAULT')" ) );
 		$engine          = in_array( strtolower( $engine ), $engines, true ) ? $engine : 'InnoDB';
 		list( $cs, $co ) = self::collation( $schema['collation'] ?? null );
-		return 'CREATE TABLE ' . self::q( $target ) . " (\n  " . implode( ",\n  ", $lines ) . "\n) ENGINE=$engine DEFAULT CHARSET=$cs COLLATE=$co";
+		return array( "CREATE TABLE %i (\n  " . implode( ",\n  ", $lines ) . "\n) ENGINE=$engine DEFAULT CHARSET=$cs COLLATE=$co", $args );
 	}
 
-	public static function literal( $v ) {
-		return "'" . self::wpdb()->_real_escape( (string) $v ) . "'";
+	/**
+	 * The CREATE TABLE statement for an untrusted schema, fully prepared (for inspection and tests).
+	 *
+	 * @param string $target  physical table name.
+	 * @param array  $schema  untrusted schema.
+	 * @param array  $name_of suffix => physical name for foreign keys.
+	 * @return string
+	 */
+	public static function build_create( $target, array $schema, array $name_of = array() ) {
+		list( $tpl, $args ) = self::create_parts( $target, $schema, $name_of );
+		return self::wpdb()->prepare( $tpl, $args ); // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared, PluginCheck.Security.DirectDB.UnescapedDBParameter -- template assembled in create_parts() from literal keywords only; every schema value is a %i/%d/%s argument.
+	}
+
+	/**
+	 * Create table $target from an untrusted schema (any existing table of that name is dropped first).
+	 *
+	 * @param string $target  physical table name (a sf* work table).
+	 * @param array  $schema  untrusted schema.
+	 * @param array  $name_of suffix => physical name for foreign keys.
+	 * @return bool
+	 * @throws \InvalidArgumentException When the schema is not allowed.
+	 */
+	public static function create_table( $target, array $schema, array $name_of = array() ) {
+		global $wpdb;
+		list( $tpl, $args ) = self::create_parts( $target, $schema, $name_of );
+		self::drop_table( $target );
+		return false !== $wpdb->query( $wpdb->prepare( $tpl, $args ) ); // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared, PluginCheck.Security.DirectDB.UnescapedDBParameter -- template assembled in create_parts() from literal keywords only; every schema value is a %i/%d/%s argument.
+	}
+
+	/**
+	 * Drop one table if it exists.
+	 *
+	 * @param string $name physical table name.
+	 * @throws \InvalidArgumentException When the name is not a plain identifier.
+	 */
+	public static function drop_table( $name ) {
+		global $wpdb;
+		self::q( $name );
+		$wpdb->query( $wpdb->prepare( 'DROP TABLE IF EXISTS %i', $name ) );
 	}
 
 	/** Column names whose values are always shipped as base64. */
@@ -374,36 +596,52 @@ class Db {
 	 * @return array{rows: array, cursor: mixed, done: bool}
 	 */
 	public static function rows( array $schema, $cursor, $limit, $all = false, array $leave = array() ) {
-		$w     = self::wpdb();
-		$table = self::q( $schema['table'] ?? $w->prefix . $schema['suffix'] );
-		$cols  = implode( ',', array_map( array( __CLASS__, 'q' ), array_column( $schema['columns'], 'name' ) ) );
-		$limit = max( 1, min( 5000, (int) $limit ) );
-		$pk    = $schema['pk'];
-		$own   = $all ? '' : self::own_rows_filter( $schema['suffix'], $leave ); // Backups copy every row.
-		if ( $pk ) {
-			$where = $own ? " WHERE $own" : '';
-			if ( is_array( $cursor ) && count( $cursor ) === count( $pk ) ) {
-				$ors = array();
-				foreach ( $pk as $i => $col ) {
-					$and = array();
-					for ( $j = 0; $j < $i; $j++ ) {
-						$and[] = self::q( $pk[ $j ] ) . ' = ' . self::literal( $cursor[ $j ] );
-					}
-					$and[] = self::q( $col ) . ' > ' . self::literal( $cursor[ $i ] );
-					$ors[] = '(' . implode( ' AND ', $and ) . ')';
+		global $wpdb;
+		$table = $schema['table'] ?? $wpdb->prefix . $schema['suffix'];
+		$names = array_column( $schema['columns'], 'name' );
+		array_map( array( __CLASS__, 'q' ), array_merge( array( $table ), $names, $schema['pk'] ) ); // Identifier check before anything is built.
+		$limit               = max( 1, min( 5000, (int) $limit ) );
+		$pk                  = $schema['pk'];
+		list( $own, $oargs ) = $all ? array( '', array() ) : self::own_rows_filter( $schema['suffix'], $leave ); // Backups copy every row.
+		$tpl                 = 'SELECT ' . implode( ',', array_fill( 0, count( $names ), '%i' ) ) . ' FROM %i';
+		$args                = array_merge( $names, array( $table ) );
+		$conds               = array();
+		if ( $pk && is_array( $cursor ) && count( $cursor ) === count( $pk ) && count( array_filter( $cursor, 'is_scalar' ) ) === count( $cursor ) ) { // Scalar values only: a nested array from a peer is not a cursor.
+			$ors = array();
+			foreach ( $pk as $i => $col ) {
+				$and = array();
+				for ( $j = 0; $j < $i; $j++ ) {
+					$and[]  = '%i = %s';
+					$args[] = $pk[ $j ];
+					$args[] = (string) $cursor[ $j ];
 				}
-				$where = ' WHERE (' . implode( ' OR ', $ors ) . ')' . ( $own ? " AND $own" : '' );
+				$and[]  = '%i > %s';
+				$args[] = $col;
+				$args[] = (string) $cursor[ $i ];
+				$ors[]  = '(' . implode( ' AND ', $and ) . ')';
 			}
-			$sql = "SELECT $cols FROM $table$where ORDER BY " . implode( ',', array_map( array( __CLASS__, 'q' ), $pk ) ) . " LIMIT $limit";
-		} else {
-			$sql = "SELECT $cols FROM $table" . ( $own ? " WHERE $own" : '' ) . " LIMIT $limit OFFSET " . max( 0, (int) $cursor );
+			$conds[] = '(' . implode( ' OR ', $ors ) . ')';
 		}
-		$rows   = $w->get_results( $sql, ARRAY_N ); // phpcs:ignore WordPress.DB.PreparedSQL -- identifiers validated, values escaped.
+		if ( $own ) {
+			$conds[] = $own;
+			$args    = array_merge( $args, $oargs );
+		}
+		$tpl .= $conds ? ' WHERE ' . implode( ' AND ', $conds ) : '';
+		if ( $pk ) {
+			$tpl .= ' ORDER BY ' . implode( ',', array_fill( 0, count( $pk ), '%i' ) ) . ' LIMIT %d';
+			$args = array_merge( $args, $pk, array( $limit ) );
+		} else {
+			$tpl   .= ' LIMIT %d OFFSET %d';
+			$args[] = $limit;
+			$args[] = max( 0, (int) $cursor );
+		}
+		$w    = $wpdb;
+		$rows = $wpdb->get_results( $wpdb->prepare( $tpl, $args ), ARRAY_N ); // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared, PluginCheck.Security.DirectDB.UnescapedDBParameter -- keyset template built above from literal SQL and placeholders only; cursor values are %s arguments.
 		if ( $w->last_error ) {
 			throw new \RuntimeException( 'Database read failed.' );
 		}
-		$bin    = array_flip( self::binary_columns( $schema ) );
-		$pkpos  = array();
+		$bin   = array_flip( self::binary_columns( $schema ) );
+		$pkpos = array();
 		foreach ( $pk as $col ) {
 			$pkpos[] = array_search( $col, array_column( $schema['columns'], 'name' ), true );
 		}
@@ -455,42 +693,62 @@ class Db {
 	public static function import_session() {
 		$w = self::wpdb();
 		$w->query( 'SET SESSION FOREIGN_KEY_CHECKS = 0' );
-		$w->query( "SET SESSION sql_mode = CONCAT_WS(',', NULLIF(REPLACE(@@SESSION.sql_mode, 'NO_BACKSLASH_ESCAPES', ''), ''), 'NO_AUTO_VALUE_ON_ZERO')" ); // Escaping below assumes backslash escapes.
+		$w->query( "SET SESSION sql_mode = CONCAT_WS(',', NULLIF(REPLACE(@@SESSION.sql_mode, 'NO_BACKSLASH_ESCAPES', ''), ''), 'NO_AUTO_VALUE_ON_ZERO')" ); // Defence in depth only: every statement is built with prepare(), safe under any sql_mode (tests/e2e/ddl.php runs both).
 	}
 
-	/** Insert decoded rows into $table using escaped literals; batches by statement size. */
+	/**
+	 * Insert decoded rows into $table with prepared statements; batches by statement size.
+	 *
+	 * @param string $table   physical table name.
+	 * @param array  $columns column names.
+	 * @param array  $rows    rows in transfer form (see decode_value()).
+	 * @throws \InvalidArgumentException When a row does not match the columns.
+	 * @throws \RuntimeException When the database refuses the insert.
+	 */
 	public static function insert_rows( $table, array $columns, array $rows ) {
-		$w     = self::wpdb();
-		$ncol  = count( $columns );
-		$head  = 'INSERT INTO ' . self::q( $table ) . ' (' . implode( ',', array_map( array( __CLASS__, 'q' ), $columns ) ) . ') VALUES ';
-		$max   = max( 65536, min( 8388608, (int) $w->get_var( 'SELECT @@max_allowed_packet' ) - 65536 ) );
-		$buf   = array();
+		global $wpdb;
+		$ncol = count( $columns );
+		array_map( array( __CLASS__, 'q' ), array_merge( array( $table ), $columns ) );
+		$head  = 'INSERT INTO %i (' . implode( ',', array_fill( 0, $ncol, '%i' ) ) . ') VALUES ';
+		$hargs = array_merge( array( $table ), $columns );
+		$max   = max( 65536, min( 8388608, (int) $wpdb->get_var( 'SELECT @@max_allowed_packet' ) - 65536 ) );
+		$tpls  = array();
+		$args  = array();
 		$len   = 0;
-		$flush = static function () use ( &$buf, &$len, $head, $w ) {
-			if ( $buf ) {
-				if ( false === $w->query( $head . implode( ',', $buf ) ) ) { // phpcs:ignore WordPress.DB.PreparedSQL
-					Log::add( 'error', 'db_insert_failed', substr( $w->last_error, 0, 500 ) ); // Detail stays local; may quote row data.
+		$flush = static function () use ( &$tpls, &$args, &$len, $head, $hargs, $wpdb ) {
+			if ( $tpls ) {
+				if ( false === $wpdb->query( $wpdb->prepare( $head . implode( ',', $tpls ), array_merge( $hargs, $args ) ) ) ) { // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared, PluginCheck.Security.DirectDB.UnescapedDBParameter, WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare -- template of literal SQL and placeholders only (NULL is written as the keyword, every other value is a %s argument).
+					Log::add( 'error', 'db_insert_failed', substr( $wpdb->last_error, 0, 500 ) ); // Detail stays local; may quote row data.
 					throw new \RuntimeException( 'Database insert failed (details in the activity log of the receiving site).' );
 				}
 			}
-			$buf = array();
-			$len = 0;
+			$tpls = array();
+			$args = array();
+			$len  = 0;
 		};
 		foreach ( $rows as $r ) {
 			if ( ! is_array( $r ) || count( $r ) !== $ncol ) {
 				throw new \InvalidArgumentException( 'Row does not match the table columns.' );
 			}
-			$vals = array();
+			$ph    = array();
+			$vals  = array();
+			$bytes = 2 + $ncol;
 			foreach ( array_values( $r ) as $v ) {
-				$v      = self::decode_value( $v );
-				$vals[] = null === $v ? 'NULL' : self::literal( $v );
+				$v = self::decode_value( $v );
+				if ( null === $v ) {
+					$ph[] = 'NULL';
+				} else {
+					$ph[]   = '%s';
+					$vals[] = $v;
+					$bytes += 2 * strlen( $v ) + 2; // Escaping can double a value.
+				}
 			}
-			$tuple = '(' . implode( ',', $vals ) . ')';
-			if ( $len + strlen( $tuple ) > $max ) {
+			if ( $tpls && $len + $bytes > $max ) {
 				$flush();
 			}
-			$buf[] = $tuple;
-			$len  += strlen( $tuple ) + 1;
+			$tpls[] = '(' . implode( ',', $ph ) . ')';
+			$args   = array_merge( $args, $vals );
+			$len   += $bytes;
 		}
 		$flush();
 	}
@@ -508,10 +766,23 @@ class Db {
 		foreach ( str_split( $kinds ) as $k ) {
 			foreach ( (array) $w->get_col( $w->prepare( 'SHOW TABLES LIKE %s', $w->esc_like( 'sf' . $k . $key . '_' ) . '%' ) ) as $t ) {
 				if ( Security::is_identifier( $t ) ) {
-					$w->query( 'DROP TABLE IF EXISTS ' . self::q( $t ) ); // phpcs:ignore WordPress.DB.PreparedSQL
+					self::drop_table( $t );
 				}
 			}
 		}
+	}
+
+	/**
+	 * One atomic RENAME TABLE for [from1, to1, from2, to2, ...].
+	 *
+	 * @param string[] $pairs flat list of physical names.
+	 * @return bool
+	 */
+	public static function rename( array $pairs ) {
+		global $wpdb;
+		array_map( array( __CLASS__, 'q' ), $pairs );
+		$n = intdiv( count( $pairs ), 2 );
+		return false !== $wpdb->query( $wpdb->prepare( 'RENAME TABLE ' . implode( ', ', array_fill( 0, $n, '%i TO %i' ) ), $pairs ) ); // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared, PluginCheck.Security.DirectDB.UnescapedDBParameter, WordPress.DB.PreparedSQLPlaceholders.ReplacementsWrongNumber -- list is array_fill() of the literal '%i TO %i' (count from $pairs); one statement keeps the swap atomic.
 	}
 
 	/**
@@ -527,11 +798,11 @@ class Db {
 			$tmp  = self::key_table( 't', $key, $s );
 			$bak  = self::key_table( 'b', $key, $s );
 			if ( ! self::table_exists( $tmp ) ) {
-				throw new \RuntimeException( "Staged table for $s is missing." ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- message goes to REST JSON or WP-CLI text; the admin UI renders it as text, so escaping here would corrupt output
+				throw new \RuntimeException( 'Staged table for ' . esc_html( $s ) . ' is missing.' );
 			}
 			$got = self::count( $tmp );
 			if ( ! isset( $expected_counts[ $s ] ) || (int) $expected_counts[ $s ] !== $got ) {
-				throw new \RuntimeException( "Row count mismatch for $s (expected " . (int) ( $expected_counts[ $s ] ?? -1 ) . ", staged $got). Live data was not changed." ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- message goes to REST JSON or WP-CLI text; the admin UI renders it as text, so escaping here would corrupt output
+				throw new \RuntimeException( 'Row count mismatch for ' . esc_html( $s ) . ' (expected ' . (int) ( $expected_counts[ $s ] ?? -1 ) . ', staged ' . (int) $got . '). Live data was not changed.' );
 			}
 			$exists       = self::table_exists( $live );
 			$tables[ $s ] = array(
@@ -540,19 +811,21 @@ class Db {
 				'rows'   => $exists ? self::count( $live ) : null,
 			);
 			if ( $exists ) {
-				$renames[] = self::q( $live ) . ' TO ' . self::q( $bak );
+				array_push( $renames, $live, $bak );
 			}
-			$renames[] = self::q( $tmp ) . ' TO ' . self::q( $live );
+			array_push( $renames, $tmp, $live );
 		}
-		Files::maintenance( static function () use ( $w, $renames, &$tables, $key ) {
-			if ( false === $w->query( 'RENAME TABLE ' . implode( ', ', $renames ) ) ) { // phpcs:ignore WordPress.DB.PreparedSQL
-				throw new \RuntimeException( 'Table swap failed; live data was not changed.' );
+		Files::maintenance(
+			static function () use ( $renames, &$tables, $key ) {
+				if ( ! self::rename( $renames ) ) {
+					throw new \RuntimeException( 'Table swap failed; live data was not changed.' );
+				}
+				foreach ( $tables as $s => $t ) { // Counted before our own option rows are re-added below.
+					$tables[ $s ]['imported'] = self::count( $t['live'] );
+				}
+				self::after_swap( $tables, $key, true );
 			}
-			foreach ( $tables as $s => $t ) { // Counted before our own option rows are re-added below.
-				$tables[ $s ]['imported'] = self::count( $t['live'] );
-			}
-			self::after_swap( $tables, $key, true );
-		} );
+		);
 		$verified = true;
 		foreach ( $tables as $t ) {
 			if ( $t['backup'] && self::count( $t['backup'] ) !== $t['rows'] ) {
@@ -569,14 +842,15 @@ class Db {
 	private static function after_swap( array $tables, $key, $migrated = false ) {
 		$w = self::wpdb();
 		if ( isset( $tables['options'] ) && $tables['options']['backup'] ) {
-			$live = self::q( $tables['options']['live'] );
-			$bak  = self::q( $tables['options']['backup'] );
-			$like = $w->esc_like( 'sitecourier_' ) . '%';
-			$w->query( $w->prepare( "DELETE FROM $live WHERE option_name LIKE %s", $like ) ); // phpcs:ignore WordPress.DB.PreparedSQL
-			$w->query( $w->prepare( "INSERT INTO $live (option_name, option_value, autoload) SELECT option_name, option_value, autoload FROM $bak WHERE option_name LIKE %s", $like ) ); // phpcs:ignore WordPress.DB.PreparedSQL
+			global $wpdb;
+			$live = $tables['options']['live'];
+			$bak  = $tables['options']['backup'];
+			$like = $wpdb->esc_like( 'sitecourier_' ) . '%';
+			$wpdb->query( $wpdb->prepare( 'DELETE FROM %i WHERE option_name LIKE %s', $live, $like ) );
+			$wpdb->query( $wpdb->prepare( 'INSERT INTO %i (option_name, option_value, autoload) SELECT option_name, option_value, autoload FROM %i WHERE option_name LIKE %s', $live, $bak, $like ) );
 			if ( $migrated ) { // A migration keeps this site's own search-engine visibility; a restore brings back exactly what was saved.
-				$w->query( "DELETE FROM $live WHERE option_name = 'blog_public'" ); // phpcs:ignore WordPress.DB.PreparedSQL
-				$w->query( "INSERT INTO $live (option_name, option_value, autoload) SELECT option_name, option_value, autoload FROM $bak WHERE option_name = 'blog_public'" ); // phpcs:ignore WordPress.DB.PreparedSQL
+				$wpdb->query( $wpdb->prepare( 'DELETE FROM %i WHERE option_name = %s', $live, 'blog_public' ) );
+				$wpdb->query( $wpdb->prepare( 'INSERT INTO %i (option_name, option_value, autoload) SELECT option_name, option_value, autoload FROM %i WHERE option_name = %s', $live, $bak, 'blog_public' ) );
 			}
 		}
 		wp_cache_flush();
@@ -593,8 +867,8 @@ class Db {
 			if ( isset( $tables['options'] ) && class_exists( '\Elementor\Plugin' ) && ! empty( \Elementor\Plugin::$instance->files_manager ) ) {
 				\Elementor\Plugin::$instance->files_manager->clear_cache();
 			}
-		} catch ( \Throwable $e ) { // phpcs:ignore Generic.CodeAnalysis.EmptyStatement
-			unset( $e ); // Cache clearing is best effort.
+		} catch ( \Throwable $e ) {
+			Log::add( 'warning', 'elementor_cache', 'Elementor CSS cache could not be cleared: ' . $e->getMessage() );
 		}
 		do_action( 'sitecourier_after_swap', $tables, $key );
 	}
@@ -617,14 +891,14 @@ class Db {
 				'rows'   => $exists ? self::count( $live ) : null,
 			);
 			if ( $exists ) {
-				$renames[] = self::q( $live ) . ' TO ' . self::q( $bak );
+				array_push( $renames, $live, $bak );
 			}
-			$renames[] = self::q( $t['backup'] ) . ' TO ' . self::q( $live );
+			array_push( $renames, $t['backup'], $live );
 		}
 		if ( ! $renames ) {
 			throw new \RuntimeException( 'Backup tables not found.' );
 		}
-		if ( false === $w->query( 'RENAME TABLE ' . implode( ', ', $renames ) ) ) { // phpcs:ignore WordPress.DB.PreparedSQL
+		if ( ! self::rename( $renames ) ) {
 			throw new \RuntimeException( 'Restore failed; live data was not changed.' );
 		}
 		self::after_swap( $tables, $new_key );
@@ -637,7 +911,7 @@ class Db {
 		$schema = self::schema( $suffix, false );
 		$bak    = self::key_table( 'b', $key, $suffix );
 		if ( null === $cursor ) {
-			$w->query( 'CREATE TABLE ' . self::q( $bak ) . ' LIKE ' . self::q( $w->prefix . $suffix ) ); // phpcs:ignore WordPress.DB.PreparedSQL
+			$w->query( $w->prepare( 'CREATE TABLE %i LIKE %i', $bak, self::live( $suffix ) ) );
 		}
 		$page = self::rows( $schema, $cursor, $limit, true );
 		self::import_session();

@@ -22,18 +22,9 @@ class Log {
 
 	public static function query( array $f = array() ) {
 		global $wpdb;
-		$t     = Schema::table( 'log' );
-		$where = '1=1';
-		$args  = array();
-		if ( ! empty( $f['job_id'] ) ) {
-			$where .= ' AND job_id = %d';
-			$args[] = (int) $f['job_id'];
-		}
-		if ( ! empty( $f['level'] ) ) {
-			$where .= ' AND level = %s';
-			$args[] = (string) $f['level'];
-		}
-		$args[] = max( 1, min( 500, (int) ( $f['limit'] ?? 100 ) ) );
-		return $wpdb->get_results( $wpdb->prepare( "SELECT l.*, u.user_login FROM $t l LEFT JOIN {$wpdb->users} u ON u.ID = l.user_id WHERE $where ORDER BY l.id DESC LIMIT %d", $args ), ARRAY_A ); // phpcs:ignore WordPress.DB.PreparedSQL
+		$job_id = ! empty( $f['job_id'] ) ? (int) $f['job_id'] : 0;
+		$level  = ! empty( $f['level'] ) ? (string) $f['level'] : '';
+		$limit  = max( 1, min( 500, (int) ( $f['limit'] ?? 100 ) ) );
+		return $wpdb->get_results( $wpdb->prepare( "SELECT l.*, u.user_login FROM %i l LEFT JOIN %i u ON u.ID = l.user_id WHERE ( %d = 0 OR l.job_id = %d ) AND ( %s = '' OR l.level = %s ) ORDER BY l.id DESC LIMIT %d", Schema::table( 'log' ), $wpdb->users, $job_id, $job_id, $level, $level, $limit ), ARRAY_A );
 	}
 }

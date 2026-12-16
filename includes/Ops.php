@@ -10,27 +10,27 @@ defined( 'ABSPATH' ) || exit;
 class Ops {
 	/** op => required scope ('' = any active connection). */
 	const SCOPES = array(
-		'info'           => '',
-		'disconnect'     => '',
-		'db_schema'      => 'db:read',
-		'db_rows'        => 'db:read',
-		'db_create'      => 'db:write',
-		'db_insert'      => 'db:write',
-		'db_count'       => 'db:write',
-		'db_swap'        => 'db:write',
-		'files_manifest' => 'files:read',
-		'files_read'     => 'files:read',
-		'files_write'    => 'files:write',
+		'info'             => '',
+		'disconnect'       => '',
+		'db_schema'        => 'db:read',
+		'db_rows'          => 'db:read',
+		'db_create'        => 'db:write',
+		'db_insert'        => 'db:write',
+		'db_count'         => 'db:write',
+		'db_swap'          => 'db:write',
+		'files_manifest'   => 'files:read',
+		'files_read'       => 'files:read',
+		'files_write'      => 'files:write',
 		'files_read_many'  => 'files:read',
 		'files_write_many' => 'files:write',
-		'files_finalize' => 'files:write',
-		'cleanup'        => 'db:write',
-		'sync_index'     => 'db:read',
-		'sync_get'       => 'db:read',
-		'sync_put'       => 'db:write',
-		'sync_trash'     => 'db:write',
-		'backups'        => 'backup',
-		'backup_restore' => 'backup',
+		'files_finalize'   => 'files:write',
+		'cleanup'          => 'db:write',
+		'sync_index'       => 'db:read',
+		'sync_get'         => 'db:read',
+		'sync_put'         => 'db:write',
+		'sync_trash'       => 'db:write',
+		'backups'          => 'backup',
+		'backup_restore'   => 'backup',
 	);
 
 	public static function run( $op, array $a, $env = null ) {
@@ -62,7 +62,7 @@ class Ops {
 
 	private static function str( array $a, $k ) {
 		if ( ! isset( $a[ $k ] ) || ! is_string( $a[ $k ] ) ) {
-			throw new \InvalidArgumentException( "Missing $k." ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- message goes to REST JSON or WP-CLI text; the admin UI renders it as text, so escaping here would corrupt output
+			throw new \InvalidArgumentException( 'Missing ' . esc_html( $k ) . '.' );
 		}
 		return $a[ $k ];
 	}
@@ -70,8 +70,8 @@ class Ops {
 	public static function op_info() {
 		global $wpdb;
 		require_once ABSPATH . 'wp-admin/includes/plugin.php';
-		$posts = $wpdb->get_row( "SELECT COUNT(*) n, MAX(post_modified_gmt) m FROM {$wpdb->posts} WHERE post_status NOT IN ('auto-draft','inherit','trash')", ARRAY_A );
-		$orders = Db::table_exists( $wpdb->prefix . 'wc_orders' ) ? (int) $wpdb->get_var( "SELECT COUNT(*) FROM {$wpdb->prefix}wc_orders" ) : (int) $wpdb->get_var( "SELECT COUNT(*) FROM {$wpdb->posts} WHERE post_type = 'shop_order'" );
+		$posts  = $wpdb->get_row( $wpdb->prepare( "SELECT COUNT(*) n, MAX(post_modified_gmt) m FROM %i WHERE post_status NOT IN ('auto-draft','inherit','trash')", $wpdb->posts ), ARRAY_A );
+		$orders = Db::table_exists( $wpdb->prefix . 'wc_orders' ) ? (int) $wpdb->get_var( $wpdb->prepare( 'SELECT COUNT(*) FROM %i', $wpdb->prefix . 'wc_orders' ) ) : (int) $wpdb->get_var( $wpdb->prepare( "SELECT COUNT(*) FROM %i WHERE post_type = 'shop_order'", $wpdb->posts ) );
 		return array(
 			'protocol'     => SITECOURIER_PROTOCOL,
 			'features'     => array_values( array_filter( array( 'batch', function_exists( 'gzdecode' ) ? 'gzip' : '', 'leaveout' ) ) ),
@@ -101,8 +101,8 @@ class Ops {
 			'counts'       => array(
 				'posts'         => (int) $posts['n'],
 				'last_modified' => $posts['m'],
-				'users'         => (int) $wpdb->get_var( "SELECT COUNT(*) FROM {$wpdb->users}" ),
-				'comments'      => (int) $wpdb->get_var( "SELECT COUNT(*) FROM {$wpdb->comments}" ),
+				'users'         => (int) $wpdb->get_var( $wpdb->prepare( 'SELECT COUNT(*) FROM %i', $wpdb->users ) ),
+				'comments'      => (int) $wpdb->get_var( $wpdb->prepare( 'SELECT COUNT(*) FROM %i', $wpdb->comments ) ),
 				'orders'        => $orders,
 			),
 		);
@@ -157,11 +157,9 @@ class Ops {
 		}
 		$tmp = Db::key_table( 't', $key, $suffix );
 		Db::import_session();
-		$wpdb->query( 'DROP TABLE IF EXISTS ' . Db::q( $tmp ) ); // phpcs:ignore WordPress.DB.PreparedSQL
-		$sql = Db::build_create( $tmp, is_array( $a['schema'] ?? null ) ? $a['schema'] : array(), $names );
-		if ( false === $wpdb->query( $sql ) ) { // phpcs:ignore WordPress.DB.PreparedSQL -- built from validated parts.
+		if ( ! Db::create_table( $tmp, is_array( $a['schema'] ?? null ) ? $a['schema'] : array(), $names ) ) { // Rebuilt from whitelisted parts, prepared.
 			Log::add( 'error', 'db_create_failed', $suffix . ': ' . substr( $wpdb->last_error, 0, 500 ) );
-			throw new \RuntimeException( 'Could not create table for ' . $suffix . ' (details in the activity log of the receiving site).' ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- message goes to REST JSON or WP-CLI text; the admin UI renders it as text, so escaping here would corrupt output
+			throw new \RuntimeException( 'Could not create table for ' . esc_html( $suffix ) . ' (details in the activity log of the receiving site).' );
 		}
 		return array( 'ok' => true );
 	}
@@ -196,8 +194,8 @@ class Ops {
 		foreach ( (array) ( $a['suffixes'] ?? array() ) as $s ) {
 			$sufs[] = self::suffix( $s, false );
 		}
-		$r    = Db::swap( $key, $sufs, array_map( 'intval', (array) ( $a['counts'] ?? array() ) ) );
-		$id   = Backups::record( $key, 'pre-migration', (string) ( $a['label'] ?? '' ), $r['tables'], $r['verified'], $env ? $env['id'] : null );
+		$r  = Db::swap( $key, $sufs, array_map( 'intval', (array) ( $a['counts'] ?? array() ) ) );
+		$id = Backups::record( $key, 'pre-migration', (string) ( $a['label'] ?? '' ), $r['tables'], $r['verified'], $env ? $env['id'] : null );
 		return array(
 			'backup_id' => $id,
 			'verified'  => $r['verified'],

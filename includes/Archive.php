@@ -21,7 +21,7 @@ class Archive {
 	/** Remember a typed import password for one job: encrypted file in its work dir, never in the jobs table. */
 	public static function set_password( $upload, $pw ) {
 		if ( '' !== $pw && Security::is_job_key( $upload ) ) {
-			file_put_contents( Storage::path( 'work', $upload ) . '/pw', Security::encrypt( $pw ) ); // phpcs:ignore WordPress.WP.AlternativeFunctions
+			Files::put_contents( Storage::path( 'work', $upload ) . '/pw', Security::encrypt( $pw ) );
 		}
 	}
 
@@ -31,10 +31,16 @@ class Archive {
 		if ( ! $b || 'available' !== $b['status'] ) {
 			throw new \RuntimeException( 'Backup not available.' );
 		}
-		$dir    = Storage::path( 'work', $j['job_key'] );
-		$st     = &$j['state'];
-		$st    += array( 'i' => 0, 'cursor' => null, 'rows' => array(), 'zipped' => false, 'up' => 0 );
-		$tables = array_values(
+		$dir                           = Storage::path( 'work', $j['job_key'] );
+		$st                            = &$j['state'];
+		$st                           += array(
+			'i'      => 0,
+			'cursor' => null,
+			'rows'   => array(),
+			'zipped' => false,
+			'up'     => 0,
+		);
+		$tables                        = array_values(
 			array_filter(
 				array_keys( (array) $b['tables'] ),
 				static function ( $s ) use ( $b ) {
@@ -48,8 +54,8 @@ class Archive {
 			$schema = Db::schema( $s, false, $b['tables'][ $s ]['backup'] );
 			wp_mkdir_p( "$dir/db" );
 			if ( null === $st['cursor'] && ! isset( $st['rows'][ $s ] ) ) {
-				file_put_contents( "$dir/db/$s.schema.json", wp_json_encode( $schema ) ); // phpcs:ignore WordPress.WP.AlternativeFunctions
-				file_put_contents( "$dir/db/$s.jsonl", '' ); // phpcs:ignore WordPress.WP.AlternativeFunctions
+				Files::put_contents( "$dir/db/$s.schema.json", wp_json_encode( $schema ) );
+				Files::put_contents( "$dir/db/$s.jsonl", '' );
 				$st['rows'][ $s ] = 0;
 			}
 			$schema['table'] = $b['tables'][ $s ]['backup'];
@@ -59,15 +65,17 @@ class Archive {
 				foreach ( $page['rows'] as $r ) {
 					$out .= wp_json_encode( $r ) . "\n";
 				}
-				file_put_contents( "$dir/db/$s.jsonl", $out, FILE_APPEND ); // phpcs:ignore WordPress.WP.AlternativeFunctions
-				$st['rows'][ $s ]            += count( $page['rows'] );
-				$j['progress']['rows_done']   = array_sum( $st['rows'] );
-				$j['progress']['current']     = 'Table ' . $s;
-				$st['cursor']                 = $page['cursor'];
+				if ( ! Files::append( "$dir/db/$s.jsonl", $out ) ) {
+					throw new \RuntimeException( 'Could not write the backup (disk full?).' );
+				}
+				$st['rows'][ $s ]          += count( $page['rows'] );
+				$j['progress']['rows_done'] = array_sum( $st['rows'] );
+				$j['progress']['current']   = 'Table ' . $s;
+				$st['cursor']               = $page['cursor'];
 				if ( $page['done'] ) {
 					++$st['i'];
-					$st['cursor']                  = null;
-					$j['progress']['tables_done']  = $st['i'];
+					$st['cursor']                 = null;
+					$j['progress']['tables_done'] = $st['i'];
 					break;
 				}
 			}
@@ -132,8 +140,8 @@ class Archive {
 				throw new \RuntimeException( 'Could not write the zip file (disk full?).' );
 			}
 			Storage::rrmdir( "$dir/db" );
-			$st['zipped']                 = true;
-			$j['report']['zip_bytes']     = filesize( "$dir/backup.zip" );
+			$st['zipped']             = true;
+			$j['report']['zip_bytes'] = filesize( "$dir/backup.zip" );
 			if ( $j['params']['upload_to'] ) {
 				$j['progress']['bytes_total'] = $j['report']['zip_bytes'] * count( (array) $j['params']['upload_to'] );
 				$j['progress']['bytes_done']  = 0;
@@ -149,11 +157,11 @@ class Archive {
 				++$st['up'];
 				continue;
 			}
-			$j['progress']['current'] = 'Uploading to ' . $t['name'];
-			$name                     = sanitize_file_name( wp_parse_url( home_url(), PHP_URL_HOST ) . '-backup-' . $b['id'] . '-' . gmdate( 'Ymd-His', strtotime( $b['created_at'] . ' UTC' ) ) . '.zip' );
-			$up                       = &$st['upload'];
-			$up                       = is_array( $up ) ? $up : array( 'offset' => 0 );
-			$done                     = Offsite::upload( $t, "$dir/backup.zip", $name, $up );
+			$j['progress']['current']    = 'Uploading to ' . $t['name'];
+			$name                        = sanitize_file_name( wp_parse_url( home_url(), PHP_URL_HOST ) . '-backup-' . $b['id'] . '-' . gmdate( 'Ymd-His', strtotime( $b['created_at'] . ' UTC' ) ) . '.zip' );
+			$up                          = &$st['upload'];
+			$up                          = is_array( $up ) ? $up : array( 'offset' => 0 );
+			$done                        = Offsite::upload( $t, "$dir/backup.zip", $name, $up );
 			$j['progress']['bytes_done'] = $st['up'] * $j['report']['zip_bytes'] + (int) $up['offset'];
 			if ( $done ) {
 				$j['report']['uploaded'][] = $t['name'] . ': ' . $name;
@@ -178,7 +186,14 @@ class Archive {
 		$dir = Storage::dir() . '/work/' . $j['params']['upload'];
 		$key = $j['job_key'];
 		$st  = &$j['state'];
-		$st += array( 'phase' => 'download', 'e' => 0, 'tables' => array(), 't' => 0, 'pos' => 0, 'n' => 0 );
+		$st += array(
+			'phase'  => 'download',
+			'e'      => 0,
+			'tables' => array(),
+			't'      => 0,
+			'pos'    => 0,
+			'n'      => 0,
+		);
 
 		if ( 'download' === $st['phase'] ) { // From offsite storage, when the job was started from a remote listing.
 			if ( empty( $j['params']['from'] ) ) {
@@ -212,13 +227,13 @@ class Archive {
 				throw new \RuntimeException( 'This is not a valid zip file.' );
 			}
 			$pwf = "$dir/pw";
-			$pw  = is_file( $pwf ) ? (string) Security::decrypt( (string) file_get_contents( $pwf ) ) : Settings::backup_password(); // phpcs:ignore WordPress.WP.AlternativeFunctions
+			$pw  = is_file( $pwf ) ? (string) Security::decrypt( (string) Files::get_contents( $pwf ) ) : Settings::backup_password();
 			if ( '' !== $pw ) {
 				$zip->setPassword( $pw );
 			}
 			$man = json_decode( (string) $zip->getFromName( 'manifest.json' ), true );
 			if ( ! is_array( $man ) && ( $zip->statName( 'manifest.json' )['encryption_method'] ?? 0 ) ) {
-				is_file( $pwf ) && unlink( $pwf ); // phpcs:ignore WordPress.WP.AlternativeFunctions.unlink_unlink -- plugin-owned path validated by Security::safe_path; WP_Filesystem needs credentials, unavailable in background jobs
+				Files::delete( $pwf );
 				throw new \RuntimeException( 'This backup is encrypted. Enter its password.' ); // Checked before anything is extracted.
 			}
 			if ( ! is_array( $man ) || self::FORMAT !== (int) ( $man['format'] ?? 0 ) || ! is_array( $man['tables'] ?? null ) ) {
@@ -228,11 +243,21 @@ class Archive {
 			$bdir           = Storage::path( 'backup', $key );
 			$roots          = Files::roots();
 			wp_mkdir_p( "$dir/db" );
+			if ( 0 === $st['e'] ) { // Zip bombs: the declared uncompressed size must fit on disk before anything is extracted.
+				$total = 0;
+				for ( $i = 0; $i < $zip->numFiles; $i++ ) {
+					$total += (int) ( $zip->statIndex( $i )['size'] ?? 0 );
+				}
+				$free = Storage::free_space();
+				if ( null !== $free && $total + 64 * MB_IN_BYTES > $free ) {
+					throw new \RuntimeException( 'Not enough free disk space to extract this backup.' );
+				}
+			}
 			for ( ; $st['e'] < $zip->numFiles; $st['e']++ ) {
 				if ( microtime( true ) > $deadline ) {
 					return false;
 				}
-				$name = (string) $zip->getNameIndex( $st['e'] );
+				$name                     = (string) $zip->getNameIndex( $st['e'] );
 				$j['progress']['current'] = $name;
 				if ( preg_match( '#^db/([A-Za-z0-9_$]{1,64})\.(schema\.json|jsonl)$#D', $name, $m ) && isset( $man['tables'][ $m[1] ] ) ) {
 					$to = "$dir/db/{$m[1]}.{$m[2]}";
@@ -248,20 +273,25 @@ class Archive {
 				} else {
 					continue; // Unknown entries are ignored, never extracted.
 				}
-				$in  = $zip->getStream( $name );
-				$out = fopen( $to, 'wb' ); // phpcs:ignore WordPress.WP.AlternativeFunctions
+				$in = $zip->getStream( $name );
+				// Streamed: zip entries can be several GB. $to is inside our storage dir, checked by Security::safe_path above.
+				$out = fopen( $to, 'wb' ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fopen -- streamed extraction (multi-GB entries), validated storage path; WP_Filesystem has no streaming write.
 				if ( ! $in || ! $out ) {
-					throw new \RuntimeException( 'Could not extract ' . sanitize_text_field( $name ) ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- message goes to REST JSON or WP-CLI text; the admin UI renders it as text, so escaping here would corrupt output
+					throw new \RuntimeException( 'Could not extract ' . esc_html( sanitize_text_field( $name ) ) );
 				}
-				stream_copy_to_stream( $in, $out );
-				fclose( $in ); // phpcs:ignore WordPress.WP.AlternativeFunctions
-				fclose( $out ); // phpcs:ignore WordPress.WP.AlternativeFunctions
+				$want   = (int) ( $zip->statName( $name )['size'] ?? 0 );
+				$copied = stream_copy_to_stream( $in, $out, $want + 1 ); // Never more than the entry declares.
+				fclose( $in ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fclose -- closes the zip entry stream opened by ZipArchive::getStream().
+				fclose( $out ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fclose -- closes the streamed extraction target above.
+				if ( $copied !== $want ) {
+					throw new \RuntimeException( 'Could not extract ' . esc_html( sanitize_text_field( $name ) ) . ' (disk full?)' );
+				}
 			}
 			$zip->close();
-			unlink( "$dir/import.zip" ); // phpcs:ignore WordPress.WP.AlternativeFunctions.unlink_unlink -- plugin-owned path validated by Security::safe_path; WP_Filesystem needs credentials, unavailable in background jobs
-			is_file( "$dir/pw" ) && unlink( "$dir/pw" ); // phpcs:ignore WordPress.WP.AlternativeFunctions.unlink_unlink -- plugin-owned path validated by Security::safe_path; WP_Filesystem needs credentials, unavailable in background jobs
-			$st['phase'] = 'db';
-			$st['list']  = array_values(
+			Files::delete( "$dir/import.zip" );
+			Files::delete( "$dir/pw" );
+			$st['phase']                   = 'db';
+			$st['list']                    = array_values(
 				array_filter(
 					array_keys( $man['tables'] ),
 					static function ( $s ) {
@@ -278,27 +308,36 @@ class Archive {
 			global $wpdb;
 			$s      = $st['list'][ $st['t'] ];
 			$table  = Db::key_table( 'b', $key, $s );
-			$schema = json_decode( (string) @file_get_contents( "$dir/db/$s.schema.json" ), true ); // phpcs:ignore
+			$schema = json_decode( (string) Files::get_contents( "$dir/db/$s.schema.json" ), true );
 			if ( ! is_array( $schema ) || ! is_file( "$dir/db/$s.jsonl" ) ) {
-				throw new \RuntimeException( "Table $s is missing from the archive." ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- message goes to REST JSON or WP-CLI text; the admin UI renders it as text, so escaping here would corrupt output
+				throw new \RuntimeException( 'Table ' . esc_html( $s ) . ' is missing from the archive.' );
 			}
 			$schema['suffix'] = $s;
 			if ( 0 === $st['pos'] ) {
-				$wpdb->query( 'DROP TABLE IF EXISTS ' . Db::q( $table ) ); // phpcs:ignore WordPress.DB.PreparedSQL
-				if ( false === $wpdb->query( Db::build_create( $table, $schema ) ) ) { // phpcs:ignore WordPress.DB.PreparedSQL -- built from a validated schema.
-					throw new \RuntimeException( "Could not create table $s from the archive." ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- message goes to REST JSON or WP-CLI text; the admin UI renders it as text, so escaping here would corrupt output
+				// The archive is untrusted: create_table() rebuilds the DDL from whitelisted parts (prepared, safe under any sql_mode).
+				if ( ! Db::create_table( $table, $schema ) ) {
+					Log::add( 'error', 'archive_create_failed', $s . ': ' . substr( $wpdb->last_error, 0, 500 ), $j['id'] );
+					throw new \RuntimeException( 'Could not create table ' . esc_html( $s ) . ' from the archive.' );
 				}
 			}
 			$j['progress']['current'] = 'Table ' . $s;
 			Db::import_session();
 			$cols = array_column( $schema['columns'], 'name' );
-			$fh   = fopen( "$dir/db/$s.jsonl", 'rb' ); // phpcs:ignore WordPress.WP.AlternativeFunctions
+			$fh   = fopen( "$dir/db/$s.jsonl", 'rb' ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fopen -- resumable cursor (fseek/fgets) over a multi-GB row file in our storage dir; WP_Filesystem cannot stream.
+			if ( ! $fh ) {
+				throw new \RuntimeException( 'Table ' . esc_html( $s ) . ' is missing from the archive.' );
+			}
 			fseek( $fh, $st['pos'] );
 			$eof = false;
 			while ( microtime( true ) < $deadline ) {
 				$rows = array();
-				while ( count( $rows ) < 500 && ( $l = fgets( $fh ) ) !== false ) { // phpcs:ignore
+				$l    = fgets( $fh );
+				while ( false !== $l ) {
 					$rows[] = json_decode( $l, true );
+					if ( count( $rows ) >= 500 ) {
+						break;
+					}
+					$l = fgets( $fh );
 				}
 				Db::insert_rows( $table, $cols, $rows );
 				$st['pos']                  = ftell( $fh );
@@ -309,13 +348,17 @@ class Archive {
 					break;
 				}
 			}
-			fclose( $fh ); // phpcs:ignore WordPress.WP.AlternativeFunctions
+			fclose( $fh ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fclose -- closes the cursor stream above.
 			if ( $eof ) {
-				$want                  = (int) ( $st['manifest']['tables'][ $s ] ?? -1 );
-				$st['tables'][ $s ]    = array( 'live' => $wpdb->prefix . $s, 'backup' => $table, 'rows' => Db::count( $table ) );
-				$st['ok'][ $s ]        = $st['tables'][ $s ]['rows'] === $want;
-				$st['pos']             = 0;
-				$st['n']               = 0;
+				$want               = (int) ( $st['manifest']['tables'][ $s ] ?? -1 );
+				$st['tables'][ $s ] = array(
+					'live'   => $wpdb->prefix . $s,
+					'backup' => $table,
+					'rows'   => Db::count( $table ),
+				);
+				$st['ok'][ $s ]     = $st['tables'][ $s ]['rows'] === $want;
+				$st['pos']          = 0;
+				$st['n']            = 0;
 				++$st['t'];
 				$j['progress']['tables_done'] = $st['t'];
 			}

@@ -20,7 +20,11 @@ class Updater {
 		if ( ! is_array( $c ) ) {
 			$r = wp_remote_get(
 				'https://api.github.com/repos/' . self::REPO . '/releases/latest',
-				array( 'timeout' => 10, 'user-agent' => 'SiteCourier/' . SITECOURIER_VERSION, 'headers' => array( 'Accept' => 'application/vnd.github+json' ) )
+				array(
+					'timeout'    => 10,
+					'user-agent' => 'SiteCourier/' . SITECOURIER_VERSION,
+					'headers'    => array( 'Accept' => 'application/vnd.github+json' ),
+				)
 			);
 			$j = ! is_wp_error( $r ) && 200 === (int) wp_remote_retrieve_response_code( $r ) ? json_decode( wp_remote_retrieve_body( $r ), true ) : null;
 			$c = array( 'release' => is_array( $j ) ? $j : null );

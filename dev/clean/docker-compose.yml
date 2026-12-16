@@ -1,0 +1,20 @@
+# Throwaway clean-install project for tests/e2e/activation.sh. Run with `-p sc-clean-<tag>`; never shares state with dev/docker-compose.yml.
+services:
+  db:
+    image: mariadb:10.11
+    environment:
+      MARIADB_ROOT_PASSWORD: root
+      MARIADB_DATABASE: wp
+      MARIADB_USER: wp
+      MARIADB_PASSWORD: wp
+  wp:
+    image: wordpress:${PHP_TAG:-php8.1-apache}
+    depends_on:
+      - db
+    ports:
+      - "127.0.0.1::80"
+    environment:
+      WORDPRESS_DB_HOST: db
+      WORDPRESS_DB_NAME: wp
+      WORDPRESS_DB_USER: wp
+      WORDPRESS_DB_PASSWORD: wp

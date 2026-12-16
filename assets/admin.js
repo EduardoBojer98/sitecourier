@@ -177,6 +177,9 @@
 	};
 	const label = (s) => (Object.prototype.hasOwnProperty.call(LABELS, s) ? LABELS[s] : String(s || '').replace(/_/g, ' ').replace(/^./, (c) => c.toUpperCase()));
 	const badge = (text, kind) => h('span', { class: 'sf-badge sf-badge--' + (kind || KIND[text] || 'neutral') }, h('span', { class: 'sf-dot', 'aria-hidden': 'true' }), label(text));
+	/* System check: `level` is ok|warning|error (older servers only send `ok`). */
+	const checkLevel = (c) => c.level || (c.ok ? 'ok' : 'error');
+	const checkBadge = (c) => badge({ ok: 'ok', warning: 'warning', error: 'failed' }[checkLevel(c)]);
 	const typeBadge = (t) => h('span', { class: 'sf-badge sf-badge--type sf-badge--' + (t === 'production' ? 'danger' : t === 'staging' ? 'warn' : 'neutral') }, label(t || 'custom'));
 	const btn = (text, o) => h('button', Object.assign({ type: 'button', class: 'sf-btn' + (o && o.kind ? ' sf-btn--' + o.kind : '') }, o && o.attrs), text);
 	const link = (text, href, kind) => h('a', { class: 'sf-btn' + (kind ? ' sf-btn--' + kind : ''), href }, text);
@@ -261,7 +264,7 @@
 				card(__('Recent errors', 'sitecourier'), s.errors.length ? h('ul', { class: 'sf-list' }, s.errors.map((l) => h('li', null, badge('error'), ' ', l.message, ' ', h('span', { class: 'sf-muted' }, when(l.created_at))))) : h('p', { class: 'sf-muted' }, __('No errors. Good.', 'sitecourier'))),
 				card(__('Backups', 'sitecourier'), latest ? h('div', null, h('p', null, __('Latest: ', 'sitecourier'), h('strong', null, latest.label || sprintf(/* translators: %s: backup ID */ __('Backup #%s', 'sitecourier'), latest.id)), ' ', when(latest.created_at), ' ', badge(latest.verified ? 'verified' : 'pending', latest.verified ? 'success' : 'warn')), link(__('All backups', 'sitecourier'), '#/backups')) : empty(__('No backups yet.', 'sitecourier'), link(__('Create backup', 'sitecourier'), '#/backups', 'primary'))),
 				card(__('Profiles', 'sitecourier'), h('p', null, frag(/* translators: %s: number of profiles */ _n('%s saved migration profile.', '%s saved migration profiles.', s.profiles, 'sitecourier'), h('strong', null, String(s.profiles))), ' '), link(__('Manage profiles', 'sitecourier'), '#/profiles')),
-				card(__('System checks', 'sitecourier'), h('ul', { class: 'sf-list' }, s.checks.map((c) => h('li', null, badge(c.ok ? 'ok' : 'failed', c.ok ? 'success' : 'danger'), ' ', c.label, !c.ok && c.help ? h('div', { class: 'sf-help' }, c.help) : null))),
+				card(__('System checks', 'sitecourier'), h('ul', { class: 'sf-list' }, s.checks.map((c) => h('li', null, checkBadge(c), ' ', c.label, checkLevel(c) !== 'ok' && c.help ? h('div', { class: 'sf-help' }, c.help) : null))),
 					h('p', { class: 'sf-muted' }, __('Free disk space: ', 'sitecourier'), s.free_space === null ? __('not reported by host', 'sitecourier') : bytes(s.free_space)))));
 	}
 
@@ -965,7 +968,7 @@
 		const rowsOf = (o) => Object.keys(o || {}).map((k) => tr(k, h('span', { class: 'sf-break' }, fmt(o[k]))));
 		return page(__('Diagnostics', 'sitecourier'), __('Share this report with support. It contains no secrets.', 'sitecourier'),
 			h('div', { class: 'sf-actions' }, btn(__('Copy report', 'sitecourier'), { kind: 'primary', attrs: { onclick: onclickRun(async () => { await copyText(JSON.stringify(d, null, 2)); toast(__('Report copied.', 'sitecourier'), 'success'); }) } })),
-			card(__('Checks', 'sitecourier'), table([__('Check', 'sitecourier'), __('Result', 'sitecourier'), __('Notes', 'sitecourier')], d.checks.map((c) => tr(c.label, badge(c.ok ? 'ok' : 'failed', c.ok ? 'success' : 'danger'), c.help || '')))),
+			card(__('Checks', 'sitecourier'), table([__('Check', 'sitecourier'), __('Result', 'sitecourier'), __('Notes', 'sitecourier')], d.checks.map((c) => tr(c.label, checkBadge(c), c.help || '')))),
 			card(__('Environment', 'sitecourier'), table([__('Key', 'sitecourier'), __('Value', 'sitecourier')], rowsOf(d.info))), card(__('Job runner', 'sitecourier'), table([__('Key', 'sitecourier'), __('Value', 'sitecourier')], rowsOf(d.budget).concat([tr(__('Next cron tick', 'sitecourier'), when(d.cron_next)), tr(__('Storage folder', 'sitecourier'), d.storage)]))),
 			card(__('Allowed insecure hosts', 'sitecourier'), (d.allowed_hosts || []).length ? h('ul', { class: 'sf-list sf-mono' }, d.allowed_hosts.map((x) => h('li', null, x))) : h('p', { class: 'sf-muted' }, __('None. Only HTTPS peers are allowed.', 'sitecourier'))));
 	}

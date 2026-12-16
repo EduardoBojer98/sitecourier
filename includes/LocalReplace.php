@@ -43,7 +43,15 @@ class LocalReplace {
 			$info = Db::tables();
 			$all  = array_keys( $info );
 			$want = null === $p['tables'] ? $all : array_values( array_intersect( $p['tables'], $all ) );
-			$st   = array( 'init' => true, 'tables' => array(), 'ti' => 0, 'cursor' => null, 'map' => array(), 'stats' => array(), 'phase' => 'replace' );
+			$st   = array(
+				'init'   => true,
+				'tables' => array(),
+				'ti'     => 0,
+				'cursor' => null,
+				'map'    => array(),
+				'stats'  => array(),
+				'phase'  => 'replace',
+			);
 			$rows = 0;
 			foreach ( $want as $s ) {
 				$sch = self::schema( $s );
@@ -57,8 +65,22 @@ class LocalReplace {
 					$rows          += Db::count( $GLOBALS['wpdb']->prefix . $s );
 				}
 			}
-			$j['report']   = array_merge( $j['report'], array( 'replacements_made' => 0, 'rows_changed' => 0 ) );
-			$j['progress'] = array_merge( $j['progress'], array( 'tables_total' => count( $st['tables'] ), 'tables_done' => 0, 'rows_total' => $rows, 'rows_done' => 0 ) );
+			$j['report']   = array_merge(
+				$j['report'],
+				array(
+					'replacements_made' => 0,
+					'rows_changed'      => 0,
+				)
+			);
+			$j['progress'] = array_merge(
+				$j['progress'],
+				array(
+					'tables_total' => count( $st['tables'] ),
+					'tables_done'  => 0,
+					'rows_total'   => $rows,
+					'rows_done'    => 0,
+				)
+			);
 			if ( ! $st['tables'] ) {
 				$j['report']['warnings'][] = 'No table with text columns to search.';
 				return true;
@@ -75,7 +97,11 @@ class LocalReplace {
 		if ( $st['ti'] < count( $st['tables'] ) ) {
 			$s = $st['tables'][ $st['ti'] ];
 			if ( null === $st['cursor'] ) {
-				$st['map'][ $s ] = array( 'live' => $GLOBALS['wpdb']->prefix . $s, 'backup' => Db::key_table( 'b', $j['job_key'], $s ), 'rows' => Db::count( $GLOBALS['wpdb']->prefix . $s ) );
+				$st['map'][ $s ] = array(
+					'live'   => $GLOBALS['wpdb']->prefix . $s,
+					'backup' => Db::key_table( 'b', $j['job_key'], $s ),
+					'rows'   => Db::count( $GLOBALS['wpdb']->prefix . $s ),
+				);
 			}
 			$r = Db::copy_page( $s, $j['job_key'], $st['cursor'], 2000 );
 			if ( true === $r ) {
@@ -94,14 +120,14 @@ class LocalReplace {
 				$j['report']['warnings'][] = "Table $s changed while it was being copied.";
 			}
 		}
-		$id                          = Backups::record( $j['job_key'], 'pre-replace', $j['params']['label'] ?: 'Before find & replace', $st['map'], $verified );
-		$j['report']['backup_id']    = $id;
+		$id                             = Backups::record( $j['job_key'], 'pre-replace', $j['params']['label'] ?: 'Before find & replace', $st['map'], $verified );
+		$j['report']['backup_id']       = $id;
 		$j['report']['backup_verified'] = $verified;
 		Backups::prune();
-		$st['phase']                 = 'replace';
-		$st['ti']                    = 0;
+		$st['phase']                  = 'replace';
+		$st['ti']                     = 0;
 		$j['progress']['tables_done'] = 0;
-		$j['stage']                  = 'replacing';
+		$j['stage']                   = 'replacing';
 		return false;
 	}
 
@@ -121,7 +147,14 @@ class LocalReplace {
 		$n      = 0;
 		$page   = Db::rows( $sch, $st['cursor'], self::PAGE );
 		$all    = array_column( $sch['columns'], 'name' );
-		$t      = $st['stats'][ $s ] ?? array( 'table' => $s, 'rows_sampled' => 0, 'rows_changed' => 0, 'cells' => 0, 'replacements' => 0, 'examples' => array() );
+		$t      = $st['stats'][ $s ] ?? array(
+			'table'        => $s,
+			'rows_sampled' => 0,
+			'rows_changed' => 0,
+			'cells'        => 0,
+			'replacements' => 0,
+			'examples'     => array(),
+		);
 		$before = $j; // Restored if the page fails, so the saved cursor never moves past rows that were rolled back.
 		$bstate = $st; // Value copy: $before['state'] shares the reference $st points to.
 		$real   = ! $j['dry_run'];
@@ -140,7 +173,11 @@ class LocalReplace {
 						$set[ $name ] = $new;
 						if ( count( $t['examples'] ) < 3 ) {
 							$at              = max( 0, strspn( $r[ $i ] ^ $new, "\0" ) - 40 );
-							$t['examples'][] = array( 'column' => $name, 'before' => substr( $r[ $i ], $at, 160 ), 'after' => substr( $new, $at, 160 ) );
+							$t['examples'][] = array(
+								'column' => $name,
+								'before' => substr( $r[ $i ], $at, 160 ),
+								'after'  => substr( $new, $at, 160 ),
+							);
 						}
 					}
 				}
@@ -156,16 +193,17 @@ class LocalReplace {
 						$where[ $col ] = Db::decode_value( $r[ array_search( $col, $all, true ) ] );
 					}
 					if ( false === $wpdb->update( $wpdb->prefix . $s, $set, $where ) ) {
-						throw new \RuntimeException( "Updating table $s failed; this page was not applied." );
+						/* translators: %s: table name */
+						throw new \RuntimeException( sprintf( esc_html__( 'Updating table %s failed; this page was not applied.', 'sitecourier' ), esc_html( $s ) ) );
 					}
 					do_action( 'sitecourier_replace_row', $s, $where ); // Test hook.
 				}
 			}
-			$t['replacements']         += $n;
-			$st['stats'][ $s ]          = $t;
-			$st['cursor']               = $page['cursor'];
+			$t['replacements']          += $n;
+			$st['stats'][ $s ]           = $t;
+			$st['cursor']                = $page['cursor'];
 			$j['progress']['rows_done'] += count( $page['rows'] );
-			$j['progress']['current']   = 'Table ' . $s;
+			$j['progress']['current']    = 'Table ' . $s;
 			if ( $rep->skipped ) {
 				$j['report']['serialized_skipped'] = ( $j['report']['serialized_skipped'] ?? 0 ) + $rep->skipped;
 			}

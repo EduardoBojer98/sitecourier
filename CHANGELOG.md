@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.3.2 — 2026-12-15
+WordPress.org review fixes (review of 0.3.1).
+- Boot: nothing runs on `plugins_loaded` except hook registration. Schema upgrades run on `init`; cron events are created on activation and re-added only on wp-admin page loads. The cron interval label is translated only after `init`, so no "translation loaded too early" notice.
+- Requirements: too old PHP (< 7.4) or WordPress (< 6.2), a missing OpenSSL/JSON extension or multisite now show an admin notice and load nothing, instead of a fatal error or `wp_die()` on activation. A missing ZipArchive or an unwritable storage folder show a warning.
+- Admin CSS and JS load only on the SiteCourier screen (`admin_enqueue_scripts` with the screen's hook suffix).
+- HTTP: every outbound request goes through the WordPress HTTP API. Single peer calls use `wp_safe_remote_post()`; parallel calls use core's Requests library (`Requests::request_multiple`). The DNS pin to the address that passed the SSRF check is kept by setting `CURLOPT_RESOLVE` on WordPress's own cURL handle (`http_api_curl`). A server without PHP cURL now refuses calls to sites outside `SITECOURIER_ALLOWED_HOSTS` with a clear message instead of connecting unpinned. Replies are capped at 16 MB.
+- WebDAV uploads stream from the file through `wp_remote_request()` (memory stays flat for multi-GB backups); offsite responses are size-capped.
+- Files: reads, writes, moves and deletes go through `WP_Filesystem` / `wp_delete_file()`. Streams remain only where a multi-GB file is read or written in pieces, each documented.
+- Storage check fails closed: the folder counts as protected only on 401/403/404/410 without a redirect; anything else is "unknown" and shown as a warning. The cached result is tied to the folder path.
+- Security: table definitions from backup archives and peers are rebuilt from whitelisted parts and run through `$wpdb->prepare()` (`%i`, `%d`, `%s`). Enum/set values with backslashes, control characters, oversize lists, generated columns, unknown types, engines, collations and foreign-key actions are refused. Safe under any `sql_mode`.
+- Security: every query with a variable is prepared, including `RENAME TABLE`, `CREATE TABLE … LIKE`, `DROP TABLE` and all `SELECT`/`DELETE`/`INSERT` statements with table names (`%i`).
+- Security: an archive is refused before extraction when its declared size does not fit on the disk; an entry larger than it declares is refused.
+- REST: routes that read parameters declare `args` with sanitize/validate callbacks; responses send headers through `WP_REST_Server`.
+- Uninstall also removes site transients and cron events.
+- i18n: remaining user-facing strings are translatable; exception messages are escaped.
+- Tests: new `tests/e2e/ddl.php`, `http.php`, `webdav.sh`, `archive_attacks.php`, `activation.sh` (clean WordPress + WooCommerce, PHP 7.4–8.4), `probe.sh`; unit test `StorageProbeTest`.
+
 ## 0.3.1 — 2026-12-14
 WordPress.org review fixes.
 - Storage moved from `wp-content/` to the uploads folder (`wp_upload_dir()`), keeping its random name; filter `sitecourier_storage_base` to move it. Existing folders are moved on first use; if the host refuses, the old location keeps working.

@@ -1,6 +1,8 @@
 <?php
 namespace SiteCourier;
 
+defined( 'ABSPATH' ) || exit;
+
 /**
  * Literal search/replace that is safe for PHP-serialized data.
  *
@@ -200,7 +202,7 @@ class Replacer {
 	/** At X:<len>:"<bytes>" ; leaves $pos right after the closing quote. */
 	private function read_string( $s, &$pos ) {
 		$pos += 2;
-		$len = $this->read_int( $s, $pos );
+		$len  = $this->read_int( $s, $pos );
 		if ( null === $len || '"' !== ( $s[ $pos ] ?? '' ) || '"' !== ( $s[ $pos + 1 + $len ] ?? '' ) ) {
 			return null;
 		}

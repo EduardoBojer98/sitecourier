@@ -44,12 +44,12 @@ class Backups {
 
 	public static function by_key( $key ) {
 		global $wpdb;
-		return self::decode( $wpdb->get_row( $wpdb->prepare( 'SELECT * FROM ' . self::t() . ' WHERE job_key = %s', $key ), ARRAY_A ) ); // phpcs:ignore WordPress.DB.PreparedSQL
+		return self::decode( $wpdb->get_row( $wpdb->prepare( 'SELECT * FROM %i WHERE job_key = %s', self::t(), $key ), ARRAY_A ) );
 	}
 
 	public static function get( $id ) {
 		global $wpdb;
-		return self::decode( $wpdb->get_row( $wpdb->prepare( 'SELECT * FROM ' . self::t() . ' WHERE id = %d', $id ), ARRAY_A ) ); // phpcs:ignore WordPress.DB.PreparedSQL
+		return self::decode( $wpdb->get_row( $wpdb->prepare( 'SELECT * FROM %i WHERE id = %d', self::t(), $id ), ARRAY_A ) );
 	}
 
 	private static function decode( $r ) {
@@ -64,7 +64,7 @@ class Backups {
 
 	public static function all() {
 		global $wpdb;
-		return array_map( array( __CLASS__, 'decode' ), $wpdb->get_results( 'SELECT * FROM ' . self::t() . ' ORDER BY id DESC LIMIT 200', ARRAY_A ) ); // phpcs:ignore WordPress.DB.PreparedSQL
+		return array_map( array( __CLASS__, 'decode' ), $wpdb->get_results( $wpdb->prepare( 'SELECT * FROM %i ORDER BY id DESC LIMIT 200', self::t() ), ARRAY_A ) );
 	}
 
 	/** Re-check that backup tables still hold the recorded row counts and files exist. */
@@ -91,22 +91,29 @@ class Backups {
 		global $wpdb;
 		$b = self::get( $id );
 		if ( ! $b || ! in_array( $b['status'], array( 'available', 'restoring' ), true ) ) {
-			throw new \RuntimeException( 'Backup not available.' );
+			throw new \RuntimeException( esc_html__( 'Backup not available.', 'sitecourier' ) );
 		}
 		$new = $b['files']['restore_key'] ?? null;
 		if ( 'available' === $b['status'] ) {
-			$new                         = strtolower( wp_generate_password( 6, false ) );
-			$tables                      = array();
-			$b['files']['restore_key']   = $new;
+			$new                       = strtolower( wp_generate_password( 6, false ) );
+			$tables                    = array();
+			$b['files']['restore_key'] = $new;
 			if ( array_filter( array_column( (array) $b['tables'], 'backup' ) ) ) {
 				$tables = Db::restore( $b['tables'], $new ); // Atomic; throws (status stays "available") if it cannot restore.
 			}
-			$wpdb->update( self::t(), array( 'status' => 'restoring', 'files' => wp_json_encode( $b['files'] ) ), array( 'id' => $id ) );
+			$wpdb->update(
+				self::t(),
+				array(
+					'status' => 'restoring',
+					'files'  => wp_json_encode( $b['files'] ),
+				),
+				array( 'id' => $id )
+			);
 			self::record( $new, 'pre-restore', sprintf( 'Before restoring backup #%d', $id ), $tables, true );
 			Log::add( 'warning', 'backup_restore_started', sprintf( 'Restoring backup #%d; current state saved as a new backup.', $id ) );
 		}
 		if ( ! Security::is_job_key( $new ) ) {
-			throw new \RuntimeException( 'Corrupt restore state.' );
+			throw new \RuntimeException( esc_html__( 'Corrupt restore state.', 'sitecourier' ) );
 		}
 		if ( ! Files::restore( $b['job_key'], $new, $deadline ) ) {
 			return array( 'done' => false );
@@ -133,8 +140,8 @@ class Backups {
 
 	/** Keep the newest N available backups; never remove the newest verified one, nor any younger than $min_age seconds. */
 	public static function prune( $min_age = 0 ) {
-		$keep  = max( 1, (int) Settings::get( 'backup_retention' ) );
-		$avail = array_values(
+		$keep            = max( 1, (int) Settings::get( 'backup_retention' ) );
+		$avail           = array_values(
 			array_filter(
 				self::all(),
 				static function ( $b ) {

@@ -4,7 +4,7 @@ Tags: migration, backup, staging, clone, wp-cli
 Requires at least: 6.2
 Tested up to: 7.2
 Requires PHP: 7.4
-Stable tag: 0.3.1
+Stable tag: 0.3.2
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -179,6 +179,13 @@ Yes: `wp sitecourier` runs migrations, find and replace and more.
 
 == Changelog ==
 
+= 0.3.2 =
+* Faster, quieter startup: nothing runs while plugins load; requirement problems (old PHP or WordPress, missing PHP extensions, multisite) show an admin notice instead of an error.
+* All connections to other sites and to offsite storage use the WordPress HTTP API. Connections stay pinned to the checked IP address; a server without PHP cURL refuses unpinned connections with a clear message. WebDAV uploads stream large backups with flat memory use.
+* Hardened backup imports: table definitions are rebuilt from a whitelist and every database query is prepared; archives that would not fit on the disk are refused before extraction.
+* The storage folder check reports "unknown" (a warning) unless the folder is clearly protected.
+* Admin styles and scripts load only on the SiteCourier screen. Uninstall also removes cached update checks.
+
 = 0.3.1 =
 * Storage moved into the uploads folder (still under a random name); existing backups move with it. Developers can move it outside the web root with the `sitecourier_storage_base` filter.
 * Files in staging and file backups are stored under encoded names with a non-executable `.sc` extension; backups made with 0.3.0 are renamed in the background after the update. The storage folder's `index.php` is now empty.
@@ -209,6 +216,9 @@ Yes: `wp sitecourier` runs migrations, find and replace and more.
 * First pre-release: pairing, push, pull and clone, atomic table swap, verified backups and rollback, dry run, profiles and schedules, content sync, WP-CLI.
 
 == Upgrade Notice ==
+
+= 0.3.2 =
+Security hardening of backup imports and database queries; all connections use the WordPress HTTP API. PHP cURL is now required to connect to sites outside SITECOURIER_ALLOWED_HOSTS. Update both connected sites.
 
 = 0.3.1 =
 Security hardening: storage folder moved into uploads with non-executable file names, stricter table isolation and an HTTP check of the storage folder. Update both connected sites.

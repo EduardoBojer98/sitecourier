@@ -89,7 +89,7 @@ class RemoteApi {
 			return self::err( 'revoked', 'This connection was revoked.', 401 );
 		}
 		global $wpdb;
-		$fresh = $wpdb->query( $wpdb->prepare( 'INSERT IGNORE INTO ' . Schema::table( 'nonces' ) . ' (key_id, nonce, expires) VALUES (%s, %s, %d)', $key, $nonce, time() + 2 * Security::SIG_WINDOW ) ); // phpcs:ignore WordPress.DB.PreparedSQL
+		$fresh = $wpdb->query( $wpdb->prepare( 'INSERT IGNORE INTO %i (key_id, nonce, expires) VALUES (%s, %s, %d)', Schema::table( 'nonces' ), $key, $nonce, time() + 2 * Security::SIG_WINDOW ) );
 		if ( 1 !== $fresh ) {
 			return self::err( 'replay', 'Duplicate request rejected.', 401 );
 		}
@@ -115,7 +115,7 @@ class RemoteApi {
 		}
 		$raw = $r->get_body();
 		if ( '1' === $r->get_header( 'x-sitecourier-gzip' ) ) { // Compressed by a peer that saw our 'gzip' feature; signature covered the wire bytes.
-			$raw = function_exists( 'gzdecode' ) ? @gzdecode( $raw, 64 * MB_IN_BYTES ) : false; // phpcs:ignore WordPress.PHP.NoSilencedErrors
+			$raw = function_exists( 'gzdecode' ) ? @gzdecode( $raw, 64 * MB_IN_BYTES ) : false; // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged -- malformed gzip from a peer raises E_WARNING; the false return is handled right below.
 			if ( false === $raw ) {
 				return self::err( 'invalid', 'Could not decompress the request.', 400 );
 			}
@@ -125,9 +125,9 @@ class RemoteApi {
 			wp_raise_memory_limit( 'admin' );
 			return Ops::run( (string) $r->get_param( 'op' ), is_array( $args ) ? $args : array(), self::$env );
 		} catch ( \InvalidArgumentException $e ) {
-			return self::err( 'invalid', $e->getMessage(), 400 );
+			return self::err( 'invalid', wp_specialchars_decode( $e->getMessage(), ENT_QUOTES ), 400 );
 		} catch ( \RuntimeException $e ) {
-			return self::err( 'failed', $e->getMessage(), 500 );
+			return self::err( 'failed', wp_specialchars_decode( $e->getMessage(), ENT_QUOTES ), 500 );
 		} catch ( \Throwable $e ) {
 			Log::add( 'error', 'remote_op_error', 'Internal error in remote operation ' . sanitize_key( $r->get_param( 'op' ) ) . '.' );
 			return self::err( 'internal', 'Internal error on the other site.', 500 );
@@ -139,23 +139,23 @@ class RemoteApi {
 		if ( $served || ! self::$reply || 0 !== strpos( (string) $request->get_route(), '/sitecourier/v1/remote/' ) ) {
 			return $served;
 		}
-		$body = wp_json_encode( $server->response_to_data( $result, false ) );
+		$body                   = wp_json_encode( $server->response_to_data( $result, false ) );
 		list( $secret, $nonce ) = self::$reply;
 		self::$reply            = null;
-		header( 'X-SiteCourier-Sig: ' . hash_hmac( 'sha256', "response\n" . $nonce . "\n" . hash( 'sha256', $body ), $secret ) );
-		$accept = isset( $_SERVER['HTTP_ACCEPT_ENCODING'] ) ? (string) $_SERVER['HTTP_ACCEPT_ENCODING'] : ''; // phpcs:ignore WordPress.Security.ValidatedSanitizedInput
+		$server->send_header( 'X-SiteCourier-Sig', hash_hmac( 'sha256', "response\n" . $nonce . "\n" . hash( 'sha256', $body ), $secret ) );
+		$accept = (string) $request->get_header( 'accept_encoding' );
 		if ( strlen( $body ) > 2048 && false !== stripos( $accept, 'gzip' ) && function_exists( 'gzencode' ) && ! ini_get( 'zlib.output_compression' ) && ! headers_sent() ) {
-			header( 'Content-Encoding: gzip' ); // The signature covers the uncompressed body the client sees after decoding.
-			header( 'Vary: Accept-Encoding' );
+			$server->send_header( 'Content-Encoding', 'gzip' ); // The signature covers the uncompressed body the client sees after decoding.
+			$server->send_header( 'Vary', 'Accept-Encoding' );
 			$body = gzencode( $body, 3 );
 		}
-		echo $body; // phpcs:ignore WordPress.Security.EscapeOutput -- JSON API response.
+		echo $body; // phpcs:ignore WordPress.Security.EscapeOutput -- the signed JSON body must reach the peer byte for byte (the signature covers it), so it cannot be re-encoded or escaped; this is how WP_REST_Server itself serves JSON.
 		return true;
 	}
 
 	/** Daily: forget expired nonces. */
 	public static function purge_nonces() {
 		global $wpdb;
-		$wpdb->query( $wpdb->prepare( 'DELETE FROM ' . Schema::table( 'nonces' ) . ' WHERE expires < %d', time() ) ); // phpcs:ignore WordPress.DB.PreparedSQL
+		$wpdb->query( $wpdb->prepare( 'DELETE FROM %i WHERE expires < %d', Schema::table( 'nonces' ), time() ) );
 	}
 }

@@ -19,17 +19,17 @@ class Connections {
 
 	public static function get( $id ) {
 		global $wpdb;
-		return $wpdb->get_row( $wpdb->prepare( 'SELECT * FROM ' . self::t() . ' WHERE id = %d', $id ), ARRAY_A ); // phpcs:ignore WordPress.DB.PreparedSQL
+		return $wpdb->get_row( $wpdb->prepare( 'SELECT * FROM %i WHERE id = %d', self::t(), $id ), ARRAY_A );
 	}
 
 	public static function find( $uuid, $direction ) {
 		global $wpdb;
-		return $wpdb->get_row( $wpdb->prepare( 'SELECT * FROM ' . self::t() . ' WHERE env_uuid = %s AND direction = %s', $uuid, $direction ), ARRAY_A ); // phpcs:ignore WordPress.DB.PreparedSQL
+		return $wpdb->get_row( $wpdb->prepare( 'SELECT * FROM %i WHERE env_uuid = %s AND direction = %s', self::t(), $uuid, $direction ), ARRAY_A );
 	}
 
 	public static function all() {
 		global $wpdb;
-		return array_map( array( __CLASS__, 'public_row' ), $wpdb->get_results( 'SELECT * FROM ' . self::t() . ' ORDER BY client, project, name', ARRAY_A ) ); // phpcs:ignore WordPress.DB.PreparedSQL
+		return array_map( array( __CLASS__, 'public_row' ), $wpdb->get_results( $wpdb->prepare( 'SELECT * FROM %i ORDER BY client, project, name', self::t() ), ARRAY_A ) );
 	}
 
 	/** Row safe to send to the browser: never includes the secret. */
@@ -74,7 +74,21 @@ class Connections {
 		);
 		Log::add( 'info', 'pairing_code_created', 'Connection key generated (scopes: ' . implode( ', ', $scopes ) . ').' );
 		return array(
-			'connection' => 'sf1.' . rtrim( strtr( base64_encode( wp_json_encode( array( 'u' => home_url(), 'c' => $code ) ) ), '+/', '-_' ), '=' ),
+			'connection' => 'sf1.' . rtrim(
+				strtr(
+					base64_encode(
+						wp_json_encode(
+							array(
+								'u' => home_url(),
+								'c' => $code,
+							)
+						)
+					),
+					'+/',
+					'-_'
+				),
+				'='
+			),
 			'expires'    => time() + self::CODE_TTL,
 			'scopes'     => $scopes,
 		);
@@ -91,9 +105,9 @@ class Connections {
 	 */
 	public static function accept_pair( array $b, $ip ) {
 		global $wpdb;
-		$fail = new \WP_Error( 'sitecourier_pair', 'Pairing failed. Generate a new connection key and try again.', array( 'status' => 403 ) );
+		$fail = new \WP_Error( 'sitecourier_pair', __( 'Pairing failed. Generate a new connection key and try again.', 'sitecourier' ), array( 'status' => 403 ) );
 		if ( ! Security::rate_ok( 'pair-ip:' . $ip, 10, 900 ) || ! Security::rate_ok( 'pair-all', 60, 900 ) ) {
-			return new \WP_Error( 'sitecourier_rate', 'Too many attempts.', array( 'status' => 429 ) );
+			return new \WP_Error( 'sitecourier_rate', __( 'Too many attempts.', 'sitecourier' ), array( 'status' => 429 ) );
 		}
 		$p = get_option( 'sitecourier_pairing' );
 		if ( ! is_array( $p ) || empty( $p['hash'] ) || time() > (int) $p['expires'] ) {
@@ -179,7 +193,7 @@ class Connections {
 				null
 			);
 		} catch ( \Exception $e ) {
-			return new \WP_Error( 'sitecourier_conn', $e->getMessage() );
+			return new \WP_Error( 'sitecourier_conn', wp_specialchars_decode( $e->getMessage(), ENT_QUOTES ) );
 		}
 		if ( ! Security::is_uuid( $r['env_id'] ?? null ) ) {
 			return new \WP_Error( 'sitecourier_conn', __( 'The other site sent an invalid reply.', 'sitecourier' ) );
@@ -215,9 +229,12 @@ class Connections {
 			$info = RemoteClient::call( $env, 'info', array() );
 		} catch ( RemoteError $e ) {
 			if ( 'pending' === $e->remote_code ) {
-				return array( 'status' => 'pending', 'message' => __( 'Waiting for approval on the other site.', 'sitecourier' ) );
+				return array(
+					'status'  => 'pending',
+					'message' => __( 'Waiting for approval on the other site.', 'sitecourier' ),
+				);
 			}
-			return new \WP_Error( 'sitecourier_ping', $e->getMessage() );
+			return new \WP_Error( 'sitecourier_ping', wp_specialchars_decode( $e->getMessage(), ENT_QUOTES ) );
 		}
 		$wpdb->update(
 			self::t(),
@@ -228,7 +245,10 @@ class Connections {
 			),
 			array( 'id' => $id )
 		);
-		return array( 'status' => 'active', 'info' => $info );
+		return array(
+			'status' => 'active',
+			'info'   => $info,
+		);
 	}
 
 	public static function set_status( $id, $status ) {
@@ -255,7 +275,8 @@ class Connections {
 		if ( 'outgoing' === $env['direction'] && 'active' === $env['status'] ) {
 			try {
 				RemoteClient::call( $env, 'disconnect', array() );
-			} catch ( \Exception $e ) { // phpcs:ignore Generic.CodeAnalysis.EmptyStatement -- local revoke still applies.
+			} catch ( \Exception $e ) {
+				Log::add( 'warning', 'revoke_remote_failed', 'The other site could not be told about the revoke; it is revoked here anyway: ' . wp_specialchars_decode( $e->getMessage(), ENT_QUOTES ) );
 			}
 		}
 		self::set_status( $id, 'revoked' );
