@@ -8,9 +8,9 @@ Everything below was run on the final 0.3.2 code. Raw output is kept in the work
 | Suite | Command | What it proves | Result |
 |---|---|---|---|
 | DDL builder | `dev/wp a eval-file …/tests/e2e/ddl.php` | Hostile archive/peer schemas, run under the default `sql_mode` and under `NO_BACKSLASH_ESCAPES`, are all refused, and no extra table or statement runs. The payloads cover: the reported `\'` enum, backslashes, NUL and newline, a 2000-value enum, a 65-value set, trailing garbage, backtick/comment/`;` in names, charset clauses, generated columns, default injection and bad index names. Legitimate types are kept exactly: unicode, doubled quotes, unsigned zerofill and decimal. Real core tables round-trip with identical columns and indexes. 0.3.1 failed 5 of these checks | **56/56** |
-| Hostile archives | `dev/wp a eval-file …/tests/e2e/archive_attacks.php` | Through the real import job: traversal and absolute paths are skipped and nothing is written outside the backup. A symlink entry becomes a plain file. `.php` and `.htaccess` are stored non-executable. The injected schema fails with no new table. An entry bigger than it declares is refused, after at most declared+1 bytes are written. A declared size over the free disk is refused before extraction | **18/18** |
+| Hostile archives | `dev/wp a eval-file …/tests/e2e/archive_attacks.php` | Through the real import job: traversal and absolute paths are skipped and nothing is written outside the backup. A symlink entry becomes a plain file. `.php` and `.htaccess` are stored non-executable. The injected schema fails with no new table. An entry bigger than it declares is refused, after at most declared+1 bytes are written. A declared size over the free disk is refused before extraction. A file never replaces a folder or empties a symlinked folder | **21/21** |
 | 0.3.1 archive | `tests/e2e/compat_031.sh` | A zip exported by 0.3.1 (`main`) imports with 0.3.2 on a clean site. The import is verified, the structure is identical, and quote/backslash/unicode values are intact | **6/6** |
-| HTTP | `dev/wp a eval-file …/tests/e2e/http.php` | A peer request is pinned to a checked public IP, seen through `requests-curl.after_request`. A wrong `CURLOPT_RESOLVE` overrides DNS. Private, reserved and metadata addresses are refused. Pin hooks are removed after each request. Without cURL, a pinned request is refused before any socket opens; allow-listed peers still work. `call_many` pins every parallel handle | **19/19** |
+| HTTP | `dev/wp a eval-file …/tests/e2e/http.php` | A peer request is pinned to a checked public IP, seen through `requests-curl.after_request`. A wrong `CURLOPT_RESOLVE` overrides DNS. Private, reserved and metadata addresses are refused. Pin hooks are removed after each request. Without cURL, a pinned request is refused before any socket opens; allow-listed peers still work. `call_many` pins every parallel handle. With `WP_PROXY_*` set, a pinned call still connects directly to the checked IP | **23/23** |
 | WebDAV stream | `tests/e2e/webdav.sh` | A 1 GB file goes up through `wp_remote_request()` + `http_api_curl` at `memory_limit=128M`. Server size and sha256 match; extra peak memory is 0 MB | **5/5** |
 | Storage probe | `composer test` (`StorageProbeTest`), `tests/e2e/probe.sh` | Only 401/403/404/410 without a redirect counts as protected. 3xx, 5xx, transport errors and a 200 without the token are "unknown"; the token means "public". On Apache: real 403, a served folder, a 302 to the login page, a 503. 0.3.1 failed 7 unit tests and errored on 1 | **10/10**, **9/9** |
 | Clean activation matrix | `PHP_TAG=… WP_VERSION=… WC_VERSION=… tests/e2e/activation.sh` | Fresh WordPress with `WP_DEBUG`, `WP_DEBUG_LOG`, `WP_DEBUG_DISPLAY` and `SCRIPT_DEBUG` on, plus WooCommerce. Steps: activate (no output), cron scheduled, 6 tables, deactivate clears cron and stays cleared, reactivate, then front, wp-admin, plugins, SiteCourier, wp-cron and REST pages. Uninstall leaves no tables, options, transients, cron or storage. `debug.log` is checked | see below |
@@ -18,7 +18,7 @@ Everything below was run on the final 0.3.2 code. Raw output is kept in the work
 | Playground | WordPress Playground CLI, built zip, PHP 8.3, latest WordPress, `WP_DEBUG` on, Plugin Check installed | Plugin active; all 11 screens clicked; no console or PHP messages | **0 errors** |
 | Plugin Check | `wp plugin check sitecourier --include-experimental` with runtime checks, on `dist/sitecourier-0.3.2-wporg.zip` (Plugin Check 2.2.0, PHP 8.3, WP 7.2) | 0 errors. 149 warnings, all about database access: direct queries and no caching on the plugin's own tables (job state and locks must be read fresh), schema changes (its own `CREATE`/`DROP`/`RENAME`), `exclude` and meta queries | **0 errors** |
 
-Activation matrix (WooCommerce latest = 11.3.2; WordPress 6.2 uses WooCommerce 7.8.2, the last release supporting 6.2):
+Activation matrix, rerun on the final commit `262819d` (WooCommerce latest = 11.3.2; WordPress 6.2 uses WooCommerce 7.8.2, the last release supporting 6.2):
 
 | PHP | WordPress | Result | Lines from SiteCourier in `debug.log` | Other failures |
 |---|---|---|---|---|
@@ -26,7 +26,7 @@ Activation matrix (WooCommerce latest = 11.3.2; WordPress 6.2 uses WooCommerce 7
 | 8.3 | 7.2 | **23/23** | 0 | — |
 | 8.4 | 7.2 | **23/23** | 0 | — |
 | 7.4 | 6.2 | **23/23** | 0 | — |
-| 7.4 | 7.2 | 20/23 | 0 | WooCommerce 11.3.2 uses the PHP 8-only `FILTER_VALIDATE_BOOL` (warnings in `WCAdminHelper.php`). Before the regex fix, the test also mistook WordPress's "PHP Update Required" box for an error |
+| 7.4 | 7.2 | 21/23 | 0 | WooCommerce 11.3.2 uses the PHP 8-only `FILTER_VALIDATE_BOOL` (warnings from `WCAdminHelper.php` in the front page and `debug.log`) |
 | 8.1 | 6.2 | 22/23 | 0 | One WooCommerce 7.8.2 deprecation (`DataSourcePoller.php`) |
 | 8.3 | 6.2 | 15/22 | 0 | WordPress 6.2 predates PHP 8.3: core and WooCommerce deprecations are shown in every page and in JSON. 2453 log lines, none from SiteCourier |
 | 8.4 | 6.2 | 15/22 | 0 | Same as 8.3 (core `wp_getimagesize()` nullable deprecation and others) |
@@ -37,7 +37,7 @@ Activation matrix (WooCommerce latest = 11.3.2; WordPress 6.2 uses WooCommerce 7
 | pull, rollback, resume, security, sync, scenarios | **10/10, 10/10, 5/5, 36/36, 12/12, 39/39** |
 | leaveout, replace, chunked_import, archive_crypto, isolation, hygiene, storage | **20/20, 28/28, 31/31, 25/25, 28/28, 13/13, 7/7** |
 | audit.php | **3/3** |
-| Unit (`composer test`) | **55/55** (233 assertions) |
+| Unit (`composer test`) | **55/55** (236 assertions) |
 | Static | `php -l` (39 files), `node --check`, `bash -n`, `composer audit`: clean. semgrep `p/php`: 0 findings. gitleaks (working tree and history): no leaks |
 | PHPCS (WordPress-Extra + Docs + PHPCompatibilityWP 7.4-) | No security, SQL, escaping, nonce, sanitization, filesystem or PHP-compatibility findings left. The remainder is doc comments (missing `@param`, file comments), WordPress file-naming for PSR-4 class files, short ternaries, Yoda conditions and `count()` in loop conditions |
 
