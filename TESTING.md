@@ -31,6 +31,18 @@ Activation matrix, rerun on the final commit `262819d` (WooCommerce latest = 11.
 | 8.3 | 6.2 | 15/22 | 0 | WordPress 6.2 predates PHP 8.3: core and WooCommerce deprecations are shown in every page and in JSON. 2453 log lines, none from SiteCourier |
 | 8.4 | 6.2 | 15/22 | 0 | Same as 8.3 (core `wp_getimagesize()` nullable deprecation and others) |
 
+Second pass with the WooCommerce version AC9 asks for. 8.2.5 is the newest WooCommerce that supports WordPress 6.2; 9.2.5 is the last before WooCommerce started using `FILTER_VALIDATE_BOOL`:
+
+| PHP | WordPress | WooCommerce | Result | Lines from SiteCourier | Other messages |
+|---|---|---|---|---|---|
+| 7.4 | 6.2 | 8.2.5 | **23/23** | 0 | — |
+| 8.1 | 6.2 | 8.2.5 | 22/23 | 0 | WooCommerce's own `DataSourcePoller.php:138` deprecation in `debug.log` |
+| 8.3 | 6.2 | 8.2.5 | 20/22 | 0 | WordPress 6.2 predates PHP 8.3: 7 core/WooCommerce lines |
+| 8.4 | 6.2 | 8.2.5 | 17/22 | 0 | Core `wp_getimagesize()` nullable deprecation printed before headers; 1063 core/WooCommerce lines |
+| 7.4 | 7.2 | 9.2.5 | 15/23 | 0 | WooCommerce 9.2.5 triggers WordPress's "translation loaded too early" notice for its own domain, then "headers already sent" warnings. Newer WooCommerce uses the PHP 8-only constant instead |
+
+So SiteCourier logs nothing anywhere. A strictly empty `debug.log` with WooCommerce active is not reachable on PHP 8.1 + WordPress 6.2 or on PHP 7.4 + latest WordPress, because of WooCommerce's own messages. Without WooCommerce, these combinations were not run.
+
 ### Existing suites, rerun on 0.3.2
 | Suite | Result |
 |---|---|
