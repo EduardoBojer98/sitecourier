@@ -63,7 +63,7 @@ Status keys: `[x]` done + tested · `[~]` in progress · `[ ]` open. A box is ti
 - [x] Review fixes for 0.3.1 and 0.3.2; ownership verified by DNS; approved 2026-12-20
 - [x] 0.3.2 published to SVN (r3882616): trunk, `tags/0.3.2`, banners, icons, screenshots
 - [x] CI: `develop` tests and builds zips; `main` releases new versions to SVN and GitHub
-- [ ] First release through CI (tests the `SVN_PASSWORD` secret)
+- [x] First release through CI: 0.3.3 on 2026-12-21 (SVN r3883344, GitHub `v0.3.3`)
 - [ ] Install from wordpress.org on a clean site and activate
 
 ## Known limitations
