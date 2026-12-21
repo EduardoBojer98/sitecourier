@@ -48,6 +48,17 @@ Version 1, 2026-12-03. Re-review whenever an entry point is added.
 | T20 | — | Supply chain | zero runtime deps; dev deps pinned in `composer.lock`; `composer audit`; gitleaks pre-commit |
 | T21 | E | Migration between differently trusted sites (e.g. compromised staging pushes to prod) | scopes let prod grant only `db:read`/`files:read` (pull-from-prod only, the default for new keys). Production approval and typed confirmation are enforced on the **driver** only: the destination's only control is the scopes it granted (see §4) |
 | T22 | I | Multisite/other blogs' tables leaked | multisite unsupported, activation refused |
+| T23 | I/E | Offsite storage address (S3 endpoint, WebDAV URL) used as an SSRF pivot | **0.3.4:** checked on save and pinned per request like peers (`RemoteClient::with_pin`); private/metadata hosts refused unless in `SITECOURIER_ALLOWED_HOSTS`; redirects only from the fixed Google/Dropbox APIs |
+| T24 | T/E | Peer content in sync: unfiltered HTML (kses off regardless of `DISALLOW_UNFILTERED_HTML`) and serialized objects stored raw in postmeta | *open, planned for 0.4.0* (honour the constant; refuse `O:`/`C:` meta) |
+| T25 | T | Incomplete or hostile source file list + mirror ⇒ mass delete on the destination | **0.3.4:** `incomplete` flag in manifests; mirror deletions skipped for a root when incomplete, empty, or deleting more than half (min. 100) |
+| T26 | T | Ambiguous sync key `slug\|type` on hierarchical types ⇒ wrong post overwritten | *open, planned for 0.4.0* (key by full path) |
+| T27 | S/E | `nopriv` AJAX entry points (`sitecourier_kick`, relogin) | listed here as entry points; *open:* time-bound kick HMAC, bind relogin to a job |
+| T28 | D | Anonymous callers write rate-limit transients before the key lookup | *open:* look up the key first |
+| T29 | I | Plaintext, unsigned backup zips (offsite and in storage) | optional AES password; *open:* warning + manifest HMAC |
+| T30 | I | `files:read` reaches secrets outside the exact-name deny list (other plugins' backups, `.env*`) | *open:* pattern deny list |
+| T31 | E | Update channel without signature (GitHub build only); CI actions on mutable refs | **0.3.4:** wordpress.org deploy action pinned to a SHA; *open:* package hash check |
+| T32 | R | Env-type, scope and approval-setting changes missing from the audit log | *open:* field-level log rows |
+| T33 | T | Silent truncation when a non-strict session writes into a narrower column | relevant to generated-column support (0.4.1): require exact column type match |
 
 ## 4. Residual risks (accepted, documented)
 - **Any write scope is equivalent to administrator access plus code execution on the granting site.** `db:write` can replace `users`, `usermeta` and `options` (create an admin, change `active_plugins`; WordPress later unserializes imported options), `files:write` can place PHP code (only drop-ins, logs, caches and SiteCourier's own folders are refused), `backup` can restore any old backup. A pull or sync source likewise controls the data it sends. Grant write scopes only to peers you trust as much as the site itself; production sites should grant read scopes only and be pulled from.

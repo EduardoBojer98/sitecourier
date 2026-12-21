@@ -85,6 +85,10 @@ class Offsite {
 			if ( ! empty( $cfg[ $k ] ) && 0 !== strpos( $cfg[ $k ], 'https://' ) && ! Security::host_allowed( wp_parse_url( $cfg[ $k ], PHP_URL_HOST ) ) ) {
 				return new \WP_Error( 'sitecourier_offsite', 'Use an https:// address (plain http only for hosts listed in SITECOURIER_ALLOWED_HOSTS).' );
 			}
+			$host = (string) wp_parse_url( $cfg[ $k ] ?? '', PHP_URL_HOST );
+			if ( '' !== $host && ( Security::is_metadata_host( $host ) || ( ! Security::host_allowed( $host ) && ! Security::public_ips( $host ) ) ) ) {
+				return new \WP_Error( 'sitecourier_offsite', 'This address is private, reserved or does not resolve. For storage on your own network, list the host in SITECOURIER_ALLOWED_HOSTS in wp-config.php.' );
+			}
 		}
 		if ( 's3' === $type && ( empty( $cfg['bucket'] ) || empty( $cfg['access_key'] ) || empty( $cfg['secret_key'] ) ) ) {
 			return new \WP_Error( 'sitecourier_offsite', 'Bucket, access key and secret key are required.' );
@@ -219,16 +223,24 @@ class Offsite {
 
 	/** @return array [code, headers(array), body] */
 	private static function http( $method, $url, array $headers = array(), $body = null ) {
-		$r = wp_remote_request(
+		// Same SSRF guard as peers: the S3 endpoint and WebDAV address are typed in by an admin, so they are resolved,
+		// checked for private/metadata addresses and pinned. Only the fixed Google/Dropbox APIs may redirect.
+		$fixed = (bool) preg_match( '/(^|\.)(googleapis\.com|dropboxapi\.com)$/', (string) wp_parse_url( $url, PHP_URL_HOST ) );
+		$r     = RemoteClient::with_pin(
 			$url,
-			array(
-				'method'              => $method,
-				'headers'             => $headers,
-				'body'                => $body,
-				'timeout'             => 120,
-				'redirection'         => 'GET' === $method ? 3 : 0,
-				'limit_response_size' => self::PIECE + MB_IN_BYTES, // A download piece is at most PIECE bytes; nothing else is bigger.
-			)
+			static function () use ( $url, $method, $headers, $body, $fixed ) {
+				return wp_remote_request(
+					$url,
+					array(
+						'method'              => $method,
+						'headers'             => $headers,
+						'body'                => $body,
+						'timeout'             => 120,
+						'redirection'         => 'GET' === $method && $fixed ? 3 : 0,
+						'limit_response_size' => self::PIECE + MB_IN_BYTES, // A download piece is at most PIECE bytes; nothing else is bigger.
+					)
+				);
+			}
 		);
 		if ( is_wp_error( $r ) ) {
 			throw new \RuntimeException( 'Storage not reachable: ' . esc_html( $r->get_error_message() ) );
@@ -514,19 +526,24 @@ class Offsite {
 			set_time_limit( 0 ); // phpcs:ignore Squiz.PHP.DiscouragedFunctions.Discouraged -- one long streamed upload in a background job step.
 		}
 		try {
-			$r = wp_remote_request(
+			$r = RemoteClient::with_pin( // Resolved, checked and pinned like a peer (see http()).
 				$url,
-				array(
-					'method'      => 'PUT',
-					'timeout'     => 120,
-					'redirection' => 0,
-					'body'        => '',
-					'headers'     => array(
-						'Authorization'  => 'Basic ' . base64_encode( $c['username'] . ':' . $c['password'] ),
-						'Content-Type'   => 'application/zip',
-						'Content-Length' => (string) $size,
-					),
-				)
+				static function () use ( $url, $c, $size ) {
+					return wp_remote_request(
+						$url,
+						array(
+							'method'      => 'PUT',
+							'timeout'     => 120,
+							'redirection' => 0,
+							'body'        => '',
+							'headers'     => array(
+								'Authorization'  => 'Basic ' . base64_encode( $c['username'] . ':' . $c['password'] ),
+								'Content-Type'   => 'application/zip',
+								'Content-Length' => (string) $size,
+							),
+						)
+					);
+				}
 			);
 		} finally {
 			remove_action( 'http_api_curl', $stream, 10 );

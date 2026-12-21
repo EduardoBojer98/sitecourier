@@ -1,5 +1,40 @@
 # Testing
 
+## 0.3.4 — runs of 2026-12-21/22
+
+Run on the final 0.3.4 code unless noted. Harness: same `dev/` stack (WordPress 7.2, PHP 8.1, MariaDB 10.11). Each new suite was also run against the 0.3.3 code first and failed there, except `swap_crash` (the red run would wipe site A's keys and break the harness pairing, so it was skipped deliberately).
+
+### New tests for the 0.3.4 fixes
+| Suite | Command | What it proves | 0.3.3 | 0.3.4 |
+|---|---|---|---|---|
+| Sync byte-for-byte | `bash tests/e2e/sync_safety.sh` | Synced post content and meta with backslashes (`\u003c` in block attributes, `C:\path`) arrive unchanged; sync over 5000 posts proposes no deletions and returns a warning; below the cap deletions still work | FAIL | **7/7** |
+| Swap crash window | `bash tests/e2e/swap_crash.sh` | PHP is killed on the first query after the `RENAME`. Afterwards the site still has its SiteCourier keys and connections, a retried swap finishes, the backup is recorded (not verified), and restore works | skipped | **7/7** |
+| File resume | `bash tests/e2e/files_resume.sh` | 20,000 files; the job is killed after `done.jsonl` was written but before the cursor was saved. The resumed job copies all 20,000 files | FAIL (15,600/20,000, job "completed") | **5/5** |
+| Mirror guard | `bash tests/e2e/mirror_guard.sh` | Mirror deletes nothing when the source listing is incomplete, empty, or would delete more than half the destination; normal mirror deletions still happen and go into the backup | 4 pass / 3 fail | **7/7** |
+| Mirror rule | `composer test` (`MirrorGuardTest`) | Unit cases for `Jobs::mirror_refusal` | — | **4 tests** |
+| Offsite SSRF | `dev/wp a eval-file …/tests/e2e/offsite_ssrf.php` | S3 endpoint and WebDAV address on private, loopback, link-local and metadata hosts are refused on save and on request; allow-listed hosts work; requests are pinned | — | **7/7** |
+
+### Regression
+| Suite | Result |
+|---|---|
+| `composer test` | **61 tests, 246 assertions, OK** |
+| pull, rollback (rerun after the last `Db.php` change) | **10/10**, **10/10** |
+| scenarios | **39/39** (run before the final `swapped_already` count check) |
+| sync | **12/12** |
+| security · resume · leaveout · replace · chunked_import | **36/36** · **5/5** · **20/20** · **28/28** · **31/31** |
+| archive_crypto · isolation · hygiene · storage | **25/25** · **28/28** · **13/13** · **7/7** |
+| ddl.php · http.php · archive_attacks.php · audit.php | **56/56** · **23/23** · **21/21** · all PASS |
+| webdav | **5/5** |
+| compat_031 with `OLD_REF=v0.3.3` (a 0.3.3 zip imports with 0.3.4) | **6/6** |
+| UI smoke (Playwright, 1280 and 375 px) | **7 passed**, 1 skipped (core-screen test runs once) |
+| `php -l` on every PHP file, `node --check assets/admin.js`, `bash -n` on every e2e script | clean |
+
+`compat_031.sh` needs a WP-CLI phar (`WPCLI_PHAR=…`); one can be copied out of the local `wordpress:cli` image with `docker run --rm --entrypoint cat wordpress:cli-php8.1 /usr/local/bin/wp > wp-cli.phar`.
+
+Not run for 0.3.4: Plugin Check, the Playground run, the activation matrix, MySQL 8 (the harness is MariaDB only).
+
+Screenshots in `.wordpress-org/` were retaken on a throwaway copy of the harness (sites renamed "Acme Local" / "Acme Staging", seed data, one dry run, one push, one manual backup) with `tests/e2e/ui/screenshots.mjs 2`.
+
 ## 0.3.2 — runs of 2026-12-15/16
 
 Everything below was run on the final 0.3.2 code. Raw output is kept in the working copy under `.orchestrate/evidence/`; it is not committed. Harness: WordPress 7.2, PHP 8.1.34, MariaDB 10.11.20 (`dev/`).

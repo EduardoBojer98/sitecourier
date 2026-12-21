@@ -2,14 +2,14 @@
 # This file is distributed under the GPL-2.0-or-later.
 msgid ""
 msgstr ""
-"Project-Id-Version: SiteCourier 0.3.3\n"
+"Project-Id-Version: SiteCourier 0.3.4\n"
 "Report-Msgid-Bugs-To: https://wordpress.org/support/plugin/sitecourier\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
-"POT-Creation-Date: 2026-12-15T22:52:14+00:00\n"
+"POT-Creation-Date: 2026-12-21T22:56:00+00:00\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "X-Generator: WP-CLI 2.12.0\n"
 "X-Domain: sitecourier\n"
@@ -35,7 +35,7 @@ msgid "https://eduardobojer.com/"
 msgstr ""
 
 #: includes/Admin.php:18
-#: assets/admin.js:777
+#: assets/admin.js:778
 msgid "Open"
 msgstr ""
 
@@ -180,7 +180,7 @@ msgid "Unknown action."
 msgstr ""
 
 #: includes/AdminApi.php:635
-#: includes/Sync.php:176
+#: includes/Sync.php:178
 msgid "Environment is not connected."
 msgstr ""
 
@@ -225,7 +225,7 @@ msgid "Choose a connected environment that is active."
 msgstr ""
 
 #: includes/Jobs.php:50
-#: assets/admin.js:575
+#: assets/admin.js:576
 msgid "Select at least one thing to migrate."
 msgstr ""
 
@@ -239,7 +239,7 @@ msgstr ""
 
 #. translators: %s: domain name
 #: includes/Jobs.php:78
-#: includes/Sync.php:262
+#: includes/Sync.php:274
 #, php-format
 msgid "To confirm, type the destination domain: %s"
 msgstr ""
@@ -368,26 +368,28 @@ msgid "Staged table %s is inconsistent after an interruption; cancel and start t
 msgstr ""
 
 #: includes/Jobs.php:879
+#: includes/Jobs.php:1163
+#: includes/Jobs.php:1180
 msgid "Could not write to the job work folder."
 msgstr ""
 
 #. translators: %s: file path
-#: includes/Jobs.php:1023
+#: includes/Jobs.php:1035
 #, php-format
 msgid "Source returned an empty chunk for %s"
 msgstr ""
 
 #. translators: 1: table name, 2: rows found, 3: rows expected
-#: includes/Jobs.php:1160
+#: includes/Jobs.php:1217
 #, php-format
 msgid "Staged table %1$s has %2$d rows, expected %3$d. Nothing was changed on the destination; resume to retry."
 msgstr ""
 
-#: includes/Jobs.php:1203
+#: includes/Jobs.php:1260
 msgid "Transfer list is incomplete; resume to retry."
 msgstr ""
 
-#: includes/Jobs.php:1284
+#: includes/Jobs.php:1341
 msgid "A backup of the previous destination state is available for rollback."
 msgstr ""
 
@@ -431,7 +433,7 @@ msgid ""
 ""
 msgstr ""
 
-#: includes/Offsite.php:157
+#: includes/Offsite.php:161
 msgid "This sign-in link expired. Start the connection again."
 msgstr ""
 
@@ -493,7 +495,7 @@ msgstr ""
 msgid "This server's PHP has no cURL extension. SiteCourier needs it to connect securely (pinned to the checked IP address) to sites outside SITECOURIER_ALLOWED_HOSTS. Ask your host to enable PHP cURL."
 msgstr ""
 
-#: includes/RemoteClient.php:236
+#: includes/RemoteClient.php:243
 msgid "This address is not allowed (private address or port)."
 msgstr ""
 
@@ -553,32 +555,34 @@ msgstr ""
 msgid "(too many redirects)"
 msgstr ""
 
-#: includes/Storage.php:206
+#: includes/Storage.php:216
 msgid "Your backups and transfer files could be downloaded by anyone who guesses the folder name. Apache and IIS use the deny rules SiteCourier writes; nginx ignores them. On nginx add this to the server block and reload: location ~* /sitecourier-storage- { deny all; } Better still, move the folder outside the web root with the sitecourier_storage_base filter."
 msgstr ""
 
-#: includes/Storage.php:217
+#: includes/Storage.php:227
 msgid "SiteCourier: the storage folder can be downloaded from the web."
 msgstr ""
 
-#: includes/Storage.php:225
+#: includes/Storage.php:235
 msgid "Bad storage path."
 msgstr ""
 
-#: includes/Sync.php:108
+#: includes/Sync.php:109
 msgid "Post type not allowed for sync."
 msgstr ""
 
-#: includes/Sync.php:266
+#. translators: %d: number of posts
+#: includes/Sync.php:197
+#, php-format
+msgid "One site has more than %d posts of the chosen types, so the list may be incomplete. Posts missing from it are not proposed for deletion or flagged as deleted; sync fewer post types at a time."
+msgstr ""
+
+#: includes/Sync.php:278
 msgid "Scan expired. Scan again."
 msgstr ""
 
 #: sitecourier.php:26
 msgid "SiteCourier needs PHP 7.4 or newer and WordPress 6.2 or newer. It is not running."
-msgstr ""
-
-#: assets/admin.js:8
-msgid "SiteCourier could not start (missing scripts)."
 msgstr ""
 
 #: assets/admin.js:79
@@ -607,9 +611,9 @@ msgstr ""
 
 #: assets/admin.js:152
 #: assets/admin.js:373
-#: assets/admin.js:796
-#: assets/admin.js:902
-#: assets/admin.js:950
+#: assets/admin.js:797
+#: assets/admin.js:903
+#: assets/admin.js:951
 msgid "Cancel"
 msgstr ""
 
@@ -654,7 +658,7 @@ msgid "Revoked"
 msgstr ""
 
 #: assets/admin.js:167
-#: assets/admin.js:874
+#: assets/admin.js:875
 msgid "Verified"
 msgstr ""
 
@@ -704,14 +708,14 @@ msgstr ""
 
 #: assets/admin.js:171
 #: assets/admin.js:206
-#: assets/admin.js:502
-#: assets/admin.js:612
+#: assets/admin.js:503
+#: assets/admin.js:613
 msgid "Migrate"
 msgstr ""
 
 #: assets/admin.js:171
-#: assets/admin.js:763
-#: assets/admin.js:767
+#: assets/admin.js:764
+#: assets/admin.js:768
 msgid "Replace"
 msgstr ""
 
@@ -724,12 +728,12 @@ msgid "Export"
 msgstr ""
 
 #: assets/admin.js:171
-#: assets/admin.js:801
+#: assets/admin.js:802
 msgid "Import"
 msgstr ""
 
 #: assets/admin.js:171
-#: assets/admin.js:849
+#: assets/admin.js:850
 msgid "Restore"
 msgstr ""
 
@@ -738,17 +742,17 @@ msgid "Rollback"
 msgstr ""
 
 #: assets/admin.js:172
-#: assets/admin.js:596
+#: assets/admin.js:597
 msgid "Hourly"
 msgstr ""
 
 #: assets/admin.js:172
-#: assets/admin.js:596
+#: assets/admin.js:597
 msgid "Daily"
 msgstr ""
 
 #: assets/admin.js:172
-#: assets/admin.js:596
+#: assets/admin.js:597
 msgid "Weekly"
 msgstr ""
 
@@ -790,9 +794,9 @@ msgstr ""
 
 #: assets/admin.js:175
 #: assets/admin.js:349
-#: assets/admin.js:850
-#: assets/admin.js:889
-#: assets/admin.js:959
+#: assets/admin.js:851
+#: assets/admin.js:890
+#: assets/admin.js:960
 msgid "Delete"
 msgstr ""
 
@@ -813,28 +817,28 @@ msgid "Configured"
 msgstr ""
 
 #: assets/admin.js:189
-#: assets/admin.js:799
+#: assets/admin.js:800
 msgid "Loading…"
 msgstr ""
 
 #: assets/admin.js:201
 #: assets/admin.js:386
 #: assets/admin.js:387
-#: assets/admin.js:777
+#: assets/admin.js:778
 msgid "This site"
 msgstr ""
 
 #: assets/admin.js:206
 #: assets/admin.js:320
 #: assets/admin.js:321
-#: assets/admin.js:956
+#: assets/admin.js:957
 msgid "Connect"
 msgstr ""
 
 #: assets/admin.js:206
 #: assets/admin.js:262
 #: assets/admin.js:363
-#: assets/admin.js:502
+#: assets/admin.js:503
 msgid "Connect a website"
 msgstr ""
 
@@ -852,8 +856,8 @@ msgid "Copy a site"
 msgstr ""
 
 #: assets/admin.js:206
-#: assets/admin.js:762
-#: assets/admin.js:767
+#: assets/admin.js:763
+#: assets/admin.js:768
 msgid "Find & replace"
 msgstr ""
 
@@ -862,8 +866,8 @@ msgid "Change text in this site"
 msgstr ""
 
 #: assets/admin.js:207
-#: assets/admin.js:780
-#: assets/admin.js:782
+#: assets/admin.js:781
+#: assets/admin.js:783
 msgid "Jobs"
 msgstr ""
 
@@ -873,7 +877,7 @@ msgstr ""
 
 #: assets/admin.js:207
 #: assets/admin.js:265
-#: assets/admin.js:874
+#: assets/admin.js:875
 msgid "Backups"
 msgstr ""
 
@@ -883,7 +887,7 @@ msgstr ""
 
 #: assets/admin.js:207
 #: assets/admin.js:266
-#: assets/admin.js:891
+#: assets/admin.js:892
 msgid "Profiles"
 msgstr ""
 
@@ -892,7 +896,7 @@ msgid "Saved migrations"
 msgstr ""
 
 #: assets/admin.js:208
-#: assets/admin.js:787
+#: assets/admin.js:788
 msgid "History"
 msgstr ""
 
@@ -901,7 +905,7 @@ msgid "Everything that happened"
 msgstr ""
 
 #: assets/admin.js:208
-#: assets/admin.js:918
+#: assets/admin.js:919
 msgid "Settings"
 msgstr ""
 
@@ -910,7 +914,7 @@ msgid "Preferences"
 msgstr ""
 
 #: assets/admin.js:208
-#: assets/admin.js:969
+#: assets/admin.js:970
 msgid "Diagnostics"
 msgstr ""
 
@@ -957,7 +961,7 @@ msgstr ""
 
 #: assets/admin.js:256
 #: assets/admin.js:341
-#: assets/admin.js:674
+#: assets/admin.js:675
 msgid "Approve"
 msgstr ""
 
@@ -1035,7 +1039,7 @@ msgid "Recent jobs"
 msgstr ""
 
 #: assets/admin.js:263
-#: assets/admin.js:777
+#: assets/admin.js:778
 msgid "(dry run)"
 msgstr ""
 
@@ -1074,7 +1078,7 @@ msgid "No backups yet."
 msgstr ""
 
 #: assets/admin.js:265
-#: assets/admin.js:843
+#: assets/admin.js:844
 msgid "Create backup"
 msgstr ""
 
@@ -1198,10 +1202,10 @@ msgstr ""
 #: assets/admin.js:368
 #: assets/admin.js:371
 #: assets/admin.js:395
-#: assets/admin.js:421
-#: assets/admin.js:777
-#: assets/admin.js:945
-#: assets/admin.js:962
+#: assets/admin.js:422
+#: assets/admin.js:778
+#: assets/admin.js:946
+#: assets/admin.js:963
 msgid "Type"
 msgstr ""
 
@@ -1242,10 +1246,10 @@ msgstr ""
 #: assets/admin.js:319
 #: assets/admin.js:360
 #: assets/admin.js:371
-#: assets/admin.js:891
-#: assets/admin.js:897
-#: assets/admin.js:948
-#: assets/admin.js:962
+#: assets/admin.js:892
+#: assets/admin.js:898
+#: assets/admin.js:949
+#: assets/admin.js:963
 msgid "Name"
 msgstr ""
 
@@ -1279,8 +1283,8 @@ msgid "Compare"
 msgstr ""
 
 #: assets/admin.js:347
-#: assets/admin.js:886
-#: assets/admin.js:958
+#: assets/admin.js:887
+#: assets/admin.js:959
 msgid "Edit"
 msgstr ""
 
@@ -1327,10 +1331,10 @@ msgstr ""
 
 #: assets/admin.js:360
 #: assets/admin.js:395
-#: assets/admin.js:777
-#: assets/admin.js:780
-#: assets/admin.js:874
-#: assets/admin.js:962
+#: assets/admin.js:778
+#: assets/admin.js:781
+#: assets/admin.js:875
+#: assets/admin.js:963
 msgid "Status"
 msgstr ""
 
@@ -1350,9 +1354,9 @@ msgid "Last migration"
 msgstr ""
 
 #: assets/admin.js:360
-#: assets/admin.js:874
-#: assets/admin.js:891
-#: assets/admin.js:962
+#: assets/admin.js:875
+#: assets/admin.js:892
+#: assets/admin.js:963
 msgid "Actions"
 msgstr ""
 
@@ -1382,7 +1386,7 @@ msgstr ""
 
 #. translators: %s: environment or storage name
 #: assets/admin.js:371
-#: assets/admin.js:944
+#: assets/admin.js:945
 #, js-format
 msgid "Edit %s"
 msgstr ""
@@ -1403,7 +1407,7 @@ msgstr ""
 
 #: assets/admin.js:371
 #: assets/admin.js:395
-#: assets/admin.js:971
+#: assets/admin.js:972
 msgid "Notes"
 msgstr ""
 
@@ -1412,8 +1416,8 @@ msgid "What this site may do here"
 msgstr ""
 
 #: assets/admin.js:373
-#: assets/admin.js:898
-#: assets/admin.js:950
+#: assets/admin.js:899
+#: assets/admin.js:951
 msgid "Save"
 msgstr ""
 
@@ -1432,8 +1436,8 @@ msgid "Only on %s"
 msgstr ""
 
 #: assets/admin.js:385
-#: assets/admin.js:581
 #: assets/admin.js:582
+#: assets/admin.js:583
 msgid "None"
 msgstr ""
 
@@ -1450,7 +1454,7 @@ msgid "Database tables"
 msgstr ""
 
 #: assets/admin.js:388
-#: assets/admin.js:692
+#: assets/admin.js:693
 msgid "Table"
 msgstr ""
 
@@ -1465,12 +1469,12 @@ msgid "%s (rows, est.)"
 msgstr ""
 
 #: assets/admin.js:389
-#: assets/admin.js:440
+#: assets/admin.js:441
 msgid "Plugins"
 msgstr ""
 
 #: assets/admin.js:389
-#: assets/admin.js:440
+#: assets/admin.js:441
 msgid "Themes"
 msgstr ""
 
@@ -1479,9 +1483,9 @@ msgid "Compare with this site"
 msgstr ""
 
 #: assets/admin.js:393
-#: assets/admin.js:523
-#: assets/admin.js:777
-#: assets/admin.js:972
+#: assets/admin.js:524
+#: assets/admin.js:778
+#: assets/admin.js:973
 msgid "Environment"
 msgstr ""
 
@@ -1495,8 +1499,8 @@ msgstr ""
 
 #: assets/admin.js:395
 #: assets/admin.js:405
-#: assets/admin.js:430
-#: assets/admin.js:522
+#: assets/admin.js:431
+#: assets/admin.js:523
 msgid "Direction"
 msgstr ""
 
@@ -1532,194 +1536,194 @@ msgstr ""
 msgid "More post types, comma separated"
 msgstr ""
 
-#: assets/admin.js:412
+#: assets/admin.js:413
 msgid "Everything is already in sync."
 msgstr ""
 
 #. translators: %s: post title
-#: assets/admin.js:416
+#: assets/admin.js:417
 #, js-format
 msgid "Include %s"
 msgstr ""
 
-#: assets/admin.js:417
+#: assets/admin.js:418
 msgid "Use source"
 msgstr ""
 
-#: assets/admin.js:417
+#: assets/admin.js:418
 msgid "Keep destination"
 msgstr ""
 
-#: assets/admin.js:417
+#: assets/admin.js:418
 msgid "Conflict choice"
 msgstr ""
 
-#: assets/admin.js:421
+#: assets/admin.js:422
 msgid "Include"
 msgstr ""
 
-#: assets/admin.js:421
+#: assets/admin.js:422
 msgid "Title"
 msgstr ""
 
-#: assets/admin.js:421
+#: assets/admin.js:422
 msgid "Change"
 msgstr ""
 
-#: assets/admin.js:421
+#: assets/admin.js:422
 msgid "Source modified"
 msgstr ""
 
-#: assets/admin.js:421
+#: assets/admin.js:422
 msgid "Destination modified"
 msgstr ""
 
-#: assets/admin.js:421
+#: assets/admin.js:422
 msgid "If conflict"
 msgstr ""
 
 #. translators: %s: domain name the user must type
-#: assets/admin.js:422
+#: assets/admin.js:423
 #, js-format
 msgid "Type %s to confirm (destination posts are overwritten or moved to Trash)"
 msgstr ""
 
-#: assets/admin.js:423
+#: assets/admin.js:424
 msgid "Apply selected changes"
 msgstr ""
 
-#: assets/admin.js:425
+#: assets/admin.js:426
 msgid "Nothing selected."
 msgstr ""
 
 #. translators: %d: number of items
-#: assets/admin.js:427
+#: assets/admin.js:428
 #, js-format
 msgid "Sync applied (%d item)."
 msgid_plural "Sync applied (%d items)."
 msgstr[0] ""
 msgstr[1] ""
 
-#: assets/admin.js:430
+#: assets/admin.js:431
 msgid "Content sync"
 msgstr ""
 
-#: assets/admin.js:430
+#: assets/admin.js:431
 msgid "Compare posts and pages, then choose what to copy. Needs the sync feature on both sites."
 msgstr ""
 
-#: assets/admin.js:431
+#: assets/admin.js:432
 msgid "Posts"
 msgstr ""
 
-#: assets/admin.js:431
+#: assets/admin.js:432
 msgid "Pages"
 msgstr ""
 
-#: assets/admin.js:431
+#: assets/admin.js:432
 msgid "Other post types"
 msgstr ""
 
-#: assets/admin.js:432
+#: assets/admin.js:433
 msgid "Scan for changes"
 msgstr ""
 
-#: assets/admin.js:434
+#: assets/admin.js:435
 msgid "Choose at least one post type."
 msgstr ""
 
-#: assets/admin.js:440
+#: assets/admin.js:441
 msgid "Media (uploads)"
 msgstr ""
 
-#: assets/admin.js:440
+#: assets/admin.js:441
 msgid "Must-use plugins"
 msgstr ""
 
-#: assets/admin.js:440
+#: assets/admin.js:441
 msgid "Languages"
 msgstr ""
 
-#: assets/admin.js:442
+#: assets/admin.js:443
 msgid "Everything"
 msgstr ""
 
-#: assets/admin.js:442
+#: assets/admin.js:443
 msgid "Database, media, themes, plugins, must-use plugins and languages."
 msgstr ""
 
-#: assets/admin.js:443
+#: assets/admin.js:444
 msgid "Database only"
 msgstr ""
 
-#: assets/admin.js:443
+#: assets/admin.js:444
 msgid "Posts, pages, settings and users. No files."
 msgstr ""
 
-#: assets/admin.js:444
+#: assets/admin.js:445
 msgid "Media only"
 msgstr ""
 
-#: assets/admin.js:444
+#: assets/admin.js:445
 msgid "The uploads folder (images, PDFs...)."
 msgstr ""
 
-#: assets/admin.js:445
+#: assets/admin.js:446
 msgid "Themes & plugins"
 msgstr ""
 
-#: assets/admin.js:445
+#: assets/admin.js:446
 msgid "Code only. No content."
 msgstr ""
 
-#: assets/admin.js:446
+#: assets/admin.js:447
 msgid "Custom selection"
 msgstr ""
 
-#: assets/admin.js:446
+#: assets/admin.js:447
 msgid "Pick tables, the active theme or other themes, and active, inactive or specific plugins."
 msgstr ""
 
-#: assets/admin.js:448
+#: assets/admin.js:449
 msgid "Images, PDFs and other files from the Media Library."
 msgstr ""
 
-#: assets/admin.js:448
+#: assets/admin.js:449
 msgid "Theme folders in wp-content/themes."
 msgstr ""
 
-#: assets/admin.js:448
+#: assets/admin.js:449
 msgid "Plugin folders in wp-content/plugins. Activation state comes with the database."
 msgstr ""
 
-#: assets/admin.js:448
+#: assets/admin.js:449
 msgid "Must-use plugins that load automatically (wp-content/mu-plugins)."
 msgstr ""
 
-#: assets/admin.js:448
+#: assets/admin.js:449
 msgid "Translation files for WordPress, themes and plugins."
 msgstr ""
 
-#: assets/admin.js:468
+#: assets/admin.js:469
 msgid "spam comments"
 msgstr ""
 
-#: assets/admin.js:468
+#: assets/admin.js:469
 msgid "post revisions"
 msgstr ""
 
 #. translators: %s: list of table names
-#: assets/admin.js:468
+#: assets/admin.js:469
 #, js-format
 msgid "tables copied empty: %s"
 msgstr ""
 
-#: assets/admin.js:468
+#: assets/admin.js:469
 msgid "Nothing"
 msgstr ""
 
 #. translators: 1: number selected, 2: total number
-#: assets/admin.js:482
+#: assets/admin.js:483
 #, js-format
 msgid "%1$d of %2$d table selected"
 msgid_plural "%1$d of %2$d tables selected"
@@ -1727,7 +1731,7 @@ msgstr[0] ""
 msgstr[1] ""
 
 #. translators: 1: number selected, 2: total number
-#: assets/admin.js:483
+#: assets/admin.js:484
 #, js-format
 msgid "%1$d of %2$d table to copy empty selected"
 msgid_plural "%1$d of %2$d tables to copy empty selected"
@@ -1735,7 +1739,7 @@ msgstr[0] ""
 msgstr[1] ""
 
 #. translators: 1: number selected, 2: total number
-#: assets/admin.js:484
+#: assets/admin.js:485
 #, js-format
 msgid "%1$d of %2$d theme selected"
 msgid_plural "%1$d of %2$d themes selected"
@@ -1743,1426 +1747,1426 @@ msgstr[0] ""
 msgstr[1] ""
 
 #. translators: 1: number selected, 2: total number
-#: assets/admin.js:485
+#: assets/admin.js:486
 #, js-format
 msgid "%1$d of %2$d plugin selected"
 msgid_plural "%1$d of %2$d plugins selected"
 msgstr[0] ""
 msgstr[1] ""
 
-#: assets/admin.js:489
+#: assets/admin.js:490
 msgid "active"
 msgstr ""
 
-#: assets/admin.js:492
+#: assets/admin.js:493
 msgid "Select all"
 msgstr ""
 
-#: assets/admin.js:492
+#: assets/admin.js:493
 msgid "Select none"
 msgstr ""
 
-#: assets/admin.js:502
+#: assets/admin.js:503
 msgid "Connect a website first. You need an active connection to copy anything."
 msgstr ""
 
-#: assets/admin.js:505
+#: assets/admin.js:506
 msgid "Wizard steps"
 msgstr ""
 
-#: assets/admin.js:506
+#: assets/admin.js:507
 msgid "Source & destination"
 msgstr ""
 
-#: assets/admin.js:506
-#: assets/admin.js:529
+#: assets/admin.js:507
+#: assets/admin.js:530
 msgid "What to migrate"
 msgstr ""
 
-#: assets/admin.js:506
+#: assets/admin.js:507
 msgid "Review"
 msgstr ""
 
-#: assets/admin.js:506
+#: assets/admin.js:507
 msgid "Confirm"
 msgstr ""
 
 #. translators: %s: step name
-#: assets/admin.js:509
+#: assets/admin.js:510
 #, js-format
 msgid "Go back to %s"
 msgstr ""
 
-#: assets/admin.js:513
-#: assets/admin.js:587
-#: assets/admin.js:606
+#: assets/admin.js:514
+#: assets/admin.js:588
+#: assets/admin.js:607
 msgid "Back"
 msgstr ""
 
-#: assets/admin.js:513
+#: assets/admin.js:514
 msgid "Next"
 msgstr ""
 
-#: assets/admin.js:516
+#: assets/admin.js:517
 msgid "the other site"
 msgstr ""
 
 #. translators: %s: host name of this site
-#: assets/admin.js:517
+#: assets/admin.js:518
 #, js-format
 msgid "This site (%s)"
 msgstr ""
 
-#: assets/admin.js:522
+#: assets/admin.js:523
 msgid "Copy this site to… (Push)"
 msgstr ""
 
-#: assets/admin.js:522
+#: assets/admin.js:523
 msgid "Send this site to the other environment."
 msgstr ""
 
-#: assets/admin.js:522
+#: assets/admin.js:523
 msgid "Bring a site here (Pull)"
 msgstr ""
 
-#: assets/admin.js:522
+#: assets/admin.js:523
 msgid "Copy the other environment onto this site."
 msgstr ""
 
-#: assets/admin.js:523
+#: assets/admin.js:524
 msgid "1. Source & destination"
 msgstr ""
 
-#: assets/admin.js:523
+#: assets/admin.js:524
 msgid "Other environment"
 msgstr ""
 
-#: assets/admin.js:524
-#: assets/admin.js:580
+#: assets/admin.js:525
+#: assets/admin.js:581
 msgid "From"
 msgstr ""
 
-#: assets/admin.js:524
+#: assets/admin.js:525
 msgid "Will be overwritten"
 msgstr ""
 
-#: assets/admin.js:530
-#: assets/admin.js:575
+#: assets/admin.js:531
+#: assets/admin.js:576
 msgid "2. What to migrate"
 msgstr ""
 
 #. translators: %s: list of names
-#: assets/admin.js:548
+#: assets/admin.js:549
 #, js-format
 msgid "Will copy: %s"
 msgstr ""
 
-#: assets/admin.js:548
+#: assets/admin.js:549
 msgid "Nothing matches on the source site."
 msgstr ""
 
-#: assets/admin.js:556
+#: assets/admin.js:557
 msgid "Leave out spam comments"
 msgstr ""
 
-#: assets/admin.js:556
+#: assets/admin.js:557
 msgid "Spam comments and their metadata are not copied."
 msgstr ""
 
-#: assets/admin.js:556
+#: assets/admin.js:557
 msgid "Leave out post revisions"
 msgstr ""
 
-#: assets/admin.js:556
+#: assets/admin.js:557
 msgid "Old saved versions of posts and their metadata are not copied."
 msgstr ""
 
-#: assets/admin.js:557
+#: assets/admin.js:558
 msgid "Copy some tables empty (structure only)"
 msgstr ""
 
-#: assets/admin.js:557
+#: assets/admin.js:558
 msgid "For logs, sessions and caches: the table is created on the destination without its rows."
-msgstr ""
-
-#: assets/admin.js:558
-#: assets/admin.js:580
-#: assets/admin.js:841
-msgid "Database"
-msgstr ""
-
-#: assets/admin.js:558
-msgid "Include the database"
-msgstr ""
-
-#: assets/admin.js:558
-msgid "Posts, pages, users, settings and plugin data. Untick tables you want to keep as they are on the destination."
 msgstr ""
 
 #: assets/admin.js:559
 #: assets/admin.js:581
-#: assets/admin.js:643
-#: assets/admin.js:874
+#: assets/admin.js:842
+msgid "Database"
+msgstr ""
+
+#: assets/admin.js:559
+msgid "Include the database"
+msgstr ""
+
+#: assets/admin.js:559
+msgid "Posts, pages, users, settings and plugin data. Untick tables you want to keep as they are on the destination."
+msgstr ""
+
+#: assets/admin.js:560
+#: assets/admin.js:582
+#: assets/admin.js:644
+#: assets/admin.js:875
 msgid "Files"
 msgstr ""
 
-#: assets/admin.js:560
+#: assets/admin.js:561
 msgid "All themes"
 msgstr ""
 
-#: assets/admin.js:560
+#: assets/admin.js:561
 msgid "Active theme only"
 msgstr ""
 
-#: assets/admin.js:560
+#: assets/admin.js:561
 msgid "Choose themes"
 msgstr ""
 
-#: assets/admin.js:560
+#: assets/admin.js:561
 msgid "All plugins"
 msgstr ""
 
-#: assets/admin.js:560
+#: assets/admin.js:561
 msgid "Active plugins"
 msgstr ""
 
-#: assets/admin.js:560
+#: assets/admin.js:561
 msgid "Inactive plugins"
 msgstr ""
 
-#: assets/admin.js:560
+#: assets/admin.js:561
 msgid "Choose plugins"
 msgstr ""
 
-#: assets/admin.js:567
-#: assets/admin.js:752
+#: assets/admin.js:568
+#: assets/admin.js:753
 msgid "Find"
 msgstr ""
 
-#: assets/admin.js:567
+#: assets/admin.js:568
 msgid "Replace from"
 msgstr ""
 
-#: assets/admin.js:567
-#: assets/admin.js:752
+#: assets/admin.js:568
+#: assets/admin.js:753
 msgid "Replace with"
 msgstr ""
 
-#: assets/admin.js:567
-#: assets/admin.js:752
-#: assets/admin.js:959
+#: assets/admin.js:568
+#: assets/admin.js:753
+#: assets/admin.js:960
 msgid "Remove"
 msgstr ""
 
-#: assets/admin.js:567
+#: assets/admin.js:568
 msgid "Add replacement"
 msgstr ""
 
-#: assets/admin.js:570
+#: assets/admin.js:571
 msgid "Exclude files (one pattern per line)"
 msgstr ""
 
-#: assets/admin.js:570
+#: assets/admin.js:571
 msgid "Paths relative to the site root. * matches inside a folder, ** across folders. Caches, logs and other backups are always skipped."
 msgstr ""
 
-#: assets/admin.js:570
+#: assets/admin.js:571
 msgid "Extra replacements (find and replace in the database)"
 msgstr ""
 
-#: assets/admin.js:570
+#: assets/admin.js:571
 msgid "Site addresses (http/https, escaped and serialized forms) are replaced automatically. Add anything else here, e.g. an old email domain."
 msgstr ""
 
-#: assets/admin.js:571
+#: assets/admin.js:572
 msgid "Options"
 msgstr ""
 
-#: assets/admin.js:572
-#: assets/admin.js:582
-#: assets/admin.js:925
+#: assets/admin.js:573
+#: assets/admin.js:583
+#: assets/admin.js:926
 msgid "Rows per batch"
 msgstr ""
 
-#: assets/admin.js:572
+#: assets/admin.js:573
 msgid "Database rows sent per request. Higher is faster; lower it only if the other host times out or runs out of memory."
 msgstr ""
 
-#: assets/admin.js:572
+#: assets/admin.js:573
 msgid "Transfer chunk size (MB)"
 msgstr ""
 
-#: assets/admin.js:572
+#: assets/admin.js:573
 msgid "Data per request, up to 4 MB. Small files are bundled together up to this size, big files are split into pieces of it. Lower it only if the host rejects large requests."
 msgstr ""
 
-#: assets/admin.js:573
-#: assets/admin.js:582
+#: assets/admin.js:574
+#: assets/admin.js:583
 msgid "Mirror deletions"
 msgstr ""
 
-#: assets/admin.js:573
+#: assets/admin.js:574
 msgid "Delete files on the destination that do not exist on the source. They are backed up first."
 msgstr ""
 
-#: assets/admin.js:573
+#: assets/admin.js:574
 msgid "Also replace GUIDs"
 msgstr ""
 
-#: assets/admin.js:573
+#: assets/admin.js:574
 msgid "Rewrite post GUIDs to the new address. Usually leave off: feed readers use GUIDs as permanent IDs."
 msgstr ""
 
-#: assets/admin.js:575
+#: assets/admin.js:576
 msgid "Select at least one table or turn the database off."
 msgstr ""
 
-#: assets/admin.js:575
+#: assets/admin.js:576
 msgid "No themes selected. Choose at least one or untick themes."
 msgstr ""
 
-#: assets/admin.js:575
+#: assets/admin.js:576
 msgid "No plugins selected. Choose at least one or untick plugins."
 msgstr ""
 
-#: assets/admin.js:580
+#: assets/admin.js:581
 msgid "To (overwritten)"
 msgstr ""
 
 #. translators: %d: number of tables
-#: assets/admin.js:580
+#: assets/admin.js:581
 #, js-format
 msgid "%d selected table"
 msgid_plural "%d selected tables"
 msgstr[0] ""
 msgstr[1] ""
 
-#: assets/admin.js:580
+#: assets/admin.js:581
 msgid "All tables"
 msgstr ""
 
-#: assets/admin.js:580
 #: assets/admin.js:581
+#: assets/admin.js:582
 msgid "Not included"
 msgstr ""
 
-#: assets/admin.js:581
+#: assets/admin.js:582
 msgid "Exclusions"
 msgstr ""
 
-#: assets/admin.js:582
+#: assets/admin.js:583
 msgid "Extra replacements"
 msgstr ""
 
-#: assets/admin.js:582
+#: assets/admin.js:583
 msgid "Chunk size"
 msgstr ""
 
-#: assets/admin.js:582
+#: assets/admin.js:583
 msgid "Replace GUIDs"
 msgstr ""
 
-#: assets/admin.js:582
-#: assets/admin.js:688
+#: assets/admin.js:583
+#: assets/admin.js:689
 msgid "Left out"
 msgstr ""
 
-#: assets/admin.js:585
+#: assets/admin.js:586
 msgid "3. Review"
 msgstr ""
 
 #. translators: %s: destination site
-#: assets/admin.js:585
+#: assets/admin.js:586
 #, js-format
 msgid "Everything on %s that is part of this migration will be replaced. A backup is taken first."
 msgstr ""
 
-#: assets/admin.js:586
+#: assets/admin.js:587
 msgid "A dry run checks everything and shows sample changes, but changes nothing."
 msgstr ""
 
-#: assets/admin.js:587
-#: assets/admin.js:766
+#: assets/admin.js:588
+#: assets/admin.js:767
 msgid "Run dry run"
 msgstr ""
 
-#: assets/admin.js:587
+#: assets/admin.js:588
 msgid "Next: confirm"
 msgstr ""
 
-#: assets/admin.js:591
-#: assets/admin.js:896
+#: assets/admin.js:592
+#: assets/admin.js:897
 msgid "Type the destination domain"
 msgstr ""
 
-#: assets/admin.js:592
+#: assets/admin.js:593
 msgid "Start migration"
 msgstr ""
 
-#: assets/admin.js:596
+#: assets/admin.js:597
 msgid "Not scheduled"
 msgstr ""
 
-#: assets/admin.js:596
-#: assets/admin.js:607
-#: assets/admin.js:891
+#: assets/admin.js:597
+#: assets/admin.js:608
+#: assets/admin.js:892
 msgid "Schedule"
 msgstr ""
 
-#: assets/admin.js:597
+#: assets/admin.js:598
 msgid "Optional"
 msgstr ""
 
-#: assets/admin.js:598
+#: assets/admin.js:599
 msgid "Update profile"
 msgstr ""
 
-#: assets/admin.js:598
-#: assets/admin.js:607
+#: assets/admin.js:599
+#: assets/admin.js:608
 msgid "Save as profile"
 msgstr ""
 
-#: assets/admin.js:599
+#: assets/admin.js:600
 msgid "To schedule unattended runs, type the destination domain above first."
 msgstr ""
 
-#: assets/admin.js:602
+#: assets/admin.js:603
 msgid "Profile saved."
 msgstr ""
 
-#: assets/admin.js:604
+#: assets/admin.js:605
 msgid "4. Confirm"
 msgstr ""
 
-#: assets/admin.js:604
+#: assets/admin.js:605
 msgid "Label (optional)"
 msgstr ""
 
 #. translators: %s: domain name
-#: assets/admin.js:605
+#: assets/admin.js:606
 #, js-format
 msgid "This overwrites %s. Type the domain to enable the button."
 msgstr ""
 
-#: assets/admin.js:607
+#: assets/admin.js:608
 msgid "Run the same migration again later, or on a schedule."
 msgstr ""
 
-#: assets/admin.js:607
+#: assets/admin.js:608
 msgid "Profile name"
 msgstr ""
 
-#: assets/admin.js:607
+#: assets/admin.js:608
 msgid "Scheduled runs need the destination domain typed above."
 msgstr ""
 
-#: assets/admin.js:610
+#: assets/admin.js:611
 msgid "Editing a saved profile. \"Update profile\" on the last step saves your changes."
 msgstr ""
 
-#: assets/admin.js:612
+#: assets/admin.js:613
 msgid "Copy a site to another environment, or bring one here."
 msgstr ""
 
-#: assets/admin.js:643
-#: assets/admin.js:692
-#: assets/admin.js:764
-#: assets/admin.js:874
+#: assets/admin.js:644
+#: assets/admin.js:693
+#: assets/admin.js:765
+#: assets/admin.js:875
 msgid "Tables"
 msgstr ""
 
-#: assets/admin.js:643
-#: assets/admin.js:692
+#: assets/admin.js:644
+#: assets/admin.js:693
 msgid "Rows"
 msgstr ""
 
-#: assets/admin.js:643
+#: assets/admin.js:644
 msgid "Data"
 msgstr ""
 
-#: assets/admin.js:645
+#: assets/admin.js:646
 msgid "Waiting to start…"
 msgstr ""
 
-#: assets/admin.js:645
+#: assets/admin.js:646
 msgid "No measurable progress for this step yet."
 msgstr ""
 
 #. translators: %s: transfer speed such as 2.5 MB
-#: assets/admin.js:648
+#: assets/admin.js:649
 #, js-format
 msgid "Speed: %s/s"
 msgstr ""
 
 #. translators: %d: minutes
-#: assets/admin.js:649
+#: assets/admin.js:650
 #, js-format
 msgid "About %d min left"
 msgstr ""
 
 #. translators: %d: seconds
-#: assets/admin.js:649
+#: assets/admin.js:650
 #, js-format
 msgid "About %d s left"
 msgstr ""
 
 #. translators: 1: job type, 2: job ID
-#: assets/admin.js:656
+#: assets/admin.js:657
 #, js-format
 msgid "%1$s job #%2$s"
 msgstr ""
 
-#: assets/admin.js:657
+#: assets/admin.js:658
 msgid "Dry run — nothing was changed"
 msgstr ""
 
 #. translators: %s: job stage
-#: assets/admin.js:658
+#: assets/admin.js:659
 #, js-format
 msgid "Stage: %s"
 msgstr ""
 
-#: assets/admin.js:658
+#: assets/admin.js:659
 msgid "Push"
 msgstr ""
 
-#: assets/admin.js:658
+#: assets/admin.js:659
 msgid "Pull"
 msgstr ""
 
 #. translators: %s: date and time
-#: assets/admin.js:658
+#: assets/admin.js:659
 #, js-format
 msgid "Started %s"
 msgstr ""
 
-#: assets/admin.js:659
+#: assets/admin.js:660
 msgid "Stages"
 msgstr ""
 
-#: assets/admin.js:660
+#: assets/admin.js:661
 msgid "Rolling back to the pre-migration backup…"
 msgstr ""
 
-#: assets/admin.js:661
+#: assets/admin.js:662
 msgid "This job targets production and needs another administrator to approve it. You cannot approve your own job."
 msgstr ""
 
-#: assets/admin.js:662
+#: assets/admin.js:663
 msgid "Paused. Resume to continue where it stopped."
 msgstr ""
 
-#: assets/admin.js:664
+#: assets/admin.js:665
 msgid "If you get logged out, log in again with an account from the source site."
 msgstr ""
 
-#: assets/admin.js:672
+#: assets/admin.js:673
 msgid "Pause"
 msgstr ""
 
-#: assets/admin.js:673
+#: assets/admin.js:674
 msgid "Resume"
 msgstr ""
 
-#: assets/admin.js:675
+#: assets/admin.js:676
 msgid "Cancel job"
 msgstr ""
 
-#: assets/admin.js:675
+#: assets/admin.js:676
 msgid "Stop this job and clean up temporary files?"
 msgstr ""
 
-#: assets/admin.js:676
-#: assets/admin.js:846
+#: assets/admin.js:677
+#: assets/admin.js:847
 msgid "Download zip"
 msgstr ""
 
-#: assets/admin.js:677
+#: assets/admin.js:678
 msgid "Go to backups"
 msgstr ""
 
-#: assets/admin.js:680
+#: assets/admin.js:681
 msgid "Roll back"
 msgstr ""
 
 #. translators: %s: domain name
-#: assets/admin.js:680
+#: assets/admin.js:681
 #, js-format
 msgid "Restore %s to the backup taken before this job. Newer changes there are lost."
 msgstr ""
 
-#: assets/admin.js:687
+#: assets/admin.js:688
 msgid "Source"
 msgstr ""
 
-#: assets/admin.js:687
+#: assets/admin.js:688
 msgid "Destination"
 msgstr ""
 
-#: assets/admin.js:688
+#: assets/admin.js:689
 msgid "Backup taken"
 msgstr ""
 
-#: assets/admin.js:688
+#: assets/admin.js:689
 msgid "(verified)"
 msgstr ""
 
-#: assets/admin.js:688
+#: assets/admin.js:689
 msgid "(not verified)"
 msgstr ""
 
-#: assets/admin.js:688
+#: assets/admin.js:689
 msgid "Replacements made"
 msgstr ""
 
-#: assets/admin.js:688
+#: assets/admin.js:689
 msgid "Rows changed"
 msgstr ""
 
-#: assets/admin.js:688
+#: assets/admin.js:689
 msgid "Files installed"
 msgstr ""
 
-#: assets/admin.js:688
+#: assets/admin.js:689
 msgid "Files replaced"
 msgstr ""
 
-#: assets/admin.js:688
+#: assets/admin.js:689
 msgid "Files deleted"
 msgstr ""
 
-#: assets/admin.js:688
+#: assets/admin.js:689
 msgid "Files to transfer"
 msgstr ""
 
 #. translators: %s: number of files
-#: assets/admin.js:688
+#: assets/admin.js:689
 #, js-format
 msgid "%s to delete"
 msgstr ""
 
-#: assets/admin.js:688
+#: assets/admin.js:689
 msgid "Estimated database size"
 msgstr ""
 
-#: assets/admin.js:688
+#: assets/admin.js:689
 msgid "Zip size"
 msgstr ""
 
-#: assets/admin.js:688
+#: assets/admin.js:689
 msgid "Copied to"
 msgstr ""
 
-#: assets/admin.js:688
+#: assets/admin.js:689
 msgid "Skipped serialized values"
 msgstr ""
 
-#: assets/admin.js:690
+#: assets/admin.js:691
 msgid "Warnings"
 msgstr ""
 
-#: assets/admin.js:691
+#: assets/admin.js:692
 msgid "Validation"
 msgstr ""
 
-#: assets/admin.js:693
+#: assets/admin.js:694
 msgid "Address replacements"
 msgstr ""
 
-#: assets/admin.js:694
+#: assets/admin.js:695
 msgid "Files skipped"
 msgstr ""
 
-#: assets/admin.js:696
+#: assets/admin.js:697
 msgid "Replacement preview"
 msgstr ""
 
-#: assets/admin.js:696
+#: assets/admin.js:697
 msgid "Every table was searched. Nothing was changed; these are examples of what would change."
 msgstr ""
 
-#: assets/admin.js:696
+#: assets/admin.js:697
 msgid "Examples of what changed."
 msgstr ""
 
-#: assets/admin.js:696
+#: assets/admin.js:697
 msgid "Sample only: taken from the first rows of a few tables. Nothing was changed."
 msgstr ""
 
 #. translators: 1: table name, 2: number of replacements, 3: number of cells, 4: rows changed, 5: rows checked
-#: assets/admin.js:697
+#: assets/admin.js:698
 #, js-format
 msgid "%1$s: %2$s replacement(s) in %3$s cell(s), %4$s of %5$s rows"
 msgstr ""
 
 #. translators: 1: table name, 2: number of replacements, 3: number of rows
-#: assets/admin.js:697
+#: assets/admin.js:698
 #, js-format
 msgid "%1$s: %2$s replacement(s) in %3$s sampled rows"
 msgstr ""
 
-#: assets/admin.js:697
+#: assets/admin.js:698
 msgid "Sample before"
 msgstr ""
 
-#: assets/admin.js:697
+#: assets/admin.js:698
 msgid "Sample after"
 msgstr ""
 
 #. translators: %s: database column name
-#: assets/admin.js:697
+#: assets/admin.js:698
 #, js-format
 msgid "Column: %s"
 msgstr ""
 
-#: assets/admin.js:699
+#: assets/admin.js:700
 msgid "Report"
 msgstr ""
 
-#: assets/admin.js:700
+#: assets/admin.js:701
 msgid "Job log"
 msgstr ""
 
-#: assets/admin.js:700
-#: assets/admin.js:786
+#: assets/admin.js:701
+#: assets/admin.js:787
 msgid "Time"
 msgstr ""
 
-#: assets/admin.js:700
-#: assets/admin.js:786
+#: assets/admin.js:701
 #: assets/admin.js:787
+#: assets/admin.js:788
 msgid "Level"
 msgstr ""
 
-#: assets/admin.js:700
-#: assets/admin.js:786
+#: assets/admin.js:701
+#: assets/admin.js:787
 msgid "Message"
 msgstr ""
 
-#: assets/admin.js:700
+#: assets/admin.js:701
 msgid "No log entries yet."
 msgstr ""
 
 #. translators: %d: percentage
-#: assets/admin.js:705
+#: assets/admin.js:706
 #, js-format
 msgid "%d%% of data"
 msgstr ""
 
 #. translators: %s: current file or table
-#: assets/admin.js:705
+#: assets/admin.js:706
 #, js-format
 msgid "Now: %s"
 msgstr ""
 
-#: assets/admin.js:712
+#: assets/admin.js:713
 msgid "The database was replaced. Signing you back in…"
 msgstr ""
 
-#: assets/admin.js:714
+#: assets/admin.js:715
 msgid "Please log in again."
 msgstr ""
 
-#: assets/admin.js:714
-#: assets/admin.js:718
+#: assets/admin.js:715
+#: assets/admin.js:719
 msgid "Go to login"
 msgstr ""
 
-#: assets/admin.js:718
+#: assets/admin.js:719
 msgid "This site's database was replaced. Log in again with an account from the source site."
 msgstr ""
 
-#: assets/admin.js:740
-#: assets/admin.js:777
-#: assets/admin.js:786
+#: assets/admin.js:741
+#: assets/admin.js:778
+#: assets/admin.js:787
 msgid "Job"
 msgstr ""
 
-#: assets/admin.js:740
+#: assets/admin.js:741
 msgid "← All jobs"
 msgstr ""
 
-#: assets/admin.js:752
+#: assets/admin.js:753
 msgid "Add another"
 msgstr ""
 
-#: assets/admin.js:758
+#: assets/admin.js:759
 msgid "Enter the text to find."
 msgstr ""
 
-#: assets/admin.js:759
+#: assets/admin.js:760
 msgid "Select at least one table."
 msgstr ""
 
-#: assets/admin.js:762
+#: assets/admin.js:763
 msgid "Change text in this site's database. Serialized and JSON data stay valid."
 msgstr ""
 
-#: assets/admin.js:763
+#: assets/admin.js:764
 msgid "Matched literally, also inside serialized, JSON and URL-encoded values. A match directly followed by a letter, digit, \"_\" or \"-\" is left alone, so \"old.com\" does not change \"old.company\"."
 msgstr ""
 
-#: assets/admin.js:764
+#: assets/admin.js:765
 msgid "Only some tables"
 msgstr ""
 
-#: assets/admin.js:764
+#: assets/admin.js:765
 msgid "Otherwise every table of this site is searched. SiteCourier's own data is never touched."
 msgstr ""
 
-#: assets/admin.js:767
+#: assets/admin.js:768
 msgid "Replace…"
 msgstr ""
 
-#: assets/admin.js:767
+#: assets/admin.js:768
 msgid "Replace text in the database"
 msgstr ""
 
 #. translators: %s: domain name
-#: assets/admin.js:767
+#: assets/admin.js:768
 #, js-format
 msgid "This changes %s. A verified backup of the affected tables is taken first and you can roll back from the job page."
 msgstr ""
 
-#: assets/admin.js:777
+#: assets/admin.js:778
 msgid "Stage"
 msgstr ""
 
-#: assets/admin.js:777
+#: assets/admin.js:778
 msgid "Started"
 msgstr ""
 
-#: assets/admin.js:777
+#: assets/admin.js:778
 msgid "No jobs match."
 msgstr ""
 
-#: assets/admin.js:777
-#: assets/admin.js:891
+#: assets/admin.js:778
+#: assets/admin.js:892
 msgid "New migration"
 msgstr ""
 
-#: assets/admin.js:780
-#: assets/admin.js:787
+#: assets/admin.js:781
+#: assets/admin.js:788
 msgid "All"
 msgstr ""
 
-#: assets/admin.js:780
+#: assets/admin.js:781
 msgid "Filter by status"
 msgstr ""
 
-#: assets/admin.js:786
+#: assets/admin.js:787
 msgid "User"
 msgstr ""
 
-#: assets/admin.js:786
+#: assets/admin.js:787
 msgid "Event"
 msgstr ""
 
-#: assets/admin.js:786
+#: assets/admin.js:787
 msgid "Nothing logged yet."
 msgstr ""
 
-#: assets/admin.js:787
+#: assets/admin.js:788
 msgid "Jobs and the audit log."
 msgstr ""
 
-#: assets/admin.js:787
+#: assets/admin.js:788
 msgid "Audit log"
 msgstr ""
 
-#: assets/admin.js:787
+#: assets/admin.js:788
 msgid "Filter by level"
 msgstr ""
 
-#: assets/admin.js:795
+#: assets/admin.js:796
 msgid "Copy to offsite storage"
 msgstr ""
 
-#: assets/admin.js:795
+#: assets/admin.js:796
 msgid "Choose where to upload the backup zip."
 msgstr ""
 
-#: assets/admin.js:795
+#: assets/admin.js:796
 msgid "Not connected yet (Settings → Offsite storage)."
 msgstr ""
 
-#: assets/admin.js:796
-#: assets/admin.js:861
+#: assets/admin.js:797
+#: assets/admin.js:862
 msgid "Upload"
 msgstr ""
 
-#: assets/admin.js:796
+#: assets/admin.js:797
 msgid "Choose at least one storage."
 msgstr ""
 
-#: assets/admin.js:801
-#: assets/admin.js:871
+#: assets/admin.js:802
+#: assets/admin.js:872
 msgid "Zip password (only if the backup is encrypted)"
 msgstr ""
 
-#: assets/admin.js:801
+#: assets/admin.js:802
 msgid "File"
 msgstr ""
 
-#: assets/admin.js:801
+#: assets/admin.js:802
 msgid "Size"
 msgstr ""
 
-#: assets/admin.js:801
+#: assets/admin.js:802
 msgid "Uploaded"
 msgstr ""
 
-#: assets/admin.js:801
+#: assets/admin.js:802
 msgid "Download this zip and add it to the backup list. Nothing is restored until you click Restore."
 msgstr ""
 
-#: assets/admin.js:801
+#: assets/admin.js:802
 msgid "No backup zips there yet."
 msgstr ""
 
 #. translators: %s: HTTP status code
-#: assets/admin.js:809
+#: assets/admin.js:810
 #, js-format
 msgid "Upload failed (%s)."
 msgstr ""
 
-#: assets/admin.js:841
+#: assets/admin.js:842
 msgid "Create a backup"
 msgstr ""
 
-#: assets/admin.js:841
+#: assets/admin.js:842
 msgid "A safety copy of this site, kept on this server."
 msgstr ""
 
-#: assets/admin.js:842
+#: assets/admin.js:843
 msgid "Whole wp-content"
 msgstr ""
 
-#: assets/admin.js:843
+#: assets/admin.js:844
 msgid "Choose something to back up."
 msgstr ""
 
-#: assets/admin.js:846
+#: assets/admin.js:847
 msgid "Build a portable zip of this backup (database + files) to download or import on another site."
 msgstr ""
 
-#: assets/admin.js:847
+#: assets/admin.js:848
 msgid "Copy offsite"
 msgstr ""
 
-#: assets/admin.js:847
+#: assets/admin.js:848
 msgid "Upload this backup to your offsite storage."
 msgstr ""
 
-#: assets/admin.js:848
+#: assets/admin.js:849
 msgid "Verify"
 msgstr ""
 
 #. translators: %s: backup ID
-#: assets/admin.js:848
+#: assets/admin.js:849
 #, js-format
 msgid "Backup #%s is verified."
 msgstr ""
 
 #. translators: %s: backup ID
-#: assets/admin.js:848
+#: assets/admin.js:849
 #, js-format
 msgid "Backup #%s failed verification."
 msgstr ""
 
 #. translators: %s: backup ID
-#: assets/admin.js:849
+#: assets/admin.js:850
 #, js-format
 msgid "Restore backup #%s"
 msgstr ""
 
-#: assets/admin.js:849
+#: assets/admin.js:850
 msgid "This replaces the current database and files of this site with the backup."
 msgstr ""
 
 #. translators: %s: backup ID
-#: assets/admin.js:850
+#: assets/admin.js:851
 #, js-format
 msgid "Delete backup #%s"
 msgstr ""
 
-#: assets/admin.js:850
+#: assets/admin.js:851
 msgid "This permanently deletes the backup."
 msgstr ""
 
-#: assets/admin.js:858
+#: assets/admin.js:859
 msgid "Choose a zip file first."
 msgstr ""
 
-#: assets/admin.js:859
+#: assets/admin.js:860
 msgid "That file is empty."
 msgstr ""
 
-#: assets/admin.js:864
+#: assets/admin.js:865
 msgid "Uploading"
 msgstr ""
 
-#: assets/admin.js:864
+#: assets/admin.js:865
 msgid "Cancel upload"
 msgstr ""
 
-#: assets/admin.js:867
+#: assets/admin.js:868
 msgid "Upload cancelled."
 msgstr ""
 
-#: assets/admin.js:870
+#: assets/admin.js:871
 msgid "Import a backup"
 msgstr ""
 
-#: assets/admin.js:870
+#: assets/admin.js:871
 msgid "Upload a SiteCourier backup zip (from \"Download zip\" on any site). It is added to the list below; nothing changes until you click Restore."
 msgstr ""
 
-#: assets/admin.js:871
+#: assets/admin.js:872
 msgid "Backup zip"
 msgstr ""
 
-#: assets/admin.js:871
+#: assets/admin.js:872
 msgid "Big files are uploaded in pieces, so the server upload limit does not apply."
 msgstr ""
 
-#: assets/admin.js:872
+#: assets/admin.js:873
 msgid "Upload and import"
 msgstr ""
 
 #. translators: %s: storage name
-#: assets/admin.js:873
+#: assets/admin.js:874
 #, js-format
 msgid "In %s"
 msgstr ""
 
-#: assets/admin.js:874
+#: assets/admin.js:875
 msgid "SiteCourier takes one automatically before every migration."
 msgstr ""
 
-#: assets/admin.js:874
+#: assets/admin.js:875
 msgid "Your backups"
 msgstr ""
 
-#: assets/admin.js:874
+#: assets/admin.js:875
 msgid "ID"
 msgstr ""
 
-#: assets/admin.js:874
+#: assets/admin.js:875
 msgid "Kind"
 msgstr ""
 
-#: assets/admin.js:874
+#: assets/admin.js:875
 msgid "Label"
 msgstr ""
 
-#: assets/admin.js:874
+#: assets/admin.js:875
 msgid "Created"
 msgstr ""
 
-#: assets/admin.js:874
+#: assets/admin.js:875
 msgid "No backups yet. Create one above."
 msgstr ""
 
 #. translators: %s: site name
-#: assets/admin.js:883
+#: assets/admin.js:884
 #, js-format
 msgid "Push to %s"
 msgstr ""
 
 #. translators: %s: site name
-#: assets/admin.js:883
+#: assets/admin.js:884
 #, js-format
 msgid "Pull from %s"
 msgstr ""
 
-#: assets/admin.js:883
+#: assets/admin.js:884
 msgid "Manual"
 msgstr ""
 
-#: assets/admin.js:885
+#: assets/admin.js:886
 msgid "Run"
 msgstr ""
 
 #. translators: %s: profile name
-#: assets/admin.js:885
+#: assets/admin.js:886
 #, js-format
 msgid "Run \"%s\""
 msgstr ""
 
 #. translators: %s: domain name
-#: assets/admin.js:885
+#: assets/admin.js:886
 #, js-format
 msgid "This overwrites %s."
 msgstr ""
 
-#: assets/admin.js:885
+#: assets/admin.js:886
 msgid "Run now"
 msgstr ""
 
-#: assets/admin.js:887
+#: assets/admin.js:888
 msgid "Duplicate"
 msgstr ""
 
-#: assets/admin.js:888
+#: assets/admin.js:889
 msgid "Rename"
 msgstr ""
 
-#: assets/admin.js:889
+#: assets/admin.js:890
 msgid "Delete profile"
 msgstr ""
 
 #. translators: %s: profile name
-#: assets/admin.js:889
+#: assets/admin.js:890
 #, js-format
 msgid "Delete \"%s\"?"
 msgstr ""
 
-#: assets/admin.js:891
+#: assets/admin.js:892
 msgid "Saved migrations you can run again or schedule."
 msgstr ""
 
-#: assets/admin.js:891
+#: assets/admin.js:892
 msgid "Target"
 msgstr ""
 
-#: assets/admin.js:891
+#: assets/admin.js:892
 msgid "Last run"
 msgstr ""
 
-#: assets/admin.js:891
+#: assets/admin.js:892
 msgid "No profiles yet. Set up a migration and choose \"Save as profile\"."
 msgstr ""
 
-#: assets/admin.js:897
+#: assets/admin.js:898
 msgid "Rename profile"
 msgstr ""
 
 #. translators: 1: domain name, 2: schedule such as hourly
-#: assets/admin.js:897
+#: assets/admin.js:898
 #, js-format
 msgid "Type %1$s to keep the %2$s schedule"
 msgstr ""
 
 #. translators: %s: domain name
-#: assets/admin.js:899
+#: assets/admin.js:900
 #, js-format
 msgid "Type the destination domain (%s) to keep the schedule."
 msgstr ""
 
-#: assets/admin.js:916
+#: assets/admin.js:917
 msgid "Saved. Type a new one to change it."
 msgstr ""
 
-#: assets/admin.js:920
+#: assets/admin.js:921
 msgid "Settings saved."
 msgstr ""
 
-#: assets/admin.js:922
+#: assets/admin.js:923
 msgid "Backups to keep"
 msgstr ""
 
-#: assets/admin.js:922
+#: assets/admin.js:923
 msgid "Older automatic backups are removed."
 msgstr ""
 
-#: assets/admin.js:922
+#: assets/admin.js:923
 msgid "Production approval"
 msgstr ""
 
-#: assets/admin.js:922
+#: assets/admin.js:923
 msgid "Jobs that change a production site need approval from a second administrator."
 msgstr ""
 
-#: assets/admin.js:923
+#: assets/admin.js:924
 msgid "Backup zip password"
 msgstr ""
 
-#: assets/admin.js:923
+#: assets/admin.js:924
 msgid "Saved"
 msgstr ""
 
-#: assets/admin.js:923
+#: assets/admin.js:924
 msgid "Not set"
 msgstr ""
 
-#: assets/admin.js:923
+#: assets/admin.js:924
 msgid "Clear"
 msgstr ""
 
-#: assets/admin.js:923
+#: assets/admin.js:924
 msgid "Backup password cleared."
 msgstr ""
 
-#: assets/admin.js:923
+#: assets/admin.js:924
 msgid "Optional. Zips are encrypted with AES-256. Keep this password: without it the zip cannot be restored."
 msgstr ""
 
-#: assets/admin.js:924
+#: assets/admin.js:925
 msgid "Notification email"
 msgstr ""
 
-#: assets/admin.js:924
+#: assets/admin.js:925
 msgid "Email me when a job finishes"
 msgstr ""
 
-#: assets/admin.js:924
+#: assets/admin.js:925
 msgid "Email me when a job fails"
 msgstr ""
 
-#: assets/admin.js:925
+#: assets/admin.js:926
 msgid "Max 5000."
 msgstr ""
 
-#: assets/admin.js:925
+#: assets/admin.js:926
 msgid "Upload chunk size (MB)"
 msgstr ""
 
-#: assets/admin.js:925
+#: assets/admin.js:926
 msgid "Time budget per step (seconds)"
 msgstr ""
 
-#: assets/admin.js:925
+#: assets/admin.js:926
 msgid "Between 5 and 60. Lower it on slow hosts."
 msgstr ""
 
-#: assets/admin.js:925
+#: assets/admin.js:926
 msgid "Switch to Advanced mode to change batch size, chunk size and time budget."
 msgstr ""
 
-#: assets/admin.js:926
+#: assets/admin.js:927
 msgid "Save settings"
 msgstr ""
 
-#: assets/admin.js:927
+#: assets/admin.js:928
 msgid "SiteCourier sends no telemetry. It only talks to sites you connect."
 msgstr ""
 
-#: assets/admin.js:931
+#: assets/admin.js:932
 msgid "In Google Cloud Console create an OAuth client (type \"Web application\"), enable the Google Drive API and add the redirect URI below. SiteCourier only sees files it created."
 msgstr ""
 
-#: assets/admin.js:931
+#: assets/admin.js:932
 msgid "Client ID"
 msgstr ""
 
-#: assets/admin.js:931
+#: assets/admin.js:932
 msgid "Client secret"
 msgstr ""
 
-#: assets/admin.js:932
+#: assets/admin.js:933
 msgid "In the Dropbox App Console create an app (\"App folder\" access, files.content.write + files.content.read) and add the redirect URI below."
 msgstr ""
 
-#: assets/admin.js:932
+#: assets/admin.js:933
 msgid "App key"
 msgstr ""
 
-#: assets/admin.js:932
+#: assets/admin.js:933
 msgid "App secret"
 msgstr ""
 
-#: assets/admin.js:933
+#: assets/admin.js:934
 msgid "Amazon S3, Backblaze B2, Cloudflare R2, Wasabi, DigitalOcean Spaces or MinIO. Use a key that can only access this bucket."
 msgstr ""
 
-#: assets/admin.js:933
+#: assets/admin.js:934
 msgid "Endpoint (leave empty for Amazon S3)"
 msgstr ""
 
-#: assets/admin.js:933
+#: assets/admin.js:934
 msgid "e.g. https://s3.eu-central-003.backblazeb2.com or https://<account>.r2.cloudflarestorage.com"
 msgstr ""
 
-#: assets/admin.js:933
+#: assets/admin.js:934
 msgid "Region"
 msgstr ""
 
-#: assets/admin.js:933
+#: assets/admin.js:934
 msgid "e.g. eu-central-1. R2: auto."
 msgstr ""
 
-#: assets/admin.js:933
+#: assets/admin.js:934
 msgid "Bucket"
 msgstr ""
 
-#: assets/admin.js:933
+#: assets/admin.js:934
 msgid "Access key ID"
 msgstr ""
 
-#: assets/admin.js:933
+#: assets/admin.js:934
 msgid "Secret access key"
 msgstr ""
 
-#: assets/admin.js:933
+#: assets/admin.js:934
 msgid "Folder in the bucket"
 msgstr ""
 
-#: assets/admin.js:933
+#: assets/admin.js:934
 msgid "Optional, e.g. backups/mysite"
 msgstr ""
 
-#: assets/admin.js:934
+#: assets/admin.js:935
 msgid "Nextcloud, ownCloud, Synology/QNAP NAS or any WebDAV server. Nextcloud: use an app password."
 msgstr ""
 
-#: assets/admin.js:934
+#: assets/admin.js:935
 msgid "Folder address"
 msgstr ""
 
-#: assets/admin.js:934
+#: assets/admin.js:935
 msgid "e.g. https://cloud.example.com/remote.php/dav/files/me/Backups"
 msgstr ""
 
-#: assets/admin.js:934
+#: assets/admin.js:935
 msgid "Username"
 msgstr ""
 
-#: assets/admin.js:934
+#: assets/admin.js:935
 msgid "Password"
 msgstr ""
 
-#: assets/admin.js:944
-#: assets/admin.js:950
+#: assets/admin.js:945
+#: assets/admin.js:951
 msgid "Add storage"
 msgstr ""
 
-#: assets/admin.js:945
+#: assets/admin.js:946
 msgid "Storage type"
 msgstr ""
 
-#: assets/admin.js:947
+#: assets/admin.js:948
 msgid "Redirect URI"
 msgstr ""
 
 #. translators: %s: provider name
-#: assets/admin.js:947
+#: assets/admin.js:948
 #, js-format
 msgid "Paste this into the app settings at %s."
 msgstr ""
 
-#: assets/admin.js:948
+#: assets/admin.js:949
 msgid "Shown in SiteCourier only."
 msgstr ""
 
-#: assets/admin.js:949
+#: assets/admin.js:950
 msgid "Leave as is to keep the saved value."
 msgstr ""
 
-#: assets/admin.js:950
+#: assets/admin.js:951
 msgid "Storage saved."
 msgstr ""
 
-#: assets/admin.js:954
+#: assets/admin.js:955
 msgid "Auto"
 msgstr ""
 
-#: assets/admin.js:954
+#: assets/admin.js:955
 msgid "Saved."
 msgstr ""
 
 #. translators: %s: storage name
-#: assets/admin.js:954
+#: assets/admin.js:955
 #, js-format
 msgid "Copy every new backup to %s"
 msgstr ""
 
-#: assets/admin.js:956
+#: assets/admin.js:957
 msgid "Reconnect"
 msgstr ""
 
-#: assets/admin.js:957
+#: assets/admin.js:958
 msgid "Test"
 msgstr ""
 
 #. translators: 1: storage name, 2: number of backup zips
-#: assets/admin.js:957
+#: assets/admin.js:958
 #, js-format
 msgid "%1$s works (%2$s backup zip(s) there)."
 msgstr ""
 
 #. translators: %s: storage name
-#: assets/admin.js:959
+#: assets/admin.js:960
 #, js-format
 msgid "Remove %s"
 msgstr ""
 
-#: assets/admin.js:959
+#: assets/admin.js:960
 msgid "SiteCourier forgets this storage. Files already uploaded stay there."
 msgstr ""
 
-#: assets/admin.js:960
+#: assets/admin.js:961
 msgid "Offsite storage"
 msgstr ""
 
-#: assets/admin.js:960
+#: assets/admin.js:961
 msgid "Keep copies of your backups somewhere other than this server. Tick \"Auto\" to upload every new backup automatically."
 msgstr ""
 
-#: assets/admin.js:961
+#: assets/admin.js:962
 msgid "Storage connected."
 msgstr ""
 
-#: assets/admin.js:961
+#: assets/admin.js:962
 msgid "Connecting failed. Check the client ID, secret and redirect URI, then try again (details in History)."
 msgstr ""
 
-#: assets/admin.js:962
+#: assets/admin.js:963
 msgid "Copy new backups"
 msgstr ""
 
-#: assets/admin.js:962
+#: assets/admin.js:963
 msgid "No offsite storage yet."
 msgstr ""
 
-#: assets/admin.js:969
+#: assets/admin.js:970
 msgid "Share this report with support. It contains no secrets."
 msgstr ""
 
-#: assets/admin.js:970
+#: assets/admin.js:971
 msgid "Copy report"
 msgstr ""
 
-#: assets/admin.js:970
+#: assets/admin.js:971
 msgid "Report copied."
 msgstr ""
 
-#: assets/admin.js:971
+#: assets/admin.js:972
 msgid "Checks"
 msgstr ""
 
-#: assets/admin.js:971
+#: assets/admin.js:972
 msgid "Check"
 msgstr ""
 
-#: assets/admin.js:971
+#: assets/admin.js:972
 msgid "Result"
 msgstr ""
 
-#: assets/admin.js:972
+#: assets/admin.js:973
 msgid "Key"
 msgstr ""
 
-#: assets/admin.js:972
+#: assets/admin.js:973
 msgid "Value"
 msgstr ""
 
-#: assets/admin.js:972
+#: assets/admin.js:973
 msgid "Job runner"
 msgstr ""
 
-#: assets/admin.js:972
+#: assets/admin.js:973
 msgid "Next cron tick"
 msgstr ""
 
-#: assets/admin.js:972
+#: assets/admin.js:973
 msgid "Storage folder"
 msgstr ""
 
-#: assets/admin.js:973
+#: assets/admin.js:974
 msgid "Allowed insecure hosts"
 msgstr ""
 
-#: assets/admin.js:973
+#: assets/admin.js:974
 msgid "None. Only HTTPS peers are allowed."
 msgstr ""

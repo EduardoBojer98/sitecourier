@@ -66,9 +66,19 @@ Status keys: `[x]` done + tested · `[~]` in progress · `[ ]` open. A box is ti
 - [x] First release through CI: 0.3.3 on 2026-12-21 (SVN r3883344, GitHub `v0.3.3`)
 - [ ] Install from wordpress.org on a clean site and activate
 
+## Phase 13 — Improvement initiative (see `docs/IMPROVEMENT_AUDIT.md`)
+- [x] Stage 1 audit: security, backend/reliability, QA/CI, UI critique (2026-12-21)
+- [x] 0.3.4 data-safety patch: sync slashing, swap crash window, file resume, mirror guard, sync 5000 cap, offsite SSRF, admin.js fallback, CI pins (tests in TESTING.md)
+- [ ] 0.3.4 release: merge `develop` → `main` (needs owner approval)
+- [ ] Branch protection via `gh` (approved in principle; confirm before the call)
+- [ ] 0.4.0 sync rework + ID remapping (path keys, sync backup, kses/meta hardening, ACF, `sitecourier_sync_id_meta`)
+- [ ] 0.4.1 generated columns (LIKE + exact column match, MySQL 8 in the harness)
+- [ ] 0.5.0 redesign (`docs/REDESIGN_PLAN.md`)
+- [ ] Multisite feasibility report
+
 ## Known limitations
 - Multisite unsupported (v1).
 - Real third-party hosting (cPanel/Plesk/managed) not tested; harness covers HTTP between two Docker sites with one-way reachability. HTTPS path relies on WordPress HTTP API defaults (sslverify on).
 - Generated columns unsupported; only prefixed tables migrate.
-- Sync: posts/pages/CPT only; IDs in custom fields not remapped (featured image remapped by file).
+- Sync: posts/pages/CPT only; IDs in custom fields and `post_parent` not remapped (featured image remapped by file); key `slug|type` is ambiguous for child pages with the same slug; no backup before apply; at most 5000 posts per side (deletions not proposed beyond that).
 - MySQL 5.7/8.0 not tested; the harness uses MariaDB 10.11.

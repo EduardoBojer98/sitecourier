@@ -879,6 +879,9 @@ class Jobs {
 				throw new \RuntimeException( esc_html__( 'Could not write to the job work folder.', 'sitecourier' ) );
 			}
 			$st['cursor'] = $res['cursor'];
+			if ( 'src' === $st['phase'] && ! empty( $res['incomplete'] ) ) {
+				$st['incomplete'][ $r['root'] ] = true;
+			}
 			if ( null === $res['cursor'] ) {
 				if ( 'src' === $st['phase'] ) {
 					$st['phase'] = 'dst';
@@ -902,7 +905,10 @@ class Jobs {
 				foreach ( self::lines( self::work( $j, 'dst-' . $r['root'] . '.jsonl' ) ) as $f ) {
 					$have[ $f[0] ] = array( $f[1], $f[2] );
 				}
+				$dst_n = count( $have );
+				$src_n = 0;
 				foreach ( self::lines( self::work( $j, 'src-' . $r['root'] . '.jsonl' ) ) as $f ) {
+					++$src_n;
 					$h = $have[ $f[0] ] ?? null;
 					unset( $have[ $f[0] ] );
 					if ( $h && (int) $h[0] === (int) $f[1] && (int) $h[1] === (int) $f[2] ) {
@@ -912,7 +918,11 @@ class Jobs {
 					++$count;
 					$bytes += (int) $f[1];
 				}
-				if ( $p['mirror'] ) {
+				$why_not = self::mirror_refusal( ! empty( $st['incomplete'][ $r['root'] ] ), $src_n, $dst_n, count( $have ) );
+				if ( $p['mirror'] && $have && $why_not ) {
+					$j['report']['warnings'][] = sprintf( 'No files were deleted in %s: %s', $r['root'], $why_not );
+					Log::add( 'warning', 'job_mirror_refused', sprintf( 'Mirror deletions skipped in %s: %s', $r['root'], $why_not ), $j['id'] );
+				} elseif ( $p['mirror'] ) {
 					foreach ( array_keys( $have ) as $path ) {
 						fwrite( $del, wp_json_encode( array( $r['root'], (string) $path ) ) . "\n" );
 						++$dels;
@@ -926,6 +936,7 @@ class Jobs {
 			$st['deletes']                = $dels;
 			$st['line']                   = 0;
 			$st['offset']                 = 0;
+			$st['done_bytes']             = 0; // done.jsonl is cut back to this on every unit (see trim_done).
 			$j['progress']['files_total'] = $count;
 			$j['progress']['bytes_total'] = $bytes;
 			$j['report']['files']         = array(
@@ -949,6 +960,7 @@ class Jobs {
 			return;
 		}
 		// Phase 3: send files chunk by chunk until the deadline.
+		self::trim_done( $j ); // Drop lines appended after the last saved cursor (a crash mid-unit), or they would be counted twice.
 		$file = new \SplFileObject( self::work( $j, 'todo.jsonl' ) );
 		$file->seek( $st['line'] );
 		while ( $st['line'] < $st['todo'] && microtime( true ) < $deadline ) {
@@ -1010,7 +1022,7 @@ class Jobs {
 			$st['offset']                += $len;
 			$j['progress']['bytes_done'] += $len;
 			if ( $st['offset'] >= $st['size'] ) {
-				Files::append( self::work( $j, 'done.jsonl' ), wp_json_encode( array( $root, $path, $st['mtime'] ) ) . "\n" );
+				self::append_done( $j, wp_json_encode( array( $root, $path, $st['mtime'] ) ) . "\n" );
 				++$st['line'];
 				$st['done']      = ( $st['done'] ?? 0 ) + 1;
 				$st['offset']    = 0;
@@ -1122,9 +1134,54 @@ class Jobs {
 			++$st['line'];
 		}
 		$j['progress']['current'] = count( $got ) . ' files, last ' . $it[0] . '/' . $it[1];
-		Files::append( self::work( $j, 'done.jsonl' ), $done );
+		self::append_done( $j, $done );
 		$file->seek( $st['line'] );
 		return true;
+	}
+
+	/**
+	 * Why mirror deletions in one root must not run, or '' when they may. A source list that missed folders, is
+	 * empty, or would delete most of the destination is more likely broken (or hostile) than intended.
+	 */
+	public static function mirror_refusal( $incomplete, $src_n, $dst_n, $del_n ) {
+		if ( $incomplete ) {
+			return 'the source could not read some of its folders or files, so its list is incomplete.';
+		}
+		if ( 0 === (int) $src_n && $dst_n > 0 ) {
+			return 'the source listed no files at all.';
+		}
+		if ( $del_n > 100 && $del_n * 2 > $dst_n ) {
+			return sprintf( 'it would delete %d of %d files. Delete them by hand if that is intended.', $del_n, $dst_n );
+		}
+		return '';
+	}
+
+	/** Append to done.jsonl and remember its length; the length is saved together with the cursor. */
+	private static function append_done( array &$j, $lines ) {
+		$path = self::work( $j, 'done.jsonl' );
+		if ( ! Files::append( $path, $lines ) ) {
+			throw new \RuntimeException( esc_html__( 'Could not write to the job work folder.', 'sitecourier' ) );
+		}
+		clearstatcache( true, $path );
+		$j['state']['files']['done_bytes'] = (int) filesize( $path );
+	}
+
+	/** Cut done.jsonl back to the length saved with the cursor. Jobs started before 0.3.4 have no length and are left alone. */
+	private static function trim_done( array $j ) {
+		$want = $j['state']['files']['done_bytes'] ?? null;
+		$path = self::work( $j, 'done.jsonl' );
+		clearstatcache( true, $path );
+		if ( null === $want || ! is_file( $path ) || filesize( $path ) <= $want ) {
+			return;
+		}
+		// phpcs:disable WordPress.WP.AlternativeFunctions.file_system_operations_fopen, WordPress.WP.AlternativeFunctions.file_system_operations_fclose -- truncating a job work file (self::work); WP_Filesystem has no truncate.
+		$fh = fopen( $path, 'r+b' );
+		if ( ! $fh || ! ftruncate( $fh, (int) $want ) ) {
+			throw new \RuntimeException( esc_html__( 'Could not write to the job work folder.', 'sitecourier' ) );
+		}
+		fclose( $fh );
+		// phpcs:enable
+		Log::add( 'warning', 'job_files_resumed', 'Resumed the file copy after an interruption; the files sent after the last saved position are sent again.', $j['id'] );
 	}
 
 	private static function lines( $path ) {
