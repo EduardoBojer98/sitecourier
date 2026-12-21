@@ -1,0 +1,33 @@
+# Development: every push to develop (and every PR into main) runs the tests and builds both zips as
+# downloadable artifacts (Actions → run → Artifacts). Nothing is published.
+name: Build
+
+on:
+  push:
+    branches: [develop]
+  pull_request:
+    branches: [main]
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Test
+        run: composer install --no-interaction --no-progress && composer test
+
+      - name: Build
+        id: build
+        run: |
+          version=$(sed -n 's/^ \* Version:[[:space:]]*//p' sitecourier.php)
+          name="sitecourier-$version-dev.$(date -u +%Y%m%d)+${GITHUB_SHA::7}"
+          bin/build-wporg.sh HEAD
+          git archive --format=zip --prefix=sitecourier/ -o "dist/sitecourier-$version.zip" HEAD
+          echo "name=$name" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ steps.build.outputs.name }}
+          path: dist/*.zip
+          retention-days: 30

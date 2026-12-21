@@ -1,0 +1,69 @@
+# Production: every push to main whose sitecourier.php Version has no v<version> tag yet is released:
+# tests → wordpress.org SVN (trunk + tags/<version>, updater stripped) → GitHub release v<version> with
+# sitecourier-<version>.zip (the build the self-updater installs). Pushes that keep the version do nothing.
+# Needs repo secrets SVN_USERNAME and SVN_PASSWORD (the SVN password from the wordpress.org profile).
+name: Release
+
+on:
+  push:
+    branches: [main]
+
+concurrency: release
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Read version
+        id: v
+        run: |
+          version=$(sed -n 's/^ \* Version:[[:space:]]*//p' sitecourier.php)
+          if git rev-parse -q --verify "refs/tags/v$version" >/dev/null; then
+            echo "v$version is already released; nothing to do."
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          grep -q "^Stable tag:[[:space:]]*$version$" readme.txt || { echo "readme.txt Stable tag is not $version"; exit 1; }
+          grep -q "^## \[\?$version" CHANGELOG.md || { echo "CHANGELOG.md has no $version entry"; exit 1; }
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+      - name: Test
+        if: steps.v.outputs.skip != 'true'
+        run: composer install --no-interaction --no-progress && composer test
+
+      - name: Build
+        if: steps.v.outputs.skip != 'true'
+        run: |
+          version=${{ steps.v.outputs.version }}
+          zip=$(bin/build-wporg.sh HEAD)
+          unzip -q "$zip" -d "$RUNNER_TEMP/build"
+          mkdir "$RUNNER_TEMP/assets"
+          cp .wordpress-org/*.png .wordpress-org/*.svg "$RUNNER_TEMP/assets/"
+          git archive --format=zip --prefix=sitecourier/ -o "dist/sitecourier-$version.zip" HEAD
+
+      - name: Deploy to wordpress.org
+        if: steps.v.outputs.skip != 'true'
+        uses: 10up/action-wordpress-plugin-deploy@stable
+        env:
+          SVN_USERNAME: ${{ secrets.SVN_USERNAME }}
+          SVN_PASSWORD: ${{ secrets.SVN_PASSWORD }}
+          SLUG: sitecourier
+          VERSION: ${{ steps.v.outputs.version }}
+          BUILD_DIR: ${{ runner.temp }}/build/sitecourier
+          ASSETS_DIR: ${{ runner.temp }}/assets
+
+      - name: GitHub release
+        if: steps.v.outputs.skip != 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version=${{ steps.v.outputs.version }}
+          gh release create "v$version" "dist/sitecourier-$version.zip" \
+            --target "$GITHUB_SHA" --title "SiteCourier $version" --generate-notes

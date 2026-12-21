@@ -10,6 +10,9 @@
 - Local sites: `dev/setup.sh` (two WordPress sites in Docker, one-way networking); WP-CLI via `dev/wp a|b …`
 - Seed data: `dev/wp b eval-file /var/www/html/wp-content/plugins/sitecourier/dev/seed.php`
 - wordpress.org zip: `bin/build-wporg.sh`
+- Branches: work on `develop` (CI tests + builds zips as artifacts); merging to `main` with a new `Version`
+  releases it (`.github/workflows/release.yml`: wordpress.org SVN + GitHub release `v<version>`).
+  Bump `sitecourier.php` Version, `readme.txt` Stable tag and `CHANGELOG.md` together.
 
 ## Project rules
 - Read before design changes: `ARCHITECTURE.md`, `ARCHITECTURE_DECISIONS.md`, `THREAT_MODEL.md`, `SECURITY.md`.
