@@ -6,15 +6,14 @@ Status keys: `[x]` done + tested · `[~]` in progress · `[ ]` open. A box is ti
 | Role | Who | Files |
 |---|---|---|
 | PM, architect, security-critical code (Security, Replacer, Db, pairing) | main agent | `includes/Security.php`, `Replacer.php`, `Db.php`, `Connections.php`, `RemoteApi.php` |
-| Research | `researcher` agent | `MARKET_RESEARCH.md` |
 | Bounded implementation | `implementer` agent | assigned per task |
 | Independent security audit | `council-security` + fresh general-purpose agent (did not write engine) | `SECURITY_AUDIT.md` (report only) |
 | QA | `qa` agent | `TESTING.md` evidence |
 
 ## Phase 1 — Research & architecture
 - [x] Repo/tool inspection (PHP 8.5 local w/o mysqli; Docker 29; gitleaks; semgrep)
-- [x] MARKET_RESEARCH.md
-- [x] ARCHITECTURE.md, ARCHITECTURE_DECISIONS.md, THREAT_MODEL.md, PROJECT_BRIEF.md
+- [x] Market research, project brief (since removed)
+- [x] ARCHITECTURE.md, ARCHITECTURE_DECISIONS.md, THREAT_MODEL.md
 
 ## Phase 2 — Foundation
 - [x] Docker harness: site-a (server), site-b (local, reaches a; a cannot reach b), wp-cli
