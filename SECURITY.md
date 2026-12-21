@@ -13,7 +13,7 @@ Include affected version, steps to reproduce, and impact. We aim to acknowledge 
 ## Security practices
 - Threat model: `THREAT_MODEL.md`. Audit results: `SECURITY_AUDIT.md`.
 - No runtime dependencies; dev dependencies checked with `composer audit`.
-- Every commit is scanned with gitleaks; no secrets, dumps or backups belong in the repository.
+- Changes are scanned with gitleaks before each push; no secrets, dumps or backups belong in the repository.
 - Administrator-only access enforced server-side on every route; site-to-site calls are HMAC-signed, scoped, time-limited and replay-protected.
 - Releases are blocked while any known Critical or High finding is open.
 

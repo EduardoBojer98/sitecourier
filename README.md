@@ -6,13 +6,13 @@
 
 Move WordPress sites between local, staging and production from your own servers. No account, no cloud relay, no telemetry.
 
-![Version](https://img.shields.io/badge/version-0.3.1-2563eb)
+![Version](https://img.shields.io/badge/version-0.3.2-2563eb)
 ![WordPress](https://img.shields.io/badge/WordPress-6.2%2B-21759b?logo=wordpress&logoColor=white)
 ![PHP](https://img.shields.io/badge/PHP-7.4%2B-777bb4?logo=php&logoColor=white)
 ![License](https://img.shields.io/badge/license-GPL--2.0--or--later-16a34a)
-![Status](https://img.shields.io/badge/status-pre--release-f59e0b)
+[![wordpress.org](https://img.shields.io/badge/wordpress.org-sitecourier-21759b?logo=wordpress&logoColor=white)](https://wordpress.org/plugins/sitecourier/)
 
-[Download](https://github.com/EduardoBojer98/sitecourier/releases/latest) · [Features](#features) · [Quick start](#quick-start) · [How it works](#how-it-works) · [WP-CLI](#wp-cli) · [Security](#security) · [Development](#development)
+[Download](https://wordpress.org/plugins/sitecourier/) · [Features](#features) · [Quick start](#quick-start) · [How it works](#how-it-works) · [WP-CLI](#wp-cli) · [Security](#security) · [Development](#development)
 
 </div>
 
@@ -74,7 +74,7 @@ Requirements:
 - MySQL 5.7+ or MariaDB 10.3+.
 - HTTPS on the site that gets called.
 
-1. Install the [latest release zip](https://github.com/EduardoBojer98/sitecourier/releases/latest) (`sitecourier-x.y.z.zip`) on both sites through *Plugins → Add New → Upload*, and activate it.
+1. Install SiteCourier on both sites from *Plugins → Add New* (search for SiteCourier), or upload the [GitHub release zip](https://github.com/EduardoBojer98/sitecourier/releases/latest), and activate it.
 2. On the site you connect *to* (usually the live one), create a key under *SiteCourier → Connect → Let another site connect*. The key works once, expires after 15 minutes and grants read access by default.
 3. Paste the key on the other site under *Connect → Connect to another site*.
 4. Approve the request on the first site's dashboard. The approval card shows the IP address the request came from.
@@ -82,7 +82,7 @@ Requirements:
 
 If something looks wrong afterwards, open the job and click Roll back.
 
-Installed copies see new stable GitHub releases as a normal WordPress update. The check asks `api.github.com` at most twice a day and sends no site data (see [`PRIVACY.md`](PRIVACY.md)). Turn it off with `define( 'SITECOURIER_DISABLE_UPDATE_CHECK', true );` in `wp-config.php`. For the notice to appear, a release must be published as a full release (not a pre-release), with a zip named `sitecourier-x.y.z.zip` that unpacks to a `sitecourier/` folder.
+Copies installed from wordpress.org update like any other plugin. The GitHub zip checks `api.github.com` for new releases at most twice a day and sends no site data (see [`PRIVACY.md`](PRIVACY.md)). Turn that check off with `define( 'SITECOURIER_DISABLE_UPDATE_CHECK', true );` in `wp-config.php`.
 
 ## How it works
 
@@ -185,9 +185,11 @@ To report a vulnerability, follow [`SECURITY.md`](SECURITY.md).
 composer install && composer test    # unit tests
 dev/setup.sh                         # two WordPress sites in Docker with one-way networking
 dev/wp b eval-file /var/www/html/wp-content/plugins/sitecourier/dev/seed.php
-for t in pull rollback resume security sync scenarios hygiene archive_crypto leaveout chunked_import replace; do tests/e2e/$t.sh; done
+for t in pull rollback resume security sync scenarios hygiene archive_crypto leaveout chunked_import replace isolation storage; do tests/e2e/$t.sh; done
 cd tests/e2e/ui && npm install && npx playwright install chromium && npx playwright test   # browser smoke test
 ```
+
+Work on `develop`; every push there runs the tests and builds both zips. Merging into `main` with a new version number publishes it (see [`CONTRIBUTING.md`](CONTRIBUTING.md#releases)).
 
 The harness runs two sites. `sitea.localtest.me:8081` plays the hosting site, and `siteb.localtest.me:8082` plays the local site, with a different table prefix. Site A cannot reach site B, like a laptop behind NAT. The e2e scripts expect site B paired to site A as environment #1. The passwords in `dev/` are throwaway and only work inside the harness.
 

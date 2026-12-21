@@ -104,12 +104,12 @@ All results below come from real runs on 2026-12-03, after the security fixes in
 dev/setup.sh                       # start both sites
 dev/wp b eval-file /var/www/html/wp-content/plugins/sitecourier/dev/seed.php
 # pair B to A with full scopes (environment #1 on B), then:
-for t in pull rollback resume security sync scenarios; do tests/e2e/$t.sh; done
+for t in pull rollback resume security sync scenarios hygiene archive_crypto leaveout chunked_import replace isolation storage; do tests/e2e/$t.sh; done
 ```
+The other suites need their own setup; the commands are in the tables above. `composer test` also runs in CI on every push to `develop` and `main`.
 
 ## Not tested
 - Real third-party hosting (cPanel, Plesk, managed WordPress), and HTTPS between peers (the harness uses HTTP on allow-listed hosts).
 - DNS pinning against a live rebinding attack: allow-listed harness hosts skip it.
-- MySQL 5.7/8.0, PHP 7.4 and older WordPress at runtime (unit tests only on PHP 8.x).
+- MySQL 5.7/8.0. Migrations on PHP 7.4 and WordPress 6.2: those only ran the activation matrix.
 - Multisite (refused by design). Case-insensitive filesystems.
-- Admin UI views beyond those listed above.

@@ -1,17 +1,27 @@
 # Contributing
 
-Thanks for helping! Please read `ARCHITECTURE.md` and `THREAT_MODEL.md` first.
+Read `ARCHITECTURE.md` and `THREAT_MODEL.md` first.
 
 ## Ground rules
-- Security-first: never execute SQL or code received from another site, never call `unserialize()` on transferred data, validate every path with `Security::safe_path()`, every identifier with `Security::is_identifier()`, and check `Security::can()` on every admin route.
-- No new runtime dependencies without an ADR in `ARCHITECTURE_DECISIONS.md`.
-- No telemetry or external requests (see `PRIVACY.md`).
-- Keep PHP 7.4 compatible; WordPress coding style (tabs, Yoda conditions, `snake_case`).
-- Admin UI: build DOM with `textContent`; never `innerHTML` with data.
+- Never run SQL or code received from another site, and never call `unserialize()` on transferred data. Check paths with `Security::safe_path()`, identifiers with `Security::is_identifier()`, and call `Security::can()` on every admin route.
+- No new runtime dependency without an ADR in `ARCHITECTURE_DECISIONS.md`.
+- No telemetry and no external requests (see `PRIVACY.md`).
+- PHP 7.4 compatible, WordPress coding style (tabs, Yoda conditions, `snake_case`).
+- Admin UI: build the DOM with `textContent`, never `innerHTML` with data.
 
 ## Pull requests
-1. Branch from `main`; Conventional Commits (`feat:`, `fix:`, `docs:`, `test:`).
-2. Add or update tests: unit (`composer test`) for pure logic, e2e scripts in `tests/e2e/` for migration behaviour.
-3. Run `composer test`, the relevant `tests/e2e/*.sh`, and `gitleaks protect --staged` before pushing.
-4. Update docs (`README.md`, `TASKS.md`, `CHANGELOG.md`) when behaviour changes. Never document a feature before it exists.
-5. Security-sensitive changes (Security, RemoteApi, Ops, Db, Files, Replacer, Connections) need a second reviewer.
+1. Branch from `develop` and open the PR against `develop`. Use Conventional Commits (`feat:`, `fix:`, `docs:`, `test:`).
+2. Add tests: unit tests (`composer test`) for pure logic, scripts in `tests/e2e/` for migration behaviour.
+3. Before pushing, run `composer test`, the relevant `tests/e2e/*.sh` and `gitleaks protect --staged`.
+4. Update `README.md`, `TASKS.md` and `CHANGELOG.md` when behaviour changes, and only for features that exist.
+5. Changes to Security, RemoteApi, Ops, Db, Files, Replacer or Connections need a second reviewer.
+
+## Releases
+`develop` is the working branch. Each push runs the tests and uploads both zips as an Actions artifact (`build.yml`). Nothing is published.
+
+`main` is production. A push to `main` whose `Version` has no `v<version>` tag yet is released by `release.yml`:
+1. It checks that `readme.txt` `Stable tag` and a `CHANGELOG.md` entry match the version, then runs the tests.
+2. It commits the wordpress.org build (`bin/build-wporg.sh`, self-updater removed) to SVN trunk and `tags/<version>`, with the images from `.wordpress-org/`.
+3. It creates the GitHub release `v<version>` with `sitecourier-<version>.zip`, which the self-updater installs.
+
+To release: on `develop`, bump `sitecourier.php` Version, `readme.txt` Stable tag and `CHANGELOG.md`, push, check the build artifact, then merge into `main`. A push that keeps the version publishes nothing. The workflow needs the repository secrets `SVN_USERNAME` and `SVN_PASSWORD`.

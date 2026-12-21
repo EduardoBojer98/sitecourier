@@ -39,15 +39,21 @@ Tunnels (cloudflared, ngrok, Tailscale) work too because the peer just sees an H
 | Core | `sitecourier.php`, `Plugin.php`, `Schema.php` | bootstrap, hooks, install/upgrade/uninstall, tables |
 | Security | `Security.php` | capability check, AES-GCM secret storage, HMAC signing, path validation, URL/SSRF validation, rate limits |
 | Pairing & connections | `Connections.php` | pairing codes, approval, environments (connections) CRUD, revoke |
-| Communication | `RemoteClient.php`, `RemoteApi.php` | signed outbound client; inbound signed REST routes |
-| Endpoints | `Endpoint.php` | one set of operations (info, db, files, backup) used locally or over HTTP |
+| Communication | `RemoteClient.php`, `RemoteApi.php`, `RemoteError.php` | signed outbound client (4 parallel requests, 16 MB reply cap); inbound signed REST routes; retryable peer errors |
+| Endpoints | `Endpoint.php`, `Ops.php` | one side of a transfer, this site or a peer; `Ops` holds the operations (info, db, files, backup) used locally or over HTTP |
 | Database engine | `Db.php` | schema read/rebuild, keyset row export, temp-table import, atomic swap |
 | URL replacement | `Replacer.php` | serialized/JSON-safe replace without `unserialize()` |
 | File engine | `Files.php` | manifests, chunk read/write to staging, finalize with backup |
 | Backup & restore | `Backups.php` | backup records, verification, rollback, retention |
+| Archives | `Archive.php` | portable backup zips (export, import, optional AES-256 encryption) |
+| Offsite | `Offsite.php` | copies of backup zips to Google Drive, Dropbox, S3-compatible storage or WebDAV |
+| Storage | `Storage.php` | working folder in uploads for staged transfers, file backups and zips |
+| Find and replace | `LocalReplace.php` | replace text in this site's own database as a job, with backup and rollback |
+| Settings, notifications | `Settings.php`, `Notify.php` | plugin settings; optional e-mail notices |
+| Updater | `Updater.php` | GitHub zip only: update notices from GitHub releases. Removed from the wordpress.org build |
 | Jobs | `Jobs.php` | persistent job state machine, locking, steps, pause/resume/cancel |
 | Profiles, history, audit log | `Profiles.php`, `Log.php` | saved configs, history & audit trail |
-| Sync | `Sync.php` *(planned, Phase 8)* | posts/pages content sync with conflict detection |
+| Sync | `Sync.php` | posts/pages content sync with conflict detection |
 | Admin UI | `Admin.php`, `AdminApi.php`, `assets/` | menu page, admin REST API, vanilla-JS app |
 | CLI | `Cli.php` | `wp sitecourier …` |
 
@@ -94,7 +100,7 @@ Stages (persisted in `jobs.stage`): `pending → preparing → exporting/transfe
 
 1. **Preparing**: fetch both `info()`s, compatibility checks (PHP/WP/MySQL versions, charset, disk space, limits), build the plan (table map with prefix translation, file roots), compute replacement pairs (source home/siteurl/path → destination, http/https, JSON-escaped and URL-encoded variants).
 2. **DB transfer**: for each table, destination creates a temp table `sft<job>_<suffix>` from a *structured* schema (columns + indexes validated and rebuilt into DDL on the destination — remote SQL is never executed). Rows are read in keyset pages (`WHERE pk > last ORDER BY pk LIMIT n`; OFFSET only for PK-less tables), passed through the Replacer and prefix rewriter on the driver, and inserted with prepared statements. Batch size adapts to the time budget.
-3. **File transfer**: manifests (path, size, mtime, sha256 when needed) per root (`uploads`, `themes`, `plugins`, `mu-plugins`, `languages`, `content`), diffed against the destination; changed files stream in ≤2 MB chunks with per-chunk sha256 into a random, non-web-served staging dir. Files are verified (full sha256) on arrival.
+3. **File transfer**: manifests (path, size, mtime, sha256 when needed) per root (`uploads`, `themes`, `plugins`, `mu-plugins`, `languages`, `content`), diffed against the destination; small files travel gzip-compressed in bundles of up to 4 MB; larger files stream in chunks of the same size (setting `chunk_bytes`) with per-chunk sha256 into a random, non-web-served staging dir. Files are verified (full sha256) on arrival.
 4. **Backing up / importing** (the only destructive step, on the destination): verify every temp table's row count equals the source count, then one `RENAME TABLE live→sfb<job>_…, temp→live, …` statement (atomic in MySQL/MariaDB). The renamed originals *are* the backup; their row counts are checked against the pre-swap counts and recorded in `backups`. Files: each overwritten file is moved into the backup dir before the staged file is moved in.
 5. **Post-swap fixes**: restore destination's `sitecourier_*` options, keep SiteCourier active, rewrite prefix-bearing keys (`{prefix}user_roles`, `{prefix}capabilities`, `{prefix}user_level`, …) if prefixes differ, flush caches/rewrite rules.
 6. **Validating**: live row counts vs source counts, file hashes, `home`/`siteurl` sane.
@@ -119,6 +125,6 @@ Top-level menu *SiteCourier* (capability-checked). One vanilla-JS app (no build 
 
 ## 9. Extensibility
 
-Filters: `sitecourier_capability`, `sitecourier_excluded_tables`, `sitecourier_file_exclusions`, `sitecourier_replacements`, `sitecourier_chunk_size`, `sitecourier_time_budget`.
+Filters: `sitecourier_capability`, `sitecourier_excluded_tables`, `sitecourier_replacements`, `sitecourier_job_params`, `sitecourier_time_budget`, `sitecourier_allow_self_approval`, `sitecourier_storage_base`.
 Actions: `sitecourier_job_started`, `sitecourier_job_completed`, `sitecourier_job_failed`, `sitecourier_after_swap`.
 WP-CLI: `wp sitecourier …` (see README).

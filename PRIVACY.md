@@ -1,12 +1,13 @@
 # Privacy
 
-**SiteCourier sends no telemetry.** It never contacts the project maintainers. Its only third-party request is the update check below.
+**SiteCourier sends no telemetry.** It never contacts the project maintainers.
 
 ## Network traffic
-SiteCourier only makes HTTP requests to sites **you** connect it to, and only when you (or a job/schedule you created) ask it to:
+SiteCourier only makes HTTP requests you set up, and only when you (or a job or schedule you created) ask for them:
 - the pairing request to the site whose connection key you pasted;
 - signed requests to connected sites to read or write the data you selected;
-- an update check: at most twice a day (once an hour after a failure) WordPress asks `api.github.com` for the latest SiteCourier release. Nothing about your site is sent, only a generic `SiteCourier/<version>` User-Agent (GitHub sees your server's IP address). Turn it off with `define( 'SITECOURIER_DISABLE_UPDATE_CHECK', true );` in `wp-config.php`.
+- backup uploads to the offsite storage you configured (Google Drive, Dropbox, S3-compatible or WebDAV);
+- GitHub release zip only: an update check. At most twice a day (once an hour after a failure) WordPress asks `api.github.com` for the latest release. It sends only a generic `SiteCourier/<version>` User-Agent; GitHub sees your server's IP address. Turn it off with `define( 'SITECOURIER_DISABLE_UPDATE_CHECK', true );` in `wp-config.php`. The wordpress.org version has no such check and updates through WordPress.
 
 There are no tracking pixels, analytics, license checks or background reports.
 

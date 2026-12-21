@@ -60,10 +60,16 @@ Status keys: `[x]` done + tested · `[~]` in progress · `[ ]` open. A box is ti
 - [x] README, SECURITY, PRIVACY, CONTRIBUTING, CODE_OF_CONDUCT, CHANGELOG, DESIGN_SYSTEM
 - [x] gitleaks clean, release zip via `git archive`, install test
 
+## Phase 12 — wordpress.org
+- [x] Review fixes for 0.3.1 and 0.3.2; ownership verified by DNS; approved 2026-12-20
+- [x] 0.3.2 published to SVN (r3882616): trunk, `tags/0.3.2`, banners, icons, screenshots
+- [x] CI: `develop` tests and builds zips; `main` releases new versions to SVN and GitHub
+- [ ] First release through CI (tests the `SVN_PASSWORD` secret)
+- [ ] Install from wordpress.org on a clean site and activate
+
 ## Known limitations
 - Multisite unsupported (v1).
 - Real third-party hosting (cPanel/Plesk/managed) not tested; harness covers HTTP between two Docker sites with one-way reachability. HTTPS path relies on WordPress HTTP API defaults (sslverify on).
-- One HTTP request per file chunk (slow for very many small files).
 - Generated columns unsupported; only prefixed tables migrate.
 - Sync: posts/pages/CPT only; IDs in custom fields not remapped (featured image remapped by file).
-- UI checked in browser for dashboard, wizard, dry-run job page, connect page at 375px; other views not yet clicked through.
+- MySQL 5.7/8.0 not tested; the harness uses MariaDB 10.11.
