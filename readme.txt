@@ -4,7 +4,7 @@ Tags: migration, backup, staging, clone, wp-cli
 Requires at least: 6.2
 Tested up to: 7.2
 Requires PHP: 7.4
-Stable tag: 0.3.3
+Stable tag: 0.3.4
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -179,6 +179,14 @@ Yes: `wp sitecourier` runs migrations, find and replace and more.
 
 == Changelog ==
 
+= 0.3.4 =
+* Fix: content sync removed every backslash from synced posts, which broke block attributes such as `\u003c` and Windows paths. Synced content now arrives byte for byte.
+* Fix: if the server stopped right after swapping the database tables, the site could lose its SiteCourier keys and with them every connection. The keys now travel inside the swap itself, and a retried swap finishes instead of failing.
+* Fix: after an interrupted file copy, the last files could be left out while the migration still reported success. Resumed copies now install every file.
+* Mirror mode no longer deletes destination files when the source could not list all of its folders, listed nothing, or would delete most of a folder; the job report says why.
+* Content sync on sites with more than 5000 posts no longer proposes moving older posts to Trash; the scan shows a warning instead.
+* Offsite storage addresses (S3 endpoint, WebDAV) get the same checks as connected sites: private and cloud-metadata addresses are refused and connections are pinned to the checked address.
+
 = 0.3.3 =
 * Fix: with Xdebug at its default settings, a very deeply nested serialized value could stop a migration with a fatal error. Values nested deeper than 128 levels are now left unchanged and reported as skipped.
 
@@ -219,6 +227,9 @@ Yes: `wp sitecourier` runs migrations, find and replace and more.
 * First pre-release: pairing, push, pull and clone, atomic table swap, verified backups and rollback, dry run, profiles and schedules, content sync, WP-CLI.
 
 == Upgrade Notice ==
+
+= 0.3.4 =
+Data-safety fixes: content sync no longer strips backslashes, interrupted migrations no longer lose files or connection keys, and mirror mode refuses deletions from an incomplete file list. Update both connected sites.
 
 = 0.3.3 =
 Fixes a fatal error on sites with Xdebug when a migration meets very deeply nested data.

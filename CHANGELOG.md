@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.3.4 — unreleased
+Data-safety fixes from the improvement audit (`docs/IMPROVEMENT_AUDIT.md`). No database schema change.
+- Fix (sync, Critical): `Sync::op_put` passed unslashed fields to `wp_insert_post()`/`wp_update_post()`, which unslash their input, so every backslash was lost (`{"a":"\u003cb"}` became `{"a":"u003cb"}`). Fields are now `wp_slash()`ed. Test: `tests/e2e/sync_safety.sh` (failed on 0.3.3).
+- Fix (swap): this site's `sitecourier_*` options (and `blog_public`) are copied into the staged options table before the atomic `RENAME`, so a PHP death right after the swap can no longer leave the site without its site key and environment id (which made every stored connection secret unreadable). Row counts are no longer taken inside the swap window. A retried `db_swap` whose `RENAME` already ran finishes the post-swap steps instead of failing with "Staged table missing"; that backup is recorded as not verified. Restores carry the keys the same way. `op_db_swap` ignores client aborts. Test: `tests/e2e/swap_crash.sh` (kills PHP on the first query after `RENAME`).
+- Fix (files): after a crash mid-unit, files already listed in `done.jsonl` were sent and listed again, and the install step stopped short: the last files were never installed while the job reported success (reproduced: 4400 of 20000 files missing). `done.jsonl` is now cut back to the length saved with the cursor. Test: `tests/e2e/files_resume.sh` (failed on 0.3.3).
+- Mirror deletions are skipped for a root, with a job warning and a log entry, when the source could not read a folder or file (new `incomplete` flag in `files_manifest`), listed no files while the destination has some, or would delete more than half of the destination's files (and more than 100). Older peers without the flag are covered by the last two rules. Tests: `tests/unit/MirrorGuardTest.php`, `tests/e2e/mirror_guard.sh` (failed on 0.3.3).
+- Sync: when either side's post list reaches 5000 (the list size), the scan no longer proposes deletions or "deleted on destination" conflicts from it and shows a warning; the sync screen now displays scan warnings. Test: `tests/e2e/sync_safety.sh`.
+- Security: offsite storage addresses are checked like peers. Saving an S3 endpoint or WebDAV address that is private, reserved, cloud metadata or unresolvable is refused (unless listed in `SITECOURIER_ALLOWED_HOSTS`); every offsite request is resolved, checked and pinned (`RemoteClient::with_pin`), and only the fixed Google and Dropbox APIs may redirect. Test: `tests/e2e/offsite_ssrf.php`.
+- Admin UI: the "missing scripts" fallback message no longer throws a ReferenceError.
+- CI: `actions/upload-artifact@v7` (Node 24), `permissions: contents: read` for the build workflow, and the wordpress.org deploy action pinned to the 2.3.0 commit SHA because it receives the SVN credentials.
+- Dev harness: `sc-webdav` added to `SITECOURIER_ALLOWED_HOSTS` for `tests/e2e/webdav.sh`.
+
 ## 0.3.3 — 2026-12-21
 - Fix: on a site with Xdebug at its default settings, a serialized value nested more than about 200 levels deep stopped the migration with a fatal error. The URL rewriter now leaves values nested deeper than 128 levels unchanged and counts them as skipped, like other values it cannot parse.
 - `languages/sitecourier.pot`: removed a stray tool message from the first line.
