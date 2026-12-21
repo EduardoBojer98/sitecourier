@@ -6,7 +6,7 @@
 
 Move WordPress sites between local, staging and production from your own servers. No account, no cloud relay, no telemetry.
 
-![Version](https://img.shields.io/badge/version-0.3.2-2563eb)
+![Version](https://img.shields.io/badge/version-0.3.3-2563eb)
 ![WordPress](https://img.shields.io/badge/WordPress-6.2%2B-21759b?logo=wordpress&logoColor=white)
 ![PHP](https://img.shields.io/badge/PHP-7.4%2B-777bb4?logo=php&logoColor=white)
 ![License](https://img.shields.io/badge/license-GPL--2.0--or--later-16a34a)

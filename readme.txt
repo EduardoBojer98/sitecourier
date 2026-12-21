@@ -4,7 +4,7 @@ Tags: migration, backup, staging, clone, wp-cli
 Requires at least: 6.2
 Tested up to: 7.2
 Requires PHP: 7.4
-Stable tag: 0.3.2
+Stable tag: 0.3.3
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -179,6 +179,9 @@ Yes: `wp sitecourier` runs migrations, find and replace and more.
 
 == Changelog ==
 
+= 0.3.3 =
+* Fix: with Xdebug at its default settings, a very deeply nested serialized value could stop a migration with a fatal error. Values nested deeper than 128 levels are now left unchanged and reported as skipped.
+
 = 0.3.2 =
 * Faster, quieter startup: nothing runs while plugins load; requirement problems (old PHP or WordPress, missing PHP extensions, multisite) show an admin notice instead of an error.
 * All connections to other sites and to offsite storage use the WordPress HTTP API. Connections stay pinned to the checked IP address; a server without PHP cURL refuses unpinned connections with a clear message. WebDAV uploads stream large backups with flat memory use.
@@ -216,6 +219,9 @@ Yes: `wp sitecourier` runs migrations, find and replace and more.
 * First pre-release: pairing, push, pull and clone, atomic table swap, verified backups and rollback, dry run, profiles and schedules, content sync, WP-CLI.
 
 == Upgrade Notice ==
+
+= 0.3.3 =
+Fixes a fatal error on sites with Xdebug when a migration meets very deeply nested data.
 
 = 0.3.2 =
 Security hardening of backup imports and database queries; all connections use the WordPress HTTP API. PHP cURL is now required to connect to sites outside SITECOURIER_ALLOWED_HOSTS. Update both connected sites.

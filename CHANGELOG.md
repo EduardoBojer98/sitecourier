@@ -1,7 +1,8 @@
 # Changelog
 
-## Unreleased
+## 0.3.3 — 2026-12-21
 - Fix: on a site with Xdebug at its default settings, a serialized value nested more than about 200 levels deep stopped the migration with a fatal error. The URL rewriter now leaves values nested deeper than 128 levels unchanged and counts them as skipped, like other values it cannot parse.
+- `languages/sitecourier.pot`: removed a stray tool message from the first line.
 
 ## 0.3.2 — 2026-12-15
 WordPress.org review fixes (review of 0.3.1).
