@@ -102,4 +102,27 @@ class ReplacerTest extends TestCase {
 		$this->assertSame( $v, $r->replace( $v ) ); // Too deep: left unchanged, never crashes.
 		$this->assertGreaterThan( 0, $r->skipped );
 	}
+
+	public function test_deeply_nested_arrays_are_bounded() {
+		$v = 'http://old.test';
+		for ( $i = 0; $i < 3000; $i++ ) {
+			$v = array( $v );
+		}
+		$s = serialize( $v ); // phpcs:ignore WordPress.PHP.DiscouragedPHPFunctions.serialize_serialize -- test fixture.
+		$r = $this->r();
+		$this->assertSame( $s, $r->replace( $s ) );
+		$this->assertSame( 1, $r->skipped );
+	}
+
+	public function test_nesting_up_to_the_limit_is_replaced() {
+		$old = 'http://old.test';
+		$new = 'https://new.example';
+		for ( $i = 0; $i < Replacer::MAX_DEPTH; $i++ ) {
+			$old = array( $old );
+			$new = array( $new );
+		}
+		$r = $this->r();
+		$this->assertSame( serialize( $new ), $r->replace( serialize( $old ) ) ); // phpcs:ignore WordPress.PHP.DiscouragedPHPFunctions.serialize_serialize -- test fixtures.
+		$this->assertSame( 0, $r->skipped );
+	}
 }

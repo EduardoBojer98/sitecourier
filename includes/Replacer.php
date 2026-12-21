@@ -11,6 +11,9 @@ defined( 'ABSPATH' ) || exit;
  * and classes unknown to this site are preserved byte-for-byte.
  */
 class Replacer {
+	/** Nesting limit. Each level costs two PHP frames, so this stays under Xdebug's default 512-frame limit. */
+	const MAX_DEPTH = 128;
+
 	/** @var array<string,string> */
 	private $map = array();
 	/** @var string|null */
@@ -89,7 +92,7 @@ class Replacer {
 
 	/** Parse one value starting at $pos; returns rebuilt text or null on syntax error. */
 	private function walk( $s, &$pos, &$count, $depth ) {
-		if ( $depth > 512 || ! isset( $s[ $pos + 1 ] ) ) {
+		if ( $depth > self::MAX_DEPTH || ! isset( $s[ $pos + 1 ] ) ) {
 			return null;
 		}
 		$t = $s[ $pos ];

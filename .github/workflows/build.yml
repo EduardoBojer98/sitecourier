@@ -15,8 +15,6 @@ jobs:
       - uses: actions/checkout@v4
 
       - name: Test
-        env:
-          XDEBUG_MODE: 'off' # the runner's Xdebug aborts at 512 stack frames; the Replacer depth test goes deeper
         run: composer install --no-interaction --no-progress && composer test
 
       - name: Build
