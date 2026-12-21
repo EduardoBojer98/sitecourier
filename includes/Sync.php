@@ -11,6 +11,7 @@ defined( 'ABSPATH' ) || exit;
  */
 class Sync {
 	const DENY_TYPES = array( 'attachment', 'revision', 'nav_menu_item', 'customize_changeset', 'oembed_cache', 'user_request', 'wp_block', 'wp_template', 'wp_template_part', 'wp_global_styles', 'wp_navigation', 'shop_order', 'shop_order_refund', 'shop_coupon', 'shop_subscription', 'scheduled-action' );
+	const INDEX_CAP  = 5000; // Posts per type list; a list this long may be cut, so nothing is inferred from what it lacks.
 	const SKIP_META  = array( '_edit_lock', '_edit_last', '_wp_old_slug', '_thumbnail_id', '_encloseme', '_pingme' );
 
 	private static function types( $types ) {
@@ -64,7 +65,7 @@ class Sync {
 			array(
 				'post_type'        => self::types( $a['post_types'] ?? array() ),
 				'post_status'      => array( 'publish', 'draft', 'pending', 'private', 'future' ),
-				'numberposts'      => 5000,
+				'numberposts'      => self::INDEX_CAP,
 			)
 		) as $p ) { // get_posts() suppresses query filters by default: sync sees every post whatever other plugins (e.g. language plugins) filter.
 			if ( '' !== $p->post_name ) {
@@ -114,7 +115,8 @@ class Sync {
 		}
 		$existing = self::find( $key );
 		kses_remove_filters(); // Content comes from a paired site's administrator, same trust as a migration.
-		$id = $existing ? wp_update_post( $fields + array( 'ID' => $existing->ID ), true ) : wp_insert_post( $fields, true );
+		$fields = wp_slash( $fields ); // wp_insert_post() unslashes its input: without this, every backslash (block attributes like \u003c, paths) is lost.
+		$id     = $existing ? wp_update_post( $fields + array( 'ID' => $existing->ID ), true ) : wp_insert_post( $fields, true );
 		kses_init_filters();
 		if ( is_wp_error( $id ) ) {
 			throw new \RuntimeException( esc_html( $id->get_error_message() ) );
@@ -188,9 +190,18 @@ class Sync {
 		$b                 = $dst->call( 'sync_index', array( 'post_types' => $types ) );
 		$base              = (array) get_option( "sitecourier_sync_{$env_id}_{$direction}", array() );
 		$items             = array();
+		$warnings          = array();
+		$a_cut             = count( $a ) >= self::INDEX_CAP; // Older peers cut at the same size, so this works with them too.
+		$b_cut             = count( $b ) >= self::INDEX_CAP;
+		if ( $a_cut || $b_cut ) {
+			$warnings[] = sprintf( /* translators: %d: number of posts */ __( 'One site has more than %d posts of the chosen types, so the list may be incomplete. Posts missing from it are not proposed for deletion or flagged as deleted; sync fewer post types at a time.', 'sitecourier' ), self::INDEX_CAP );
+		}
 		foreach ( $a as $k => $s ) {
 			$d  = $b[ $k ] ?? null;
 			$bl = $base[ $k ] ?? null;
+			if ( ! $d && $bl && $b_cut ) {
+				continue; // Possibly just cut from the destination's list: not evidence of a deletion.
+			}
 			if ( ! $d ) {
 				$action = $bl ? 'conflict' : 'create'; // Synced before, now deleted on destination.
 				$why    = $bl ? 'Deleted on destination after the last sync.' : 'New on source.';
@@ -219,7 +230,7 @@ class Sync {
 			);
 		}
 		foreach ( $b as $k => $d ) {
-			if ( ! isset( $a[ $k ] ) && isset( $base[ $k ] ) ) {
+			if ( ! $a_cut && ! isset( $a[ $k ] ) && isset( $base[ $k ] ) ) {
 				$items[] = array(
 					'key'             => $k,
 					'title'           => $d['title'],
@@ -246,6 +257,7 @@ class Sync {
 			'items'        => $items,
 			'token'        => $token,
 			'confirm_host' => self::dest_host( $env_id, $direction ),
+			'warnings'     => $warnings,
 			'unsupported'  => 'Comments, users, menus, media files and WooCommerce orders are not synced; IDs inside custom fields are not remapped.',
 		);
 	}

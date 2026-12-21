@@ -5,7 +5,7 @@
 	const SF = window.SiteCourier;
 	const app = document.getElementById('sitecourier-app');
 	if (!SF || !app || !window.wp || !window.wp.apiFetch || !window.wp.i18n) {
-		if (app) { app.textContent = __('SiteCourier could not start (missing scripts).', 'sitecourier'); }
+		if (app) { app.textContent = 'SiteCourier could not start (missing scripts).'; } // wp.i18n may be the missing script.
 		return;
 	}
 	const wrap = app.closest('.sitecourier-wrap') || app;
@@ -409,7 +409,8 @@
 		let scan = null;
 		const choose = new Map();
 		function drawItems() {
-			if (!scan.items.length) { mount(out, empty(__('Everything is already in sync.', 'sitecourier'))); return; }
+			const warns = (scan.warnings || []).map((w) => notice(w, 'warn'));
+			if (!scan.items.length) { mount(out, ...warns, empty(__('Everything is already in sync.', 'sitecourier'))); return; }
 			const rows = scan.items.map((it) => {
 				const on = it.action === 'create' || it.action === 'update';
 				choose.set(it.key, { on, resolve: 'use_source' });
@@ -418,7 +419,7 @@
 				return tr(cb, it.title || it.key, it.post_type, badge(it.action, it.action === 'conflict' ? 'danger' : it.action === 'delete' ? 'warn' : 'info'), when(it.source_modified), when(it.dest_modified), res);
 			});
 			const confirmIn = h('input', { class: 'sf-input', type: 'text', autocomplete: 'off', spellcheck: 'false', placeholder: scan.confirm_host });
-			mount(out, table([__('Include', 'sitecourier'), __('Title', 'sitecourier'), __('Type', 'sitecourier'), __('Change', 'sitecourier'), __('Source modified', 'sitecourier'), __('Destination modified', 'sitecourier'), __('If conflict', 'sitecourier')], rows),
+			mount(out, ...warns, table([__('Include', 'sitecourier'), __('Title', 'sitecourier'), __('Type', 'sitecourier'), __('Change', 'sitecourier'), __('Source modified', 'sitecourier'), __('Destination modified', 'sitecourier'), __('If conflict', 'sitecourier')], rows),
 				field(sprintf(/* translators: %s: domain name the user must type */ __('Type %s to confirm (destination posts are overwritten or moved to Trash)', 'sitecourier'), scan.confirm_host), confirmIn),
 				h('div', { class: 'sf-actions' }, btn(__('Apply selected changes', 'sitecourier'), { kind: 'primary', attrs: { onclick: onclickRun(async () => {
 					const items = scan.items.filter((it) => choose.get(it.key).on).map((it) => ({ key: it.key, action: it.action === 'conflict' ? 'update' : it.action }));

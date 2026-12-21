@@ -229,16 +229,18 @@ class Files {
 		$dir     = isset( $cursor['dir'] ) && is_string( $cursor['dir'] ) ? $cursor['dir'] : null;
 		$offset  = (int) ( $cursor['offset'] ?? 0 );
 		$files   = array();
-		$skipped = 0;
-		$t0      = microtime( true );
+		$skipped    = 0;
+		$incomplete = false; // A folder or file that could not be read: the list must not be used to delete anything.
+		$t0         = microtime( true );
 
 		while ( count( $files ) < $limit && microtime( true ) - $t0 < 10 ) {
 			if ( null === $dir ) {
 				if ( ! $stack ) {
 					return array(
-						'files'   => $files,
-						'cursor'  => null,
-						'skipped' => $skipped,
+						'files'      => $files,
+						'cursor'     => null,
+						'skipped'    => $skipped,
+						'incomplete' => $incomplete,
 					);
 				}
 				$dir    = array_pop( $stack );
@@ -246,6 +248,10 @@ class Files {
 			}
 			$abs     = '' === $dir ? $base : Security::safe_path( $base, $dir );
 			$entries = $abs && is_dir( $abs ) && ! is_link( $abs ) ? scandir( $abs ) : array();
+			if ( false === $entries ) {
+				$incomplete = true;
+				$entries    = array();
+			}
 			$entries = array_values( array_diff( (array) $entries, array( '.', '..' ) ) );
 			$subdirs = array();
 			for ( $n = count( $entries ); $offset < $n && count( $files ) < $limit; $offset++ ) {
@@ -263,6 +269,8 @@ class Files {
 					$subdirs[] = $rel;
 				} elseif ( is_file( $full ) && is_readable( $full ) ) {
 					$files[] = array( $rel, filesize( $full ), filemtime( $full ) );
+				} elseif ( is_file( $full ) ) {
+					$incomplete = true;
 				}
 			}
 			foreach ( array_reverse( $subdirs ) as $d ) {
@@ -279,7 +287,8 @@ class Files {
 				'dir'    => $dir,
 				'offset' => $offset,
 			),
-			'skipped' => $skipped,
+			'skipped'    => $skipped,
+			'incomplete' => $incomplete,
 		);
 	}
 

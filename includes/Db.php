@@ -790,7 +790,19 @@ class Db {
 	 * become sfb<key>_* and form the backup. Returns backup info.
 	 */
 	public static function swap( $key, array $suffixes, array $expected_counts ) {
-		$w       = self::wpdb();
+		$w = self::wpdb();
+		$done = self::swapped_already( $key, $suffixes, $expected_counts );
+		if ( $done ) { // A retry after the RENAME ran but before its reply arrived: only finish the post-swap steps.
+			Files::maintenance(
+				static function () use ( $done, $key ) {
+					self::after_swap( $done, $key, true );
+				}
+			);
+			return array(
+				'tables'   => $done,
+				'verified' => false, // The pre-swap counts of this attempt are gone; the backup is not claimed as verified.
+			);
+		}
 		$renames = array();
 		$tables  = array();
 		foreach ( $suffixes as $s ) {
@@ -806,22 +818,25 @@ class Db {
 			}
 			$exists       = self::table_exists( $live );
 			$tables[ $s ] = array(
-				'live'   => $live,
-				'backup' => $exists ? $bak : null,
-				'rows'   => $exists ? self::count( $live ) : null,
+				'live'     => $live,
+				'backup'   => $exists ? $bak : null,
+				'rows'     => $exists ? self::count( $live ) : null,
+				'imported' => $got, // RENAME moves the staged rows unchanged; counting again would only widen the swap window.
 			);
 			if ( $exists ) {
 				array_push( $renames, $live, $bak );
 			}
 			array_push( $renames, $tmp, $live );
 		}
+		if ( isset( $tables['options'] ) && $tables['options']['backup'] ) {
+			// This site's own SiteCourier state travels inside the RENAME: if PHP dies right after it, the live
+			// options still hold the keys that decrypt every connection secret.
+			self::carry_own_options( $tables['options']['live'], self::key_table( 't', $key, 'options' ), true );
+		}
 		Files::maintenance(
 			static function () use ( $renames, &$tables, $key ) {
 				if ( ! self::rename( $renames ) ) {
 					throw new \RuntimeException( 'Table swap failed; live data was not changed.' );
-				}
-				foreach ( $tables as $s => $t ) { // Counted before our own option rows are re-added below.
-					$tables[ $s ]['imported'] = self::count( $t['live'] );
 				}
 				self::after_swap( $tables, $key, true );
 			}
@@ -838,20 +853,51 @@ class Db {
 		);
 	}
 
+	/**
+	 * A swap whose RENAME already ran (no staged table left, every backup table present, live tables present).
+	 * Returns the table map to finish with, or null when the swap has not happened.
+	 */
+	private static function swapped_already( $key, array $suffixes, array $expected_counts ) {
+		$tables = array();
+		foreach ( $suffixes as $s ) {
+			$live = self::live( $s );
+			$bak  = self::key_table( 'b', $key, $s );
+			if ( self::table_exists( self::key_table( 't', $key, $s ) ) || ! self::table_exists( $live ) ) {
+				return null;
+			}
+			$has_bak = self::table_exists( $bak );
+			if ( ! $has_bak && self::count( $live ) !== (int) ( $expected_counts[ $s ] ?? -1 ) ) {
+				return null; // A table that was new to this site must hold exactly what was staged, or this is not our swap.
+			}
+			$tables[ $s ] = array(
+				'live'     => $live,
+				'backup'   => $has_bak ? $bak : null,
+				'rows'     => $has_bak ? self::count( $bak ) : null,
+				'imported' => (int) ( $expected_counts[ $s ] ?? 0 ),
+			);
+		}
+		// At least one backup table must exist, or nothing proves this job swapped (a brand-new table set has none).
+		return $tables && array_filter( array_column( $tables, 'backup' ) ) ? $tables : null;
+	}
+
+	/** Copy this site's sitecourier_* options (and, for a migration, blog_public) from $from into $into. */
+	private static function carry_own_options( $from, $into, $migrated ) {
+		global $wpdb;
+		$like = $wpdb->esc_like( 'sitecourier_' ) . '%';
+		$wpdb->query( $wpdb->prepare( 'DELETE FROM %i WHERE option_name LIKE %s', $into, $like ) );
+		$wpdb->query( $wpdb->prepare( 'INSERT INTO %i (option_name, option_value, autoload) SELECT option_name, option_value, autoload FROM %i WHERE option_name LIKE %s', $into, $from, $like ) );
+		if ( $migrated ) { // A migration keeps this site's own search-engine visibility; a restore brings back exactly what was saved.
+			$wpdb->query( $wpdb->prepare( 'DELETE FROM %i WHERE option_name = %s', $into, 'blog_public' ) );
+			$wpdb->query( $wpdb->prepare( 'INSERT INTO %i (option_name, option_value, autoload) SELECT option_name, option_value, autoload FROM %i WHERE option_name = %s', $into, $from, 'blog_public' ) );
+		}
+	}
+
 	/** Keep this site's own SiteCourier state and activation after its options table was replaced. */
 	private static function after_swap( array $tables, $key, $migrated = false ) {
 		$w = self::wpdb();
 		if ( isset( $tables['options'] ) && $tables['options']['backup'] ) {
-			global $wpdb;
-			$live = $tables['options']['live'];
-			$bak  = $tables['options']['backup'];
-			$like = $wpdb->esc_like( 'sitecourier_' ) . '%';
-			$wpdb->query( $wpdb->prepare( 'DELETE FROM %i WHERE option_name LIKE %s', $live, $like ) );
-			$wpdb->query( $wpdb->prepare( 'INSERT INTO %i (option_name, option_value, autoload) SELECT option_name, option_value, autoload FROM %i WHERE option_name LIKE %s', $live, $bak, $like ) );
-			if ( $migrated ) { // A migration keeps this site's own search-engine visibility; a restore brings back exactly what was saved.
-				$wpdb->query( $wpdb->prepare( 'DELETE FROM %i WHERE option_name = %s', $live, 'blog_public' ) );
-				$wpdb->query( $wpdb->prepare( 'INSERT INTO %i (option_name, option_value, autoload) SELECT option_name, option_value, autoload FROM %i WHERE option_name = %s', $live, $bak, 'blog_public' ) );
-			}
+			// Usually already carried in by the swap itself; refreshed here from the pre-swap table so it is exact.
+			self::carry_own_options( $tables['options']['backup'], $tables['options']['live'], $migrated );
 		}
 		wp_cache_flush();
 		if ( isset( $tables['options'] ) ) { // Only SiteCourier itself is kept active, so the site can still roll back; other plugins' state is what the admin chose to copy or restore.
@@ -897,6 +943,9 @@ class Db {
 		}
 		if ( ! $renames ) {
 			throw new \RuntimeException( 'Backup tables not found.' );
+		}
+		if ( isset( $tables['options'] ) && $tables['options']['backup'] ) { // Same as swap(): the RENAME carries this site's keys.
+			self::carry_own_options( $tables['options']['live'], $backup_tables['options']['backup'], false );
 		}
 		if ( ! self::rename( $renames ) ) {
 			throw new \RuntimeException( 'Restore failed; live data was not changed.' );

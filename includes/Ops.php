@@ -194,6 +194,11 @@ class Ops {
 		foreach ( (array) ( $a['suffixes'] ?? array() ) as $s ) {
 			$sufs[] = self::suffix( $s, false );
 		}
+		ignore_user_abort( true ); // A dropped connection must not stop the swap half way; the driver's retry finds it done.
+		$limit = (int) ini_get( 'max_execution_time' );
+		if ( $limit > 0 && $limit < 120 && function_exists( 'set_time_limit' ) ) { // 0 already means no limit.
+			set_time_limit( 120 ); // phpcs:ignore Squiz.PHP.DiscouragedFunctions.Discouraged -- row counts on big tables.
+		}
 		$r  = Db::swap( $key, $sufs, array_map( 'intval', (array) ( $a['counts'] ?? array() ) ) );
 		$id = Backups::record( $key, 'pre-migration', (string) ( $a['label'] ?? '' ), $r['tables'], $r['verified'], $env ? $env['id'] : null );
 		return array(
