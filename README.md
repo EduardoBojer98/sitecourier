@@ -30,9 +30,11 @@ Site addresses are rewritten everywhere they appear, including inside serialized
 
 Small files travel in bundles of up to 4 MB, four requests at a time, gzip-compressed.
 
+Mirror mode also deletes destination files that no longer exist on the source; they go into the backup. It deletes nothing in a folder when the source could not read part of it, listed no files, or would remove more than half of the destination's files. The job report then says why.
+
 ### Keeping data safe
 
-Imported data goes into staging tables first. SiteCourier checks the row counts, then swaps the tables in with a single `RENAME`; the old tables become an instant backup. The other site never sends SQL to run.
+Imported data goes into staging tables first. SiteCourier checks the row counts, then swaps the tables in with a single `RENAME`; the old tables become an instant backup. The other site never sends SQL to run. The site's own SiteCourier keys travel inside that `RENAME`, so a server that stops mid-swap keeps its connections, and a retried swap finishes instead of failing.
 
 Every migration keeps a verified backup, and the job page has a Roll back button. A restore saves the current state as a new backup first. You can also make backups by hand, and old ones are pruned by a retention setting.
 
@@ -46,7 +48,7 @@ A dry run lists the tables, rows, files and bytes, shows sample replacements, an
 
 To start a real migration you type the destination's domain, and the server checks it. A production push can require approval from a second admin.
 
-Jobs run in short steps that save their position. You can close the tab; a job that was killed carries on from where it stopped. The browser, WP-Cron and WP-CLI all drive the same engine.
+Jobs run in short steps that save their position. You can close the tab; a job that was killed carries on from where it stopped, and files sent just before the interruption are sent again rather than skipped. The browser, WP-Cron and WP-CLI all drive the same engine.
 
 ### Backups
 
@@ -62,7 +64,7 @@ You can change text across this site's database without migrating, for example a
 
 You can group environments by client and project, compare two sites side by side, and save migrations as profiles that run on a schedule. History, an audit log, email notifications and developer hooks are included.
 
-Content sync copies posts, pages and custom post types between sites, detects changes and conflicts, and moves deletions to the Trash.
+Content sync copies posts, pages and custom post types between sites, byte for byte, detects changes and conflicts, and moves deletions to the Trash.
 
 The interface has a guided Beginner mode and an Advanced mode with every option; both use the same engine.
 
@@ -157,6 +159,7 @@ Actions:
 - Every request between sites is signed with HMAC-SHA256 over the method, route, timestamp, nonce and body hash. Requests older than 5 minutes are refused, a nonce table stops replays, and responses are signed too.
 - A connection has scopes: `db:read`, `db:write`, `files:read`, `files:write` and `backup`. Any write scope is as powerful as admin access on the site that grants it, so production sites should grant read scopes only and be pulled from.
 - Connection secrets, offsite credentials and the backup zip password are stored encrypted with AES-256-GCM, using keys derived from your WordPress salts. If you change the salts, reconnect the sites and set the zip password again.
+- Offsite storage addresses (S3 endpoint, WebDAV) are checked like connected sites: private, reserved and cloud-metadata addresses are refused, and each request is pinned to the checked IP address.
 - Paths with traversal or symlinks are refused. Drop-ins, logs, caches and other backup plugins' files are never transferred.
 - Backups live in `wp-content/uploads/sitecourier-storage-<random>/` (filter `sitecourier_storage_base` to move it, e.g. outside the web root). Stored files get encoded names with a single `.sc` extension, so nothing in it is executable; it ships with Apache and IIS deny rules, and the dashboard checks over HTTP that it cannot be downloaded. On nginx, add:
   ```nginx
@@ -171,7 +174,7 @@ To report a vulnerability, follow [`SECURITY.md`](SECURITY.md).
 - Multisite is not supported.
 - Only tables with the site's prefix migrate, and generated columns are not supported.
 - WooCommerce and other plugin data move with their tables, so they are replaced, not merged.
-- Content sync covers posts, pages and custom post types. It does not sync comments, users, menus, orders or media files, and it does not remap IDs inside custom fields.
+- Content sync covers posts, pages and custom post types. It does not sync comments, users, menus, orders or media files, and it does not remap IDs inside custom fields or parent pages (planned for 0.4.0). It reads at most 5000 posts of the chosen types per side; beyond that it proposes no deletions and shows a warning.
 - Files are compared by size and modification time.
 - A file larger than the chunk size is sent one piece at a time.
 - Find and replace leaves a match alone when a letter, digit, `_` or `-` follows it, so `old.com` does not change `old.company`. Non-InnoDB tables get a warning, because their changes cannot be rolled back as one unit if a job is interrupted.
@@ -185,7 +188,7 @@ To report a vulnerability, follow [`SECURITY.md`](SECURITY.md).
 composer install && composer test    # unit tests
 dev/setup.sh                         # two WordPress sites in Docker with one-way networking
 dev/wp b eval-file /var/www/html/wp-content/plugins/sitecourier/dev/seed.php
-for t in pull rollback resume security sync scenarios hygiene archive_crypto leaveout chunked_import replace isolation storage; do tests/e2e/$t.sh; done
+for t in pull rollback resume security sync sync_safety swap_crash files_resume mirror_guard scenarios hygiene archive_crypto leaveout chunked_import replace isolation storage; do bash tests/e2e/$t.sh; done
 cd tests/e2e/ui && npm install && npx playwright install chromium && npx playwright test   # browser smoke test
 ```
 
@@ -193,7 +196,7 @@ Work on `develop`; every push there runs the tests and builds both zips. Merging
 
 The harness runs two sites. `sitea.localtest.me:8081` plays the hosting site, and `siteb.localtest.me:8082` plays the local site, with a different table prefix. Site A cannot reach site B, like a laptop behind NAT. The e2e scripts expect site B paired to site A as environment #1. The passwords in `dev/` are throwaway and only work inside the harness.
 
-More documentation: [architecture](ARCHITECTURE.md), [decisions](ARCHITECTURE_DECISIONS.md), [threat model](THREAT_MODEL.md), [design system](DESIGN_SYSTEM.md), [testing](TESTING.md), [security audit](SECURITY_AUDIT.md), [privacy](PRIVACY.md), [contributing](CONTRIBUTING.md) and the [changelog](CHANGELOG.md).
+More documentation: [architecture](ARCHITECTURE.md), [decisions](ARCHITECTURE_DECISIONS.md), [threat model](THREAT_MODEL.md), [design system](DESIGN_SYSTEM.md), [testing](TESTING.md), [security audit](SECURITY_AUDIT.md), [privacy](PRIVACY.md), [contributing](CONTRIBUTING.md) and the [changelog](CHANGELOG.md). Planning: the [improvement audit](docs/IMPROVEMENT_AUDIT.md) and the [redesign plan](docs/REDESIGN_PLAN.md).
 
 ## License
 

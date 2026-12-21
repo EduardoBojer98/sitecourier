@@ -1,5 +1,7 @@
 # SiteCourier security audit (v0.1.0)
 
+> **Follow-up audit of 0.3.3 (2026-12-21):** an independent reviewer found 0 Critical, 0 High, 4 Medium, 15 Low and 10 Info. Fixed in 0.3.4: M-1 (offsite SSRF) and M-3 (mirror deletions from an incomplete list). Planned for 0.4.0: M-2 (sync trusts peer HTML and serialized meta) and M-4 (ambiguous sync keys). Details, the open Low items and the new threat-model rows T23–T33 are in [`docs/IMPROVEMENT_AUDIT.md`](docs/IMPROVEMENT_AUDIT.md) §4 and [`THREAT_MODEL.md`](THREAT_MODEL.md).
+
 Date: 2026-12-03. Two independent reviewers, neither of whom wrote the engine, audited the code. The lead then checked every finding against the code, fixed it and re-tested.
 
 ## Scope
