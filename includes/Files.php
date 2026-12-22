@@ -90,6 +90,22 @@ class Files {
 		return $ok;
 	}
 
+	/** Cut a file in the plugin's storage back to $length bytes when it is longer (append logs after a crash). */
+	public static function truncate( $path, $length ) {
+		clearstatcache( true, $path );
+		if ( ! is_file( $path ) || filesize( $path ) <= $length ) {
+			return false;
+		}
+		// phpcs:disable WordPress.WP.AlternativeFunctions.file_system_operations_fopen, WordPress.WP.AlternativeFunctions.file_system_operations_fclose -- WP_Filesystem has no truncate; path is in the plugin's storage dir.
+		$fh = fopen( $path, 'r+b' );
+		if ( ! $fh || ! ftruncate( $fh, (int) $length ) ) {
+			throw new \RuntimeException( esc_html__( 'Could not write to the job work folder.', 'sitecourier' ) );
+		}
+		fclose( $fh );
+		// phpcs:enable
+		return true;
+	}
+
 	/**
 	 * Delete one local file (never a directory, never follows a link to a directory).
 	 *
@@ -549,7 +565,10 @@ class Files {
 		foreach ( $page['files'] as $f ) {
 			$to = "$bdir/" . self::stored( $f[0] );
 			wp_mkdir_p( dirname( $to ) );
-			copy( "$base/{$f[0]}", $to );
+			if ( ! copy( "$base/{$f[0]}", $to ) && is_file( "$base/{$f[0]}" ) ) { // R-8: a file deleted meanwhile is fine; a failed copy (disk full) is not.
+				/* translators: %s: file path */
+				throw new \RuntimeException( sprintf( esc_html__( 'Could not copy %s into the backup (disk full?). Free some space and resume.', 'sitecourier' ), esc_html( $f[0] ) ) );
+			}
 		}
 		return array(
 			'cursor' => $page['cursor'],

@@ -686,7 +686,7 @@ class AdminApi {
 		if ( ! $j ) {
 			return new \WP_Error( 'sitecourier_job', __( 'Not found.', 'sitecourier' ), array( 'status' => 404 ) );
 		}
-		unset( $j['state'], $j['lock_token'] );
+		unset( $j['state'], $j['lock_token'], $j['plan_md5'] );
 		$j['log'] = Log::query(
 			array(
 				'job_id' => $j['id'],

@@ -1,6 +1,45 @@
 # Changelog
 
-## 0.3.4 — unreleased
+## 0.4.0 — unreleased
+Content sync rework and ID remapping (ADR-014), migration reliability, tables with generated columns (ADR-015), faster large migrations and a refined admin UI. Database schema version 3 (one new column on the jobs table, added on upgrade). Sync protocol v2 and generated-column migrations need 0.4.0 on both sites.
+- Sync keys (S-1/M-4): hierarchical types are keyed by full path (`about/team|page`) through an own ancestor walk (no `get_page_uri` filter). A key held by two posts is reported as `ambiguous` and never acted on. `sync_put` refuses a slug that `sanitize_title()` would change and a key that does not match the post. Child pages are applied after their parents; a child whose parent is neither on the destination nor in the apply is skipped with a message.
+- ID remapping: IDs travel as reference keys (`post:<key>`, `file:<_wp_attached_file>`), resolved by the destination. Covered: `post_parent`, the featured image, meta keys from the `sitecourier_sync_id_meta` filter (default `_product_image_gallery`) and ACF post_object, relationship, page_link, image, file and gallery fields, using the **destination's** ACF definitions. Values: an integer, a comma list or a flat serialized list (`SyncRefs`, no `unserialize()`). References to posts created in the same apply are fixed in a second pass. Hashes use reference keys, so remapped posts compare equal.
+- Unmapped references: listed per post in the scan; the post is skipped unless the admin ticks it (`ack`), and then the unmapped values are cleared. Before, a missing featured image silently removed the destination's thumbnail.
+- Backup (S-3): before the first change, the destination writes a snapshot of every touched post (fields, raw meta, terms, or "absent") to `backup/<key>/sync.json` and records a backup of kind `sync`, visible to the connection that made it. Restoring saves the current state as a new snapshot, then puts the old posts back and moves posts the sync created to Trash. Each `sync_put` runs in a transaction.
+- Security (M-2): meta values holding serialized objects (`O:`/`C:`/`E:` anywhere in the value, also double-serialized, behind leading whitespace or with a signed length) are never stored from a peer and are listed in the scan and the result. With `DISALLOW_UNFILTERED_HTML`, synced content is filtered by kses.
+- Compatibility: sync ops require `v: 2` and the `sync2` feature on both sides; a 0.3.x peer or driver gets "update to 0.4.0". The baseline moved to `sitecourier_sync2_<env>_<dir>`. A post written by an apply is recorded in the baseline even when the destination filtered or cleared part of it, so it is not proposed again.
+- Admin UI: ambiguous and blocked posts cannot be ticked; posts with unmapped references start unticked with an explanation; the result shows the backup number, skipped posts, cleared references and fields not copied.
+- Sync: a post the destination cannot move to Trash keeps its baseline and is reported as skipped, so it is proposed again next time.
+- Tests: `tests/unit/SyncRefsTest.php`, `tests/e2e/sync_v2.sh` (33 checks, including an ACF relationship field remapped with the destination's definition).
+
+Reliability (from the improvement audit):
+- R-5: an import swaps the database first and installs files afterwards, so a crash can no longer leave new files with the old database. Resumes continue the file step.
+- R-6: a restore that died right after its `RENAME` is recognised on retry (`restore_key`) and finished, instead of failing or restoring twice. Test: `tests/e2e/restore_crash.sh`.
+- R-4: "Cancel" is refused only once the destination has actually been written; a job paused or cancelled from another tab while a step runs stays paused or cancelled.
+- R-10: two jobs for one environment can no longer be created at the same moment (`GET_LOCK`).
+- R-11: a page of rows that only partly reached a staged table re-copies that table instead of failing the job. Test: `tests/e2e/partial_page.sh`.
+- R-7: zip export and import resume after a crash without writing rows twice. Test: `tests/e2e/archive_resume.sh`.
+- R-8: a file copy that fails while its source still exists stops the job instead of being skipped.
+- R-9: backup pruning never deletes manual or imported backups. R-12: finished jobs older than 180 days are cleaned up.
+- The SiteFerry → SiteCourier table adoption resumes after a crash between its two steps. Test: `tests/e2e/adopt_crash.sh`.
+
+Generated columns (ADR-015):
+- Tables with generated (virtual or stored) columns now migrate, back up, export and import. The staged table is created `LIKE` the destination's own table, so the generated expression always comes from this site and never from the peer. Both sites must have exactly the same columns (names, order, types, nullability, generated flag); otherwise the job stops in preparation with the differing column. The check runs again just before the swap. Only real columns are sent. New remote op `db_check` (scope `db:write`) and feature `gencols`. Tests: `tests/unit/DataColumnsTest.php`, `tests/e2e/gencols.sh` (MariaDB 10.11 and MySQL 8.4).
+
+Performance:
+- The rows per request adapt to what the server manages (P-1). Tables over 500,000 rows on InnoDB use the server's row estimate in the plan, shown as "about N" (P-3, filter `sitecourier_exact_count_limit`). Tables without a primary key page by their first unique NOT NULL index (P-4). The job plan is stored in its own column and written only when it changes (P-7). File lists resume by byte offset instead of reading from the start (R-3). `sitecourier_db_version` is autoloaded (P-10).
+
+Admin UI (refine, WordPress-native; `docs/REDESIGN_PLAN.md`, `docs/DESIGN_SYSTEM.md`):
+- Accessibility: focus moves to the page heading on every screen change and the browser tab names the screen; a skip link; the wizard step is announced; error messages stay until dismissed and are announced as alerts; input borders now have 3.6:1 contrast.
+- Source → destination picture on the Dashboard, on every wizard step, on the sync confirmation and on migration job pages; the destination is marked "Will be overwritten".
+- Backups: the table fits at every width, shows 10 backups per page, and Restore is an outlined warning button whose dialog shows the backup's date and contents. Download, offsite copy, verify and delete are in a "More" menu. Environments, profiles and offsite storage rows use the same menu, so two red buttons never sit side by side. Roll back is an outlined warning button.
+- Wizard: the review step says what will happen in plain sentences; tuning options sit under "Advanced options" (open in Advanced mode).
+- Dashboard: one primary action for the last-used connection; at most 5 recent jobs and 3 errors.
+- Tables become stacked cards below 782px. The admin script is split into `assets/core.js` (shared helpers) and `assets/admin.js` (screens). Test: `tests/e2e/ui/keyboard.spec.mjs`.
+
+Docs: `docs/MULTISITE_FEASIBILITY.md` (report only; multisite stays blocked).
+
+## 0.3.4 — 2026-12-21
 Data-safety fixes from the improvement audit (`docs/IMPROVEMENT_AUDIT.md`). No database schema change.
 - Fix (sync, Critical): `Sync::op_put` passed unslashed fields to `wp_insert_post()`/`wp_update_post()`, which unslash their input, so every backslash was lost (`{"a":"\u003cb"}` became `{"a":"u003cb"}`). Fields are now `wp_slash()`ed. Test: `tests/e2e/sync_safety.sh` (failed on 0.3.3).
 - Fix (swap): this site's `sitecourier_*` options (and `blog_public`) are copied into the staged options table before the atomic `RENAME`, so a PHP death right after the swap can no longer leave the site without its site key and environment id (which made every stored connection secret unreadable). Row counts are no longer taken inside the swap window. A retried `db_swap` whose `RENAME` already ran finishes the post-swap steps instead of failing with "Staged table missing"; that backup is recorded as not verified. Restores carry the keys the same way. `op_db_swap` ignores client aborts. Test: `tests/e2e/swap_crash.sh` (kills PHP on the first query after `RENAME`).

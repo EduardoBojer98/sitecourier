@@ -155,7 +155,20 @@ class Jobs {
 		$pull  = static function ( $t, $dir ) {
 			return 'migrate' === $t && 'pull' === $dir;
 		};
-		$me    = $local( $type, (int) ( $env['id'] ?? 0 ) );
+		$me = $local( $type, (int) ( $env['id'] ?? 0 ) );
+		// R-10: check and insert under one named lock, so two admins cannot both pass the busy check.
+		$lock = 'sitecourier_job_create_' . md5( $wpdb->prefix );
+		if ( ! $wpdb->get_var( $wpdb->prepare( 'SELECT GET_LOCK(%s, 10)', $lock ) ) ) {
+			return new \WP_Error( 'sitecourier_busy', __( 'Another job is being started right now. Try again in a moment.', 'sitecourier' ) );
+		}
+		$job = self::create_locked( $type, $env, $p, $in, $dry, $production, $user_id, $me, $local, $pull );
+		$wpdb->query( $wpdb->prepare( 'SELECT RELEASE_LOCK(%s)', $lock ) );
+		return $job;
+	}
+
+	/** The busy check and the insert of create(), run while the creation lock is held. */
+	private static function create_locked( $type, $env, array $p, array $in, $dry, $production, $user_id, $me, callable $local, callable $pull ) {
+		global $wpdb;
 		foreach ( self::all( array( 'status' => self::RUNNABLE ) ) as $other ) {
 			$o = $local( $other['type'], (int) $other['env_id'] );
 			if ( ! $dry && ! $other['dry_run'] && ( ( $me && ( $o || $pull( $other['type'], $other['params']['direction'] ?? '' ) ) ) || ( $o && $pull( $type, $p['direction'] ?? '' ) ) ) ) {
@@ -208,6 +221,11 @@ class Jobs {
 		foreach ( array( 'params', 'state', 'progress', 'report' ) as $k ) {
 			$j[ $k ] = $j[ $k ] ? json_decode( $j[ $k ], true ) : array();
 		}
+		if ( ! empty( $j['plan'] ) ) { // P-7: the plan (table schemas) is written once, not with every cursor update.
+			$j['state']['plan'] = json_decode( $j['plan'], true );
+			$j['plan_md5']      = md5( $j['plan'] );
+		}
+		unset( $j['plan'] );
 		$j['id']      = (int) $j['id'];
 		$j['dry_run'] = (bool) $j['dry_run'];
 		return $j;
@@ -233,17 +251,27 @@ class Jobs {
 	public static function save( array &$j, array $extra = array() ) {
 		global $wpdb;
 		$j['updated_at'] = current_time( 'mysql', true );
+		$state           = $j['state'];
+		$data            = array();
+		if ( isset( $state['plan'] ) ) { // P-7: the plan goes to its own column, and only when it changed.
+			$plan = (string) wp_json_encode( $state['plan'] );
+			if ( md5( $plan ) !== ( $j['plan_md5'] ?? '' ) ) {
+				$data['plan']  = $plan;
+				$j['plan_md5'] = md5( $plan );
+			}
+			unset( $state['plan'] );
+		}
 		$wpdb->update(
 			self::t(),
 			array(
 				'status'     => $j['status'],
 				'stage'      => $j['stage'],
-				'state'      => wp_json_encode( $j['state'] ),
+				'state'      => wp_json_encode( $state ),
 				'progress'   => wp_json_encode( $j['progress'] ),
 				'report'     => wp_json_encode( $j['report'] ),
 				'error'      => $j['error'],
 				'updated_at' => $j['updated_at'],
-			) + $extra,
+			) + $data + $extra,
 			array( 'id' => $j['id'] )
 		);
 	}
@@ -269,6 +297,9 @@ class Jobs {
 				}
 				$state            = $j['state'];
 				$state['retries'] = 0;
+				if ( isset( $j['plan_md5'] ) ) { // Kept in its own column (P-7). Older jobs keep it in state until their next save moves it.
+					unset( $state['plan'] );
+				}
 				$wpdb->update(
 					self::t(),
 					array(
@@ -281,7 +312,7 @@ class Jobs {
 				Plugin::schedule_tick();
 				break;
 			case 'cancel':
-				if ( in_array( $j['stage'], array( 'importing', 'validating', 'replacing', 'completed' ), true ) && ! $j['dry_run'] ) {
+				if ( self::wrote( $j ) ) { // R-4: a failed import that wrote nothing can be cancelled (and its staging removed).
 					return new \WP_Error( 'sitecourier_job', __( 'Data was already written; use Roll back instead of Cancel.', 'sitecourier' ) );
 				}
 				if ( in_array( $st, array( 'completed', 'cancelled' ), true ) ) {
@@ -432,7 +463,19 @@ class Jobs {
 				Log::add( 'error', 'job_exception', get_class( $e ) . ': ' . wp_specialchars_decode( $e->getMessage(), ENT_QUOTES ) . ' at ' . basename( $e->getFile() ) . ':' . $e->getLine(), $id ); // Detail stays local; the job shows only the class.
 			}
 		}
-		if ( $wpdb->get_var( $wpdb->prepare( 'SELECT lock_token FROM %i WHERE id = %d', self::t(), $id ) ) === $token ) {
+		$live = $wpdb->get_row( $wpdb->prepare( 'SELECT status, lock_token FROM %i WHERE id = %d', self::t(), $id ), ARRAY_A );
+		if ( $live && $live['lock_token'] === $token ) {
+			$wrote = self::wrote( $j ); // Same rule as the cancel action.
+			if ( 'cancelled' === $live['status'] && $wrote && 'completed' !== $j['status'] ) {
+				// Cancelled while this slice was writing to the destination: it is not "cancelled" any more. Keep it stoppable and honest.
+				$j['status'] = 'paused';
+				$j['error']  = __( 'Cancel arrived while data was being written to the destination. The job is paused: Roll back to undo it, or Resume to finish it.', 'sitecourier' );
+				Log::add( 'warning', 'job_cancel_late', sprintf( 'Job #%d: cancel arrived while writing; paused instead.', $id ), $id );
+			} elseif ( 'cancelled' === $live['status'] && $wrote ) {
+				Log::add( 'warning', 'job_cancel_late', sprintf( 'Job #%d: cancel arrived after the data was written; the job completed.', $id ), $id );
+			} elseif ( in_array( $live['status'], array( 'paused', 'cancelled' ), true ) && in_array( $j['status'], array( 'pending', 'running', 'failed' ), true ) ) {
+				$j['status'] = $live['status']; // R-4: a pause or cancel made while this slice was failing or retrying wins.
+			}
 			self::save(
 				$j,
 				array(
@@ -598,6 +641,36 @@ class Jobs {
 					}
 				}
 			}
+			// ADR-015: tables with generated columns are staged from the destination's own definition; check it before any data moves.
+			$gen = array();
+			foreach ( $tables as $t ) {
+				if ( Db::has_generated( $t['schema'] ) ) {
+					$gen[ $t['suffix'] ] = $t['schema'];
+					if ( ! empty( $t['schema']['fks'] ) ) {
+						$warn[] = "Table {$t['suffix']} has generated columns and is created from the destination's own definition; its foreign keys are not kept.";
+					}
+				}
+			}
+			if ( $gen ) {
+				if ( ! in_array( 'gencols', (array) ( $di['features'] ?? array() ), true ) ) {
+					/* translators: %s: table names */
+					throw new \RuntimeException( sprintf( esc_html__( 'These tables have generated columns: %s. Update SiteCourier on the destination to 0.4.0 or newer to copy them, or leave them out.', 'sitecourier' ), esc_html( implode( ', ', array_keys( $gen ) ) ) ) );
+				}
+				$why = array_filter(
+					(array) $dst->call( 'db_check', array( 'tables' => $gen ) ),
+					static function ( $r ) {
+						return is_string( $r ) && '' !== $r;
+					}
+				);
+				if ( $why ) {
+					$list = array();
+					foreach ( $why as $s => $r ) {
+						$list[] = sanitize_key( (string) $s ) . ': ' . $r;
+					}
+					/* translators: %s: table names with the reason each one cannot be copied */
+					throw new \RuntimeException( sprintf( esc_html__( 'Tables with generated columns must have exactly the same columns on both sites. %s. Leave them out, or bring both sites to the same plugin versions.', 'sitecourier' ), esc_html( implode( '; ', $list ) ) ) );
+				}
+			}
 			// Production protection: say what the destination holds that will be replaced.
 			foreach ( array( 'posts', 'users', 'comments', 'orders' ) as $k ) {
 				$sv = (int) ( $si['counts'][ $k ] ?? 0 );
@@ -652,8 +725,9 @@ class Jobs {
 			'tables'             => array_map(
 				static function ( $t ) {
 					return array(
-						'table' => $t['suffix'],
-						'rows'  => $t['rows'],
+						'table'     => $t['suffix'],
+						'rows'      => $t['rows'],
+						'estimated' => ! empty( $t['schema']['estimated'] ),
 					);
 				},
 				$tables
@@ -766,6 +840,7 @@ class Jobs {
 			);
 			$st['created']    = true;
 			$st['cursor']     = null;
+			$st['limit']      = null; // Each table finds its own page size.
 			$st['sent'][ $s ] = 0;
 		}
 		if ( ! empty( $st['pending'] ) ) { // Interrupted between insert and save: did that page land?
@@ -786,21 +861,28 @@ class Jobs {
 					$st['created'] = false;
 					++$j['progress']['tables_done'];
 				}
-			} elseif ( $have !== $st['sent'][ $s ] ) {
-				/* translators: %s: table name */
-				throw new \RuntimeException( sprintf( esc_html__( 'Staged table %s is inconsistent after an interruption; cancel and start the job again.', 'sitecourier' ), esc_html( $s ) ) );
+			} elseif ( $have !== $st['sent'][ $s ] ) { // R-11: part of a page landed. Restage this one table (db_create drops and recreates it).
+				Log::add( 'warning', 'job_table_restaged', sprintf( 'Staged table %s was incomplete after an interruption; copying it again.', $s ), $j['id'] );
+				$j['progress']['rows_done'] = max( 0, $j['progress']['rows_done'] - $st['sent'][ $s ] );
+				$st['created']              = false;
+				$st['replaced'][ $s ]       = 0;
 			}
 			$st['pending'] = null;
 			return;
 		}
+		$want = (int) ( $st['limit'] ?? $j['params']['rows'] );
 		$page = $src->call(
 			'db_rows',
 			array(
 				'suffix' => $s,
 				'cursor' => $st['cursor'],
-				'limit'  => $j['params']['rows'],
+				'limit'  => $want,
 			) + self::leave_arg( $j['params'] )
 		);
+		// P-1: the source cuts a page at about 3 MB. Ask for what fits next time, so wide rows are not read 30 times over;
+		// grow again by a quarter after each full page.
+		$got         = count( $page['rows'] );
+		$st['limit'] = ! $page['done'] && $got < $want ? max( 1, $got ) : min( (int) $j['params']['rows'], (int) ceil( $want * 1.25 ) );
 		$rep  = new Replacer( $plan['pairs'] );
 		$n    = 0;
 		$rows = array();
@@ -815,13 +897,14 @@ class Jobs {
 				'done' => $page['done'],
 			);
 			self::save( $j );
+			list( $cols, $vals ) = Db::data_columns( $t['schema'], $rows ); // Generated values are computed by the destination.
 			$dst->call(
 				'db_insert',
 				array(
 					'key'     => $j['job_key'],
 					'suffix'  => $s,
-					'columns' => array_column( $t['schema']['columns'], 'name' ),
-					'rows'    => $rows,
+					'columns' => $cols,
+					'rows'    => $vals,
 				)
 			);
 		}
@@ -961,8 +1044,7 @@ class Jobs {
 		}
 		// Phase 3: send files chunk by chunk until the deadline.
 		self::trim_done( $j ); // Drop lines appended after the last saved cursor (a crash mid-unit), or they would be counted twice.
-		$file = new \SplFileObject( self::work( $j, 'todo.jsonl' ) );
-		$file->seek( $st['line'] );
+		$file = self::open_at( self::work( $j, 'todo.jsonl' ), $st['line'], $st['at'] ?? null );
 		while ( $st['line'] < $st['todo'] && microtime( true ) < $deadline ) {
 			list( $root, $path, $size ) = json_decode( $file->current(), true );
 			$j['progress']['current']   = "$root/$path";
@@ -1035,6 +1117,27 @@ class Jobs {
 				throw new \RuntimeException( sprintf( esc_html__( 'Source returned an empty chunk for %s', 'sitecourier' ), esc_html( $path ) ) );
 			}
 		}
+		$st['at'] = self::here( $file, $st['line'] );
+	}
+
+	/**
+	 * Open a jsonl work file at line $line. $at is a saved [line, byte offset]: when it is for that line, jump straight
+	 * there. SplFileObject::seek() rereads the file from the start, which made big transfers quadratic (R-3).
+	 */
+	private static function open_at( $path, $line, $at ) {
+		$file = new \SplFileObject( $path );
+		if ( is_array( $at ) && 2 === count( $at ) && (int) $at[0] === (int) $line ) {
+			$file->fseek( (int) $at[1] );
+		} else {
+			$file->seek( (int) $line );
+		}
+		return $file;
+	}
+
+	/** [line, byte offset where the file's current line starts], for open_at(). */
+	private static function here( \SplFileObject $file, $line ) {
+		$cur = $file->valid() ? (string) $file->current() : '';
+		return array( (int) $line, $file->ftell() - strlen( $cur ) );
 	}
 
 	/**
@@ -1047,6 +1150,7 @@ class Jobs {
 		$chunk  = self::chunk( $j );
 		$groups = array( array() );
 		$bytes  = 0;
+		$start  = self::here( $file, $st['line'] )[1];
 		for ( $i = $st['line']; $i < $st['todo']; $i++, $file->next() ) {
 			list( $root, $path, $size ) = json_decode( $file->current(), true );
 			if ( $size >= $chunk ) {
@@ -1064,7 +1168,7 @@ class Jobs {
 			$groups[ $g ][] = array( $root, $path );
 			$bytes         += $size;
 		}
-		$file->seek( $st['line'] );
+		$file->fseek( $start );
 		$groups = array_values( array_filter( $groups ) );
 		if ( ! $groups ) {
 			return false;
@@ -1135,7 +1239,11 @@ class Jobs {
 		}
 		$j['progress']['current'] = count( $got ) . ' files, last ' . $it[0] . '/' . $it[1];
 		self::append_done( $j, $done );
-		$file->seek( $st['line'] );
+		$file->fseek( $start );
+		foreach ( $got as $unused ) { // Step past the lines just sent, from the batch start (no rewind).
+			$file->current();
+			$file->next();
+		}
 		return true;
 	}
 
@@ -1169,18 +1277,9 @@ class Jobs {
 	/** Cut done.jsonl back to the length saved with the cursor. Jobs started before 0.3.4 have no length and are left alone. */
 	private static function trim_done( array $j ) {
 		$want = $j['state']['files']['done_bytes'] ?? null;
-		$path = self::work( $j, 'done.jsonl' );
-		clearstatcache( true, $path );
-		if ( null === $want || ! is_file( $path ) || filesize( $path ) <= $want ) {
+		if ( null === $want || ! Files::truncate( self::work( $j, 'done.jsonl' ), (int) $want ) ) {
 			return;
 		}
-		// phpcs:disable WordPress.WP.AlternativeFunctions.file_system_operations_fopen, WordPress.WP.AlternativeFunctions.file_system_operations_fclose -- truncating a job work file (self::work); WP_Filesystem has no truncate.
-		$fh = fopen( $path, 'r+b' );
-		if ( ! $fh || ! ftruncate( $fh, (int) $want ) ) {
-			throw new \RuntimeException( esc_html__( 'Could not write to the job work folder.', 'sitecourier' ) );
-		}
-		fclose( $fh );
-		// phpcs:enable
 		Log::add( 'warning', 'job_files_resumed', 'Resumed the file copy after an interruption; the files sent after the last saved position are sent again.', $j['id'] );
 	}
 
@@ -1218,7 +1317,7 @@ class Jobs {
 				}
 			}
 			foreach ( $j['state']['plan']['tables'] as $t ) {
-				if ( (int) $t['rows'] !== (int) ( $sent[ $t['suffix'] ] ?? 0 ) ) {
+				if ( empty( $t['schema']['estimated'] ) && (int) $t['rows'] !== (int) ( $sent[ $t['suffix'] ] ?? 0 ) ) { // An estimate (P-3) is not compared.
 					$j['report']['warnings'][] = sprintf( 'Table %s changed on the source during the migration (%d rows at start, %d copied).', $t['suffix'], $t['rows'], $sent[ $t['suffix'] ] ?? 0 );
 				}
 			}
@@ -1231,15 +1330,89 @@ class Jobs {
 		$j['stage']           = 'importing';
 	}
 
+	/** Has this job written to the destination in a stage where Cancel is refused (R-4)? */
+	private static function wrote( array $j ) {
+		return self::written( $j ) && in_array( $j['stage'], array( 'importing', 'validating', 'replacing', 'completed' ), true );
+	}
+
+	/** True once a job may have changed the destination's live site (then Roll back, not Cancel). */
+	private static function written( array $j ) {
+		if ( $j['dry_run'] || in_array( $j['stage'], array( 'pending', 'preparing', 'exporting', 'transferring', 'backing_up' ), true ) ) {
+			return false;
+		}
+		if ( 'importing' !== $j['stage'] || 'migrate' !== $j['type'] ) {
+			return true;
+		}
+		$im = (array) ( $j['state']['import'] ?? array() );
+		return ! empty( $im['swapping'] ) || ! empty( $im['db'] ) || ! empty( $im['files_started'] ) || ! empty( $im['line'] ) || ! empty( $im['del'] ); // line/del: jobs started on 0.3.x installed files first.
+	}
+
 	private static function unit_import( array &$j, Endpoint $dst ) {
 		$im    = &$j['state']['import'];
 		$label = sprintf( 'Before job #%d from %s', $j['id'], $j['report']['source'] ?? '' );
+		$sent  = (array) $j['state']['db']['sent'];
+		// R-5: the database is swapped first (one atomic, verified step); files follow. A failed swap changes nothing,
+		// instead of leaving new plugin and theme code running on the old database.
+		if ( $sent && ! $im['db'] && ! empty( $im['swapping'] ) ) { // Interrupted during the swap: did it happen?
+			foreach ( $dst->call( 'backups' ) as $b ) {
+				if ( $b['job_key'] === $j['job_key'] && ! empty( $b['tables'] ) ) {
+					$im['db']                       = true;
+					$j['report']['backup_id']       = $b['id'];
+					$j['report']['backup_verified'] = (bool) $b['verified'];
+				}
+			}
+		}
+		if ( $sent && ! $im['db'] ) {
+			$im['swapping'] = true;
+			self::save( $j );
+			try {
+				$r = $dst->call(
+					'db_swap',
+					array(
+						'key'      => $j['job_key'],
+						'suffixes' => array_keys( $sent ),
+						'counts'   => $sent,
+						'label'    => $label,
+					)
+				);
+			} catch ( \Throwable $e ) {
+				// A staged table still on the destination proves the RENAME (all tables or none) did not run: nothing changed,
+				// so the job may still be cancelled. No staged table left, or no answer: the swap may have run; the flag stays (R-4).
+				try {
+					$chk = $dst->call(
+						'db_check',
+						array(
+							'key'    => $j['job_key'],
+							'staged' => array_keys( $sent ),
+						)
+					);
+					if ( ! empty( $chk['staged'] ) ) {
+						unset( $im['swapping'] );
+						self::save( $j );
+					}
+				} catch ( \Throwable $probe ) { // phpcs:ignore Generic.CodeAnalysis.EmptyStatement.DetectedCatch -- keep the flag.
+				}
+				throw $e;
+			}
+			$im['db'] = true;
+			if ( 'pull' === $j['params']['direction'] ) {
+				Backups::prune(); // Our own swap: apply retention now (peer-triggered swaps are pruned by the daily job).
+			}
+			$j['report']['backup_id']         = $r['backup_id'];
+			$j['report']['backup_verified']   = $r['verified'];
+			$j['report']['db_counts']         = $r['tables'];
+			$j['report']['replacements_made'] = array_sum( (array) $j['state']['db']['replaced'] );
+			return;
+		}
 		$done  = self::work( $j, 'done.jsonl' );
 		$total = $j['state']['files']['done'] ?? 0;
+		if ( ( $im['line'] < $total || $im['del'] < ( $j['state']['files']['deletes'] ?? 0 ) ) && empty( $im['files_started'] ) ) {
+			$im['files_started'] = true; // Saved before the first file is touched, so a crash mid-call still counts as written.
+			self::save( $j );
+		}
 		if ( $im['line'] < $total ) {
 			$items = array();
-			$file  = new \SplFileObject( $done );
-			$file->seek( $im['line'] );
+			$file  = self::open_at( $done, $im['line'], $im['line_at'] ?? null );
 			while ( count( $items ) < 200 && $file->valid() && '' !== trim( (string) $file->current() ) ) {
 				$items[] = json_decode( $file->current(), true );
 				$file->next();
@@ -1254,6 +1427,7 @@ class Jobs {
 				)
 			);
 			$im['line']                    += count( $items );
+			$im['line_at']                  = self::here( $file, $im['line'] );
 			$j['report']['files_installed'] = ( $j['report']['files_installed'] ?? 0 ) + $r['installed'];
 			$j['report']['files_replaced']  = ( $j['report']['files_replaced'] ?? 0 ) + $r['replaced'];
 			if ( ! $items ) {
@@ -1263,8 +1437,7 @@ class Jobs {
 		}
 		if ( $im['del'] < ( $j['state']['files']['deletes'] ?? 0 ) ) {
 			$batch = array();
-			$file  = new \SplFileObject( self::work( $j, 'delete.jsonl' ) );
-			$file->seek( $im['del'] );
+			$file  = self::open_at( self::work( $j, 'delete.jsonl' ), $im['del'], $im['del_at'] ?? null );
 			while ( count( $batch ) < 200 && $file->valid() && '' !== trim( (string) $file->current() ) ) {
 				$batch[] = json_decode( $file->current(), true );
 				$file->next();
@@ -1279,39 +1452,9 @@ class Jobs {
 				)
 			);
 			$im['del']                   += count( $batch );
+			$im['del_at']                 = self::here( $file, $im['del'] );
 			$j['report']['files_deleted'] = ( $j['report']['files_deleted'] ?? 0 ) + $r['deleted'];
 			return;
-		}
-		$sent = (array) $j['state']['db']['sent'];
-		if ( $sent && ! $im['db'] && ! empty( $im['swapping'] ) ) { // Interrupted during the swap: did it happen?
-			foreach ( $dst->call( 'backups' ) as $b ) {
-				if ( $b['job_key'] === $j['job_key'] && ! empty( $b['tables'] ) ) {
-					$im['db']                       = true;
-					$j['report']['backup_id']       = $b['id'];
-					$j['report']['backup_verified'] = (bool) $b['verified'];
-				}
-			}
-		}
-		if ( $sent && ! $im['db'] ) {
-			$im['swapping'] = true;
-			self::save( $j );
-			$r        = $dst->call(
-				'db_swap',
-				array(
-					'key'      => $j['job_key'],
-					'suffixes' => array_keys( $sent ),
-					'counts'   => $sent,
-					'label'    => $label,
-				)
-			);
-			$im['db'] = true;
-			if ( 'pull' === $j['params']['direction'] ) {
-				Backups::prune(); // Our own swap: apply retention now (peer-triggered swaps are pruned by the daily job).
-			}
-			$j['report']['backup_id']         = $r['backup_id'];
-			$j['report']['backup_verified']   = $r['verified'];
-			$j['report']['db_counts']         = $r['tables'];
-			$j['report']['replacements_made'] = array_sum( (array) $j['state']['db']['replaced'] );
 		}
 		if ( ! isset( $j['report']['backup_id'] ) && ( ( $j['state']['files']['done'] ?? 0 ) + ( $j['state']['files']['deletes'] ?? 0 ) ) > 0 ) {
 			foreach ( $dst->call( 'backups' ) as $b ) {
@@ -1423,10 +1566,12 @@ class Jobs {
 			}
 		}
 		Storage::purge_uploads(); // Abandoned chunked imports.
+		// R-12: finished job rows are history only; backups are keyed separately and kept by their own retention.
+		$wpdb->query( $wpdb->prepare( "DELETE FROM %i WHERE status IN ('completed','cancelled') AND updated_at < %s", self::t(), gmdate( 'Y-m-d H:i:s', time() - 180 * DAY_IN_SECONDS ) ) );
 		$old = $wpdb->get_col( $wpdb->prepare( "SELECT id FROM %i WHERE status IN ('failed','paused') AND updated_at < %s", self::t(), gmdate( 'Y-m-d H:i:s', time() - WEEK_IN_SECONDS ) ) );
 		foreach ( $old as $id ) {
 			$j = self::get( (int) $id );
-			if ( $j && in_array( $j['type'], array( 'migrate', 'replace' ), true ) && ! in_array( $j['stage'], array( 'importing', 'validating' ), true ) ) {
+			if ( $j && in_array( $j['type'], array( 'migrate', 'replace' ), true ) && ! self::written( $j ) ) {
 				// Conditional: a job resumed since the SELECT is left alone.
 				$n = $wpdb->query( $wpdb->prepare( "UPDATE %i SET status = 'cancelled', error = %s WHERE id = %d AND status IN ('failed','paused') AND locked_until < %d", self::t(), 'Expired after 7 days; staging data removed.', $j['id'], time() ) );
 				if ( 1 === $n ) {
