@@ -976,45 +976,15 @@ class Jobs {
 			return;
 		}
 
-		if ( ! isset( $st['todo'] ) ) { // Phase 2: diff (size + mtime, like rsync's quick check).
-			// phpcs:disable WordPress.WP.AlternativeFunctions.file_system_operations_fopen, WordPress.WP.AlternativeFunctions.file_system_operations_fwrite, WordPress.WP.AlternativeFunctions.file_system_operations_fclose -- streams the diff of two file lists to jsonl files in the job work dir (self::work); the lists can hold millions of lines, so they cannot be buffered for WP_Filesystem.
-			$todo  = fopen( self::work( $j, 'todo.jsonl' ), 'wb' );
-			$del   = fopen( self::work( $j, 'delete.jsonl' ), 'wb' );
-			$count = 0;
-			$dels  = 0;
-			$bytes = 0;
-			foreach ( $roots as $r ) {
-				$have = array();
-				foreach ( self::lines( self::work( $j, 'dst-' . $r['root'] . '.jsonl' ) ) as $f ) {
-					$have[ $f[0] ] = array( $f[1], $f[2] );
-				}
-				$dst_n = count( $have );
-				$src_n = 0;
-				foreach ( self::lines( self::work( $j, 'src-' . $r['root'] . '.jsonl' ) ) as $f ) {
-					++$src_n;
-					$h = $have[ $f[0] ] ?? null;
-					unset( $have[ $f[0] ] );
-					if ( $h && (int) $h[0] === (int) $f[1] && (int) $h[1] === (int) $f[2] ) {
-						continue;
-					}
-					fwrite( $todo, wp_json_encode( array( $r['root'], $f[0], (int) $f[1], (int) $f[2] ) ) . "\n" );
-					++$count;
-					$bytes += (int) $f[1];
-				}
-				$why_not = self::mirror_refusal( ! empty( $st['incomplete'][ $r['root'] ] ), $src_n, $dst_n, count( $have ) );
-				if ( $p['mirror'] && $have && $why_not ) {
-					$j['report']['warnings'][] = sprintf( 'No files were deleted in %s: %s', $r['root'], $why_not );
-					Log::add( 'warning', 'job_mirror_refused', sprintf( 'Mirror deletions skipped in %s: %s', $r['root'], $why_not ), $j['id'] );
-				} elseif ( $p['mirror'] ) {
-					foreach ( array_keys( $have ) as $path ) {
-						fwrite( $del, wp_json_encode( array( $r['root'], (string) $path ) ) . "\n" );
-						++$dels;
-					}
-				}
+		if ( ! isset( $st['todo'] ) ) { // Phase 2: diff (size + mtime, like rsync's quick check), bucket by bucket (R-3).
+			if ( ! self::diff_step( $j, $deadline ) ) {
+				return;
 			}
-			fclose( $todo );
-			fclose( $del );
-			// phpcs:enable WordPress.WP.AlternativeFunctions.file_system_operations_fopen, WordPress.WP.AlternativeFunctions.file_system_operations_fwrite, WordPress.WP.AlternativeFunctions.file_system_operations_fclose
+			$d                            = $st['diff'];
+			$count                        = $d['count'];
+			$bytes                        = $d['bytes'];
+			$dels                         = $d['dels'];
+			unset( $st['diff'] );
 			$st['todo']                   = $count;
 			$st['deletes']                = $dels;
 			$st['line']                   = 0;
@@ -1118,6 +1088,194 @@ class Jobs {
 			}
 		}
 		$st['at'] = self::here( $file, $st['line'] );
+	}
+
+	/**
+	 * Phase 2 of the file step, resumable across slices (R-3). Per root: split both lists into hash buckets on disk,
+	 * then diff one bucket pair at a time, so only one destination bucket is in memory. todo.jsonl, delete.jsonl and
+	 * the root's pending deletions are cut back to their saved lengths first, so a crash never writes a line twice.
+	 * A root's bucket files are removed only once a saved state has moved past that root.
+	 * Returns true when every root is diffed ($st['diff'] then holds the totals).
+	 */
+	private static function diff_step( array &$j, $deadline ) {
+		$st    = &$j['state']['files'];
+		$roots = $j['state']['plan']['roots'];
+		$todo  = self::work( $j, 'todo.jsonl' );
+		$del   = self::work( $j, 'delete.jsonl' );
+		if ( ! isset( $st['diff'] ) ) {
+			$st['diff'] = array(
+				'r'     => 0,
+				'b'     => null,
+				'n'     => 0,
+				'count' => 0,
+				'bytes' => 0,
+				'dels'  => 0,
+				'src_n' => 0,
+				'dst_n' => 0,
+				'gone'  => 0,
+				'len'   => array( 0, 0, 0 ), // Saved byte lengths of todo, delete and the root's pending deletions.
+			);
+			if ( ! Files::put_contents( $todo, '' ) || ! Files::put_contents( $del, '' ) ) {
+				throw new \RuntimeException( esc_html__( 'Could not write to the job work folder.', 'sitecourier' ) );
+			}
+		}
+		$d                        = &$st['diff'];
+		$j['progress']['current'] = 'Comparing the file lists';
+		Files::truncate( $todo, $d['len'][0] );
+		Files::truncate( $del, $d['len'][1] );
+		while ( $d['r'] < count( $roots ) && microtime( true ) < $deadline ) {
+			$ri   = $d['r'];
+			$root = $roots[ $ri ]['root'];
+			$bk   = self::work( $j, "bucket-$ri" );
+			$rdel = self::work( $j, "gone-$ri.jsonl" );
+			if ( null === $d['b'] ) { // Split (redone whole if a crash cut it short: it only overwrites this root's files).
+				if ( $ri > 0 ) {
+					self::drop_buckets( $j, $ri - 1, $d['n'] );
+				}
+				$src = self::work( $j, "src-$root.jsonl" );
+				$dst = self::work( $j, "dst-$root.jsonl" );
+				clearstatcache();
+				$size   = max( is_file( $src ) ? filesize( $src ) : 0, is_file( $dst ) ? filesize( $dst ) : 0 );
+				$per    = max( 65536, (int) apply_filters( 'sitecourier_diff_bucket_bytes', 2 * MB_IN_BYTES ) );
+				$d['n'] = (int) min( 256, max( 1, ceil( $size / $per ) ) ); // At most 256 open handles while splitting.
+				self::split_manifest( $src, "$bk-src", $d['n'] );
+				self::split_manifest( $dst, "$bk-dst", $d['n'] );
+				if ( ! Files::put_contents( $rdel, '' ) ) {
+					throw new \RuntimeException( esc_html__( 'Could not write to the job work folder.', 'sitecourier' ) );
+				}
+				$d['b']      = 0;
+				$d['src_n']  = 0;
+				$d['dst_n']  = 0;
+				$d['gone']   = 0;
+				$d['len'][2] = 0;
+				continue;
+			}
+			Files::truncate( $rdel, $d['len'][2] );
+			if ( $d['b'] < $d['n'] ) {
+				list( $send, $gone, $src_n, $dst_n ) = self::diff_bucket( "$bk-src.{$d['b']}", "$bk-dst.{$d['b']}" );
+				$out                                 = '';
+				foreach ( $send as $f ) {
+					$out        .= wp_json_encode( array( $root, $f[0], $f[1], $f[2] ) ) . "\n";
+					$d['bytes'] += $f[1];
+				}
+				$gl = '';
+				foreach ( $gone as $path ) {
+					$gl .= wp_json_encode( array( $root, $path ) ) . "\n";
+				}
+				if ( ! Files::append( $todo, $out ) || ! Files::append( $rdel, $gl ) ) {
+					throw new \RuntimeException( esc_html__( 'Could not write to the job work folder.', 'sitecourier' ) );
+				}
+				$d['len'][0] += strlen( $out );
+				$d['len'][2] += strlen( $gl );
+				$d['count']  += count( $send );
+				$d['src_n']  += $src_n;
+				$d['dst_n']  += $dst_n;
+				$d['gone']   += count( $gone );
+				++$d['b'];
+				continue;
+			}
+			// Root done: mirror deletions go through only for a complete, plausible source list.
+			$why_not = self::mirror_refusal( ! empty( $st['incomplete'][ $root ] ), $d['src_n'], $d['dst_n'], $d['gone'] );
+			if ( $j['params']['mirror'] && $d['gone'] && $why_not ) {
+				$j['report']['warnings'][] = sprintf( 'No files were deleted in %s: %s', $root, $why_not );
+				Log::add( 'warning', 'job_mirror_refused', sprintf( 'Mirror deletions skipped in %s: %s', $root, $why_not ), $j['id'] );
+			} elseif ( $j['params']['mirror'] && $d['gone'] ) {
+				self::copy_into( $rdel, $del );
+				$d['len'][1] += $d['len'][2];
+				$d['dels']   += $d['gone'];
+			}
+			++$d['r'];
+			$d['b'] = null;
+			return false; // Save now: the next step may delete this root's buckets.
+		}
+		if ( $d['r'] < count( $roots ) ) {
+			return false;
+		}
+		if ( $roots ) {
+			self::drop_buckets( $j, count( $roots ) - 1, $d['n'] );
+		}
+		return true;
+	}
+
+	/** Remove one root's bucket files and pending deletions. */
+	private static function drop_buckets( array $j, $ri, $n ) {
+		for ( $i = 0; $i < $n; $i++ ) {
+			wp_delete_file( self::work( $j, "bucket-$ri-src.$i" ) );
+			wp_delete_file( self::work( $j, "bucket-$ri-dst.$i" ) );
+		}
+		wp_delete_file( self::work( $j, "gone-$ri.jsonl" ) );
+	}
+
+	/** Append one work file to another, streamed. */
+	private static function copy_into( $from, $to ) {
+		// phpcs:disable WordPress.WP.AlternativeFunctions.file_system_operations_fopen, WordPress.WP.AlternativeFunctions.file_system_operations_fclose -- streams one job work file onto another; it can be larger than memory.
+		$in  = fopen( $from, 'rb' );
+		$out = fopen( $to, 'ab' );
+		$ok  = $in && $out && false !== stream_copy_to_stream( $in, $out );
+		if ( $in ) {
+			fclose( $in );
+		}
+		if ( $out ) {
+			fclose( $out );
+		}
+		// phpcs:enable
+		if ( ! $ok ) {
+			throw new \RuntimeException( esc_html__( 'Could not write to the job work folder.', 'sitecourier' ) );
+		}
+	}
+
+	/**
+	 * R-3: split a manifest jsonl ([path, size, mtime] per line) into $n files "$prefix.<i>" by a hash of the path,
+	 * so the same path lands in the same bucket on both sides. Lines are copied as they are.
+	 */
+	public static function split_manifest( $path, $prefix, $n ) {
+		// phpcs:disable WordPress.WP.AlternativeFunctions.file_system_operations_fopen, WordPress.WP.AlternativeFunctions.file_system_operations_fwrite, WordPress.WP.AlternativeFunctions.file_system_operations_fclose -- streams a file list that can hold millions of lines into bucket files in the job work dir.
+		$out = array();
+		for ( $i = 0; $i < $n; $i++ ) {
+			$out[ $i ] = fopen( "$prefix.$i", 'wb' );
+			if ( ! $out[ $i ] ) {
+				throw new \RuntimeException( esc_html__( 'Could not write to the job work folder.', 'sitecourier' ) );
+			}
+		}
+		$fh = is_file( $path ) ? fopen( $path, 'rb' ) : false;
+		while ( $fh && ( $l = fgets( $fh ) ) !== false ) {
+			$f = json_decode( $l, true );
+			if ( is_array( $f ) && isset( $f[0] ) ) {
+				fwrite( $out[ crc32( (string) $f[0] ) % $n ], rtrim( $l, "\n" ) . "\n" );
+			}
+		}
+		if ( $fh ) {
+			fclose( $fh );
+		}
+		foreach ( $out as $o ) {
+			fclose( $o );
+		}
+		// phpcs:enable
+	}
+
+	/**
+	 * R-3: diff one bucket pair by size + mtime. Only the destination bucket is held in memory.
+	 * Returns [ source entries [path, size, mtime] to send, destination paths not on the source, source count, destination count ].
+	 */
+	public static function diff_bucket( $src, $dst ) {
+		$have = array();
+		foreach ( self::lines( $dst ) as $f ) {
+			$have[ (string) $f[0] ] = array( (int) $f[1], (int) $f[2] );
+		}
+		$dst_n = count( $have );
+		$src_n = 0;
+		$send  = array();
+		foreach ( self::lines( $src ) as $f ) {
+			++$src_n;
+			$k = (string) $f[0];
+			$h = $have[ $k ] ?? null;
+			unset( $have[ $k ] );
+			if ( $h && $h[0] === (int) $f[1] && $h[1] === (int) $f[2] ) {
+				continue;
+			}
+			$send[] = array( $k, (int) $f[1], (int) $f[2] );
+		}
+		return array( $send, array_map( 'strval', array_keys( $have ) ), $src_n, $dst_n );
 	}
 
 	/**
