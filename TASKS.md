@@ -64,14 +64,14 @@ Status keys: `[x]` done + tested · `[~]` in progress · `[ ]` open. A box is ti
 - [x] 0.3.2 published to SVN (r3882616): trunk, `tags/0.3.2`, banners, icons, screenshots
 - [x] CI: `develop` tests and builds zips; `main` releases new versions to SVN and GitHub
 - [x] First release through CI: 0.3.3 on 2026-12-21 (SVN r3883344, GitHub `v0.3.3`)
-- [ ] Install from wordpress.org on a clean site and activate
+- [x] Install from wordpress.org on a clean site and activate (0.4.0, 2026-12-22: throwaway WP 6.7 / PHP 8.1, schema version 3, a backup job completes, no `Updater.php` in the wordpress.org build)
 
 ## Phase 13 — Improvement initiative (see `docs/IMPROVEMENT_AUDIT.md`)
 - [x] Stage 1 audit: security, backend/reliability, QA/CI, UI critique (2026-12-21)
 - [x] 0.3.4 data-safety patch: sync slashing, swap crash window, file resume, mirror guard, sync 5000 cap, offsite SSRF, admin.js fallback, CI pins (tests in TESTING.md)
 - [x] 0.3.4 released 2026-12-21 (PR #2 merged; GitHub release `v0.3.4`)
 - [x] Branch protection applied 2026-12-22: `main` needs a PR and the `build` check, `develop` blocks force pushes and deletion (admins included)
-- [ ] 0.4.0 sync rework + ID remapping (ADR-014), on `feature/0.4.0-sync`:
+- [x] 0.4.0 sync rework + ID remapping (ADR-014), on `feature/0.4.0-sync`:
   - [x] `SyncRefs` value codec (int, comma list, flat serialized list) + unit tests
   - [x] path keys, ambiguity and slug checks; protocol `v: 2` / `sync2` gate
   - [x] reference keys in index/get/put; destination ID spec (allow-list + ACF); normalised hash
@@ -80,14 +80,15 @@ Status keys: `[x]` done + tested · `[~]` in progress · `[ ]` open. A box is ti
   - [x] scan: ambiguous / unmapped / objects; apply: acknowledgement, second pass; admin UI
   - [x] e2e on dev sites (`sync_v2.sh` 33/33, incl. ACF stand-in); independent review approved after fixes; browser check of the scan notes
   - [ ] still open: test against a real ACF install; IDs inside post content (blocks) not remapped
-  - [ ] release 0.4.0 after 0.3.4 is merged (merge `develop` into this branch, then PR)
+  - [x] 0.4.0 released 2026-12-22 (PR #3 into `develop`, PR #4 into `main`; wordpress.org SVN tag `0.4.0`, GitHub release `v0.4.0`)
 - [x] Reliability R-3 (offsets), R-4..R-12, resumable SiteFerry adoption (tests in TESTING.md) — ships in 0.4.0
 - [x] Generated columns (ADR-015; LIKE + exact column match + preflight; MySQL 8.4 in a throwaway harness) — ships in 0.4.0
 - [x] Performance P-1, P-3, P-4, P-7, P-10 — ships in 0.4.0
 - [x] Redesign steps 1–5 (`docs/REDESIGN_PLAN.md`): a11y fixes, Backups table, `core.js` split, design system in `docs/`, `.sf-route/.sf-menu/.sf-pager`, Dashboard, wizard, job page, remaining tables; keyboard spec — ships in 0.4.0
   - [ ] not done: views split per file, merged Jobs/History "Activity", automatic scan step in the wizard, structured server warnings, typed host with port, Restore dialog file sizes
 - [x] Multisite feasibility report (`docs/MULTISITE_FEASIBILITY.md`; recommends keeping it blocked)
-- [ ] Not done from the audit: R-3 disk-bucketed file diff (manifest still in memory per root), P-2, P-6, P-8
+- [ ] Not done from the audit: P-2, P-6, P-8
+- [x] R-3 disk-bucketed file diff (`tests/e2e/files_bucket.sh`) — 0.4.1, unreleased
 
 ## Known limitations
 - Multisite unsupported (v1).

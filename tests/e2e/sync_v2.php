@@ -92,6 +92,39 @@ if ( 'update' === $mode ) { // An update and a create in one apply; the .sh then
 	echo 'BACKUP ' . $d['backup'] . "\n";
 }
 
+if ( 'content' === $mode ) { // ADR-014 addendum: IDs in block attributes and wp-image-N classes. A holds the same files and reusable block under other IDs (made by the .sh).
+	$att = static function ( $name, $file, $mime ) {
+		return wp_insert_attachment( array( 'post_title' => $name, 'post_name' => $name, 'post_mime_type' => $mime, 'post_status' => 'inherit' ), $file );
+	};
+	$pic  = $att( 'sc2-pic', '2026/12/sc2-pic.jpg', 'image/jpeg' );
+	$pic2 = $att( 'sc2-pic2', '2026/12/sc2-pic2.jpg', 'image/jpeg' );
+	$doc  = $att( 'sc2-doc', '2026/12/sc2-doc.pdf', 'application/pdf' );
+	$pat  = $mk( 'SC2 Pattern', 'sc2-pattern', 'wp_block', 0, '<!-- wp:paragraph --><p>pattern</p><!-- /wp:paragraph -->' );
+	$body = '<!-- wp:image {"id":' . $pic . ',"sizeSlug":"large"} --><figure class="wp-block-image size-large"><img src="/wp-content/uploads/2026/12/sc2-pic.jpg" alt="" class="wp-image-' . $pic . '"/></figure><!-- /wp:image -->'
+		. '<!-- wp:gallery {"ids":[' . $pic . ',' . $pic2 . ']} --><figure class="wp-block-gallery"></figure><!-- /wp:gallery -->'
+		. '<!-- wp:file {"id":' . $doc . ',"href":"/wp-content/uploads/2026/12/sc2-doc.pdf"} --><div class="wp-block-file"></div><!-- /wp:file -->'
+		. '<!-- wp:cover {"id":' . $pic2 . ',"dimRatio":50} --><div class="wp-block-cover"></div><!-- /wp:cover -->'
+		. '<!-- wp:media-text {"mediaId":' . $pic . ',"mediaType":"image"} --><div class="wp-block-media-text"></div><!-- /wp:media-text -->'
+		. '<!-- wp:block {"ref":' . $pat . '} /-->'
+		. '<!-- wp:paragraph --><p>id ' . $pic . ' in text stays</p><!-- /wp:paragraph -->';
+	$mk( 'SC2 Blocks', 'sc2-blocks', 'post', 0, $body );
+	$mk( 'SC2 Blocks unmapped', 'sc2-blocks-un', 'post', 0, '<!-- wp:image {"id":999997,"align":"wide"} --><figure><img class="size-full wp-image-999997"/></figure><!-- /wp:image -->' );
+	echo 'B ' . wp_json_encode( array( $pic, $pic2, $doc, $pat ) ) . "\n";
+	list( $r, $by ) = $scan();
+	$ck( array() === ( $by['sc2-blocks|post']['unmapped'] ?? array( 'x' ) ), 'content IDs that A can resolve are not reported' );
+	$ck( in_array( 'ID 999997 (no match possible)', $by['sc2-blocks-un|post']['unmapped'] ?? array(), true ), 'scan reports an unmapped ID in a block' );
+	$d = Sync::apply( 1, 'push', $r['token'], $pick( $by, array( 'sc2-blocks|post', 'sc2-blocks-un|post' ) ), $r['confirm_host'] );
+	$ck( 1 === $d['created'] && false !== strpos( $d['skipped']['sc2-blocks-un|post'] ?? '', 'post_content' ), 'unmapped block ID blocks the post, naming post_content ' . wp_json_encode( $d ) );
+	list( $r, $by ) = $scan();
+	$ck( ! isset( $by['sc2-blocks|post'] ), 'remapped content compares equal afterwards (hash stable)' );
+	$d = Sync::apply( 1, 'push', $r['token'], $pick( $by, array( 'sc2-blocks-un|post' ), array( 'sc2-blocks-un|post' ) ), $r['confirm_host'] );
+	$ck( 1 === $d['created'] && array( 'post_content' ) === ( $d['cleared']['sc2-blocks-un|post'] ?? array() ), 'acknowledged: created with the block ID cleared' );
+	$p = get_page_by_path( 'sc2-blocks', OBJECT, 'post' );
+	wp_update_post( array( 'ID' => $p->ID, 'post_content' => $p->post_content . '<!-- wp:paragraph --><p>v2</p><!-- /wp:paragraph -->' ) );
+	list( , $by ) = $scan();
+	$ck( 'update' === ( $by['sc2-blocks|post']['action'] ?? '' ), 'source-only edit after a remapped sync is an update, not a conflict' );
+}
+
 if ( 'kses' === $mode ) {
 	$mk( 'SC2 Kses', 'sc2-kses', 'post', 0, 'hi<script>alert(1)</script>' );
 	list( $r, $by ) = $scan();
@@ -125,6 +158,14 @@ if ( 'old' === $mode ) {
 		$ck( false, 'a path key on a non-hierarchical type is refused' );
 	} catch ( \Exception $e ) {
 		$ck( ! get_page_by_path( 'sc2-bad', OBJECT, 'post' ), 'a path key on a non-hierarchical type is refused' );
+	}
+	// A 0.4.0 source sends no content refs (no 'cids'): content IDs stay as sent, nothing is blocked or stripped.
+	$html = '<!-- wp:image {"id":987654} --><figure class="wp-block-image"><img src="x.jpg" class="wp-image-987654"/></figure><!-- /wp:image -->';
+	Sync::op_put( array( 'v' => Sync::PROTOCOL, 'key' => 'sc2-oldsrc|post', 'item' => array( 'post' => array( 'post_type' => 'post', 'post_name' => 'sc2-oldsrc', 'post_title' => 'old source', 'post_status' => 'publish', 'post_content' => $html ), 'meta' => array(), 'idmap' => array() ) ) );
+	$old = get_page_by_path( 'sc2-oldsrc', OBJECT, 'post' );
+	$ck( $old && $html === $old->post_content, 'content from a 0.4.0 source keeps its IDs (no content refs sent)' );
+	if ( $old ) {
+		wp_delete_post( $old->ID, true );
 	}
 	try {
 		Sync::op_index( array( 'post_types' => array( 'post' ) ) );

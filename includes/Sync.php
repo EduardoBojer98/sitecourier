@@ -9,7 +9,8 @@ defined( 'ABSPATH' ) || exit;
  * the baseline of the previous sync, and only the items the administrator picks are created, updated or trashed.
  * IDs never travel as meaning: each side turns its IDs into reference keys ("post:<key>", "file:<attached file>")
  * and the destination turns them back into its own IDs. The destination is snapshotted before every apply.
- * Unsupported: comments, users, WooCommerce orders, IDs inside post content.
+ * IDs inside post content: core block attributes and wp-image-N classes (SyncRefs::BLOCK_IDS).
+ * Unsupported: comments, users, WooCommerce orders.
  */
 class Sync {
 	const PROTOCOL   = 2;
@@ -69,7 +70,7 @@ class Sync {
 	private static function matches( $key ) {
 		$type = self::type_of_key( $key );
 		$name = self::name_of_key( $key );
-		if ( '' === $name || ! in_array( $type, self::types( array( $type ) ), true ) ) {
+		if ( '' === $name || ( 'wp_block' !== $type && ! in_array( $type, self::types( array( $type ) ), true ) ) ) { // wp_block: resolvable for references only; op_put still refuses it.
 			return array();
 		}
 		$segs   = is_post_type_hierarchical( $type ) ? explode( '/', $name ) : array( $name );
@@ -108,7 +109,7 @@ class Sync {
 			if ( $p && 'attachment' === $p->post_type ) {
 				$f   = (string) get_post_meta( $p->ID, '_wp_attached_file', true );
 				$ref = '' !== $f ? 'file:' . $f : null;
-			} elseif ( $p && in_array( $p->post_status, self::STATUSES, true ) && self::types( array( $p->post_type ) ) ) {
+			} elseif ( $p && in_array( $p->post_status, self::STATUSES, true ) && ( 'wp_block' === $p->post_type || self::types( array( $p->post_type ) ) ) ) { // Reusable blocks are referenced (wp:block ref), never synced.
 				$k   = self::key( $p );
 				$ref = $k ? 'post:' . $k : null;
 			}
@@ -206,7 +207,7 @@ class Sync {
 		return $out;
 	}
 
-	/** Every ID-field value and the thumbnail, as reference keys ('?<id>' when this site has no reference for it). */
+	/** Every ID-field value, ID in the content and the thumbnail, as reference keys ('?<id>' when this site has no reference for it). */
 	private static function refs_of( \WP_Post $p, array $meta, array $spec ) {
 		$out = array();
 		foreach ( self::id_keys( $meta, $spec ) as $k ) {
@@ -216,6 +217,9 @@ class Sync {
 					$out[ $id ] = self::ref_of( $id );
 				}
 			}
+		}
+		foreach ( SyncRefs::content_ids( $p->post_content ) as $id ) {
+			$out[ $id ] = self::ref_of( $id );
 		}
 		$thumb = (int) get_post_thumbnail_id( $p );
 		if ( $thumb ) {
@@ -242,7 +246,19 @@ class Sync {
 		}
 		$thumb = (int) get_post_thumbnail_id( $p );
 		$home  = home_url();
-		$data  = array( $p->post_title, $p->post_content, $p->post_excerpt, $p->post_status, $p->menu_order, $meta, $thumb ? ( self::ref_of( $thumb ) ?? '?' . $thumb ) : '' );
+		$zero  = static function () {
+			return 0;
+		};
+		$data  = array( $p->post_title, SyncRefs::rewrite_content( $p->post_content, $zero )[0], $p->post_excerpt, $p->post_status, $p->menu_order, $meta, $thumb ? ( self::ref_of( $thumb ) ?? '?' . $thumb ) : '' );
+		$ids   = SyncRefs::content_ids( $p->post_content );
+		if ( $ids ) { // Only then: posts without IDs in their content keep their 0.4.0 hash.
+			$data[] = array_map(
+				static function ( $id ) {
+					return self::ref_of( $id ) ?? '?' . $id;
+				},
+				$ids
+			);
+		}
 		return md5( str_replace( array( $home, str_replace( '/', '\\/', $home ) ), '{home}', wp_json_encode( $data ) ) );
 	}
 
@@ -327,6 +343,7 @@ class Sync {
 				'thumb'   => $thumb ? ( self::ref_of( $thumb ) ?? '?' . $thumb ) : '', // '?<id>': has one, but no reference the destination could resolve.
 				'idmap'   => self::refs_of( $p, $meta, $spec ), // Source ID => reference key (null: none).
 				'objects' => $objects,
+				'cids'    => 1, // idmap covers IDs in the content (0.4.1); without it the destination leaves content IDs alone.
 			);
 		}
 		return $out;
@@ -402,7 +419,15 @@ class Sync {
 				$incom[ $k ] = array_map( 'strval', (array) $vals );
 			}
 		}
-		$idk = self::id_keys( $incom, $spec );
+		$idk    = self::id_keys( $incom, $spec );
+		$hit    = array();
+		$lookup = static function ( $id ) use ( $map, &$hit ) {
+			if ( isset( $map[ $id ] ) ) {
+				return $map[ $id ];
+			}
+			$hit[] = $id;
+			return null;
+		};
 		foreach ( $incom as $k => $vals ) {
 			foreach ( $vals as $v ) {
 				if ( SyncRefs::has_object( $v ) ) { // M-2: serialized objects are never stored from a peer.
@@ -411,16 +436,7 @@ class Sync {
 				}
 				if ( in_array( $k, $idk, true ) ) {
 					$hit = array();
-					$r   = SyncRefs::rewrite(
-						$v,
-						static function ( $id ) use ( $map, &$hit ) {
-							if ( isset( $map[ $id ] ) ) {
-								return $map[ $id ];
-							}
-							$hit[] = $id;
-							return null;
-						}
-					);
+					$r   = SyncRefs::rewrite( $v, $lookup );
 					if ( null === $r ) {
 						$miss[]  = $k; // Shape we cannot rewrite: treated as unmapped, value dropped if acknowledged.
 						$block[] = $k;
@@ -430,6 +446,15 @@ class Sync {
 					$v = $r[0];
 				}
 				$meta[ $k ][] = $v;
+			}
+		}
+		if ( isset( $fields['post_content'] ) && ! empty( $d['cids'] ) ) { // IDs in block attributes and wp-image-N classes (ADR-014 addendum); a 0.4.0 source sends no content refs.
+			$hit                                 = array();
+			list( $fields['post_content'], $odd ) = SyncRefs::rewrite_content( $fields['post_content'], $lookup );
+			$note( 'post_content', $hit );
+			if ( $odd ) {
+				$miss[]  = 'post_content';
+				$block[] = 'post_content';
 			}
 		}
 		$thumb_ref = is_string( $d['thumb'] ?? null ) ? $d['thumb'] : ''; // '' = no thumbnail on the source; '?<id>' = one with no reference.
@@ -823,7 +848,7 @@ class Sync {
 			'token'        => $token,
 			'confirm_host' => self::dest_host( $env_id, $direction ),
 			'warnings'     => $warnings,
-			'unsupported'  => 'Comments, users, menus, media files, WooCommerce orders and IDs inside post content are not synced. Moving a page under another parent syncs as a new page.',
+			'unsupported'  => 'Comments, users, menus, media files and WooCommerce orders are not synced; IDs inside post content are remapped only in core image, file, cover, video, audio, media-text, gallery and reusable blocks. Moving a page under another parent syncs as a new page.',
 		);
 	}
 

@@ -1,5 +1,37 @@
 # Testing
 
+## 0.4.1 (unreleased) — R-3 disk-bucketed file diff, runs of 2026-12-22
+
+Same `dev/` harness (MariaDB 10.11), run as a separate compose project (`COMPOSE_PROJECT_NAME=scr3`, an override without the host ports) from the worktree, so it did not touch the shared `dev` stack. Fresh install, `dev/seed.php` on B, B paired to A with full scopes.
+
+| Suite | Command | What it proves | Result |
+|---|---|---|---|
+| Bucket diff | `composer test` (`BucketDiffTest`) | Splitting both lists into 2, 7 or 64 buckets gives the same files to send, files to delete and counts as one bucket (the old whole-list diff); a numeric path stays a string; a missing list or a bad line is empty, not an error | **2 tests**; whole run **70 tests, 302 assertions OK** |
+| Bucketed diff, big site | `bash tests/e2e/files_bucket.sh` | 200,000 identical files on both sites (same size and mtime), 1,000 changed and 50 new theme files on B; 64 KB buckets. The push is killed after a state was saved in the middle of the diff (uploads done) and after the themes lines were written but not saved. The resumed job writes each changed file to `todo.jsonl` exactly once (1,050 lines), sends exactly 1,050 files, and leaves A with all 200,000 files and B's contents; bucket files are removed. Peak memory added by the diff: **0 MB** in buckets (below the listing peak) against **89 MB** with one bucket (the pre-R-3 behaviour) | **17/17** |
+| Regression | `files_resume.sh`, `mirror_guard.sh`, `scenarios.sh`, `pull.sh`, `rollback.sh` | Resume after a kill mid-transfer, the mirror guard and mirror deletions, all migration scenarios, pull and rollback on the new diff | **5/5**, **7/7**, **39/39**, **10/10**, **10/10** |
+
+Not run: a mid-root kill between two buckets (a 200,000-file diff finishes inside one slice, so no save lands there; the bucket-level saves use the same saved-length cut-back as the root-level one tested above), the other e2e suites, MySQL 8.4, a real million-file site.
+
+## 0.4.1 (unreleased) — content IDs (ADR-014 addendum), runs of 2026-12-22
+
+A separate copy of the `dev/` harness (MariaDB 10.11, compose project `sc-content`, no host ports, mounting this branch), fresh install, B paired to A with all scopes, both sites seeded.
+
+| Suite | Command | What it proves | Result |
+|---|---|---|---|
+| Content IDs | `composer test` (`SyncRefsTest`) | Block attribute IDs and `wp-image-N` classes are read in order and rewritten; unmatched ones are removed (attribute, list item, class); string IDs stay strings; `{}` stays an object and core's `\u003c` escaping is kept; other namespaces, other blocks and plain text are untouched; content with nothing to change is byte-identical; undecodable attributes are ignored like `parse_blocks()` does; unexpected shapes are counted and removed; zeroed source and destination content are equal | **10 tests** (suite: 73 tests, 309 assertions OK) |
+| Sync v2 | `bash tests/e2e/sync_v2.sh` | All earlier checks, plus: A holds the same files and reusable block under other IDs; image, gallery, file, cover, media-text and reusable-block IDs and the `wp-image` class arrive as A's IDs, and `parse_blocks()` on A reads them; an ID in plain text is untouched; an unmapped block ID is reported in the scan, blocks the post as `post_content`, and on acknowledgement the attribute and class are removed; the remapped post compares equal on the next scan; a later source-only edit is an update, not a conflict | **50/50** |
+| Sync, sync safety | `bash tests/e2e/sync.sh`, `bash tests/e2e/sync_safety.sh` | Unchanged behaviour (byte-for-byte content with `\u003c` in block attributes included) | **12/12**, **7/7** |
+
+### 0.4.1 merged on `develop` — full regression, 2026-12-22
+
+Security: `security-scan` no findings (gitleaks, osv-scanner, semgrep); `/security-review` of the 0.4.1 code diff found nothing (content rewrite runs before kses and `wp_slash`, bucket file names are local indexes only).
+
+Both changes merged, on the shared `dev/` harness (MariaDB 10.11): `composer test` **75 tests, 320 assertions OK**; pull 10/10, rollback 10/10, resume 5/5, security 36/36, sync 12/12, sync_safety 7/7, sync_v2 **51/51** (adds: content from a 0.4.0 source, without the `cids` flag, keeps its IDs and is not blocked), swap_crash 7/7, files_resume 5/5, mirror_guard 7/7, scenarios 39/39, hygiene 13/13, archive_crypto 25/25, leaveout 20/20, chunked_import 31/31, replace 28/28, isolation 28/28, storage 7/7, restore_crash 11/11, adopt_crash 5/5, archive_resume 3/3, gencols 21/21, partial_page 6/6, review_fixes 8/8, files_bucket 17/17, `audit.php` 0 fails, `node --check` clean.
+
+files_resume first failed once in the full run ("crash came mid-transfer": 20003 of 20000). Its crash driver fires on the first save after files were sent, and a 5 s slice was long enough to send every file in one unit. The driver now uses a 1 s slice (`sitecourier_time_budget`); three runs crashed at 3600 of 20000 and passed 5/5.
+
+Not run for 0.4.1: MySQL 8.4, a real million-file site, third-party blocks.
+
 ## 0.4.0 — runs of 2026-12-22 (branch `feature/0.4.0-sync`)
 
 Same `dev/` harness (MariaDB 10.11), plus a throwaway copy of it on MySQL 8.4.13 (the official `mysql:8.4` image, same sites, separate volumes). Covers the sync rework, the reliability and generated-column work, the performance changes and the admin UI.
@@ -184,7 +216,7 @@ All results below come from real runs on 2026-12-03, after the security fixes in
 dev/setup.sh                       # start both sites
 dev/wp b eval-file /var/www/html/wp-content/plugins/sitecourier/dev/seed.php
 # pair B to A with full scopes (environment #1 on B), then:
-for t in pull rollback resume security sync sync_safety sync_v2 swap_crash files_resume mirror_guard scenarios hygiene archive_crypto leaveout chunked_import replace isolation storage restore_crash adopt_crash archive_resume gencols partial_page review_fixes; do tests/e2e/$t.sh; done
+for t in pull rollback resume security sync sync_safety sync_v2 swap_crash files_resume mirror_guard scenarios hygiene archive_crypto leaveout chunked_import replace isolation storage restore_crash adopt_crash archive_resume gencols partial_page review_fixes files_bucket; do tests/e2e/$t.sh; done
 (cd tests/e2e/ui && npm ci && npx playwright test)
 ```
 The other suites need their own setup; the commands are in the tables above. `composer test` also runs in CI on every push to `develop` and `main`.
