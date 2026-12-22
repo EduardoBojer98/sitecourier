@@ -64,7 +64,7 @@ You can change text across this site's database without migrating, for example a
 
 You can group environments by client and project, compare two sites side by side, and save migrations as profiles that run on a schedule. History, an audit log, email notifications and developer hooks are included.
 
-Content sync copies posts, pages and custom post types between sites, byte for byte, detects changes and conflicts, and moves deletions to the Trash.
+Content sync copies posts, pages and custom post types between sites, byte for byte, detects changes and conflicts, and moves deletions to the Trash. Child pages are matched by their full path. Parent pages, featured images, ACF relation and media fields, and custom fields you list with the `sitecourier_sync_id_meta` filter are remapped to the right posts on the destination. A reference with no match there is shown before anything changes. Every apply first backs up the posts it changes, and you can restore that backup from Backups.
 
 The interface has a guided Beginner mode and an Advanced mode with every option; both use the same engine.
 
@@ -174,7 +174,7 @@ To report a vulnerability, follow [`SECURITY.md`](SECURITY.md).
 - Multisite is not supported.
 - Only tables with the site's prefix migrate, and generated columns are not supported.
 - WooCommerce and other plugin data move with their tables, so they are replaced, not merged.
-- Content sync covers posts, pages and custom post types. It does not sync comments, users, menus, orders or media files, and it does not remap IDs inside custom fields or parent pages (planned for 0.4.0). It reads at most 5000 posts of the chosen types per side; beyond that it proposes no deletions and shows a warning.
+- Content sync covers posts, pages and custom post types. It does not sync comments, users, menus, orders or media files, and it does not remap IDs inside post content (such as block attributes) or in custom fields outside the allow-list and ACF. Custom fields holding PHP objects are not copied. Moving a page under another parent syncs as a new page. Both sites need 0.4.0 or later. It reads at most 5000 posts of the chosen types per side; beyond that it proposes no deletions and shows a warning.
 - Files are compared by size and modification time.
 - A file larger than the chunk size is sent one piece at a time.
 - Find and replace leaves a match alone when a letter, digit, `_` or `-` follows it, so `old.com` does not change `old.company`. Non-InnoDB tables get a warning, because their changes cannot be rolled back as one unit if a job is interrupted.
@@ -188,7 +188,7 @@ To report a vulnerability, follow [`SECURITY.md`](SECURITY.md).
 composer install && composer test    # unit tests
 dev/setup.sh                         # two WordPress sites in Docker with one-way networking
 dev/wp b eval-file /var/www/html/wp-content/plugins/sitecourier/dev/seed.php
-for t in pull rollback resume security sync sync_safety swap_crash files_resume mirror_guard scenarios hygiene archive_crypto leaveout chunked_import replace isolation storage; do bash tests/e2e/$t.sh; done
+for t in pull rollback resume security sync sync_safety sync_v2 swap_crash files_resume mirror_guard scenarios hygiene archive_crypto leaveout chunked_import replace isolation storage; do bash tests/e2e/$t.sh; done
 cd tests/e2e/ui && npm install && npx playwright install chromium && npx playwright test   # browser smoke test
 ```
 

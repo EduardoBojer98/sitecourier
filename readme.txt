@@ -4,7 +4,7 @@ Tags: migration, backup, staging, clone, wp-cli
 Requires at least: 6.2
 Tested up to: 7.2
 Requires PHP: 7.4
-Stable tag: 0.3.4
+Stable tag: 0.4.0
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -179,6 +179,14 @@ Yes: `wp sitecourier` runs migrations, find and replace and more.
 
 == Changelog ==
 
+= 0.4.0 =
+* Content sync rework. Child pages are matched by their full path, so two pages called "team" under different parents no longer overwrite each other. Posts that share an address are shown and left alone.
+* Content sync now remaps IDs: parent pages, featured images, ACF post, relationship, image, file and gallery fields, and custom fields added with the `sitecourier_sync_id_meta` filter point to the right posts on the destination.
+* References with no match on the destination are shown in the scan; such a post is only synced when you tick it, and those references are then cleared instead of pointing at a wrong post.
+* Every sync apply first saves a backup of the posts it changes on the destination. Restore it from Backups like any other.
+* Custom fields holding PHP objects are not synced, and content is filtered when the destination sets `DISALLOW_UNFILTERED_HTML`.
+* Content sync needs SiteCourier 0.4.0 on both sites. The first scan after updating treats every post as never synced.
+
 = 0.3.4 =
 * Fix: content sync removed every backslash from synced posts, which broke block attributes such as `\u003c` and Windows paths. Synced content now arrives byte for byte.
 * Fix: if the server stopped right after swapping the database tables, the site could lose its SiteCourier keys and with them every connection. The keys now travel inside the swap itself, and a retried swap finishes instead of failing.
@@ -227,6 +235,9 @@ Yes: `wp sitecourier` runs migrations, find and replace and more.
 * First pre-release: pairing, push, pull and clone, atomic table swap, verified backups and rollback, dry run, profiles and schedules, content sync, WP-CLI.
 
 == Upgrade Notice ==
+
+= 0.4.0 =
+Content sync matches child pages by path, remaps IDs and backs up before every apply. Update both connected sites: sync between 0.4.0 and older versions is refused.
 
 = 0.3.4 =
 Data-safety fixes: content sync no longer strips backslashes, interrupted migrations no longer lose files or connection keys, and mirror mode refuses deletions from an incomplete file list. Update both connected sites.

@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.4.0 — unreleased
+Content sync rework and ID remapping (ADR-014). No database schema change. Sync protocol v2: both sites need 0.4.0.
+- Sync keys (S-1/M-4): hierarchical types are keyed by full path (`about/team|page`) through an own ancestor walk (no `get_page_uri` filter). A key held by two posts is reported as `ambiguous` and never acted on. `sync_put` refuses a slug that `sanitize_title()` would change and a key that does not match the post. Child pages are applied after their parents; a child whose parent is neither on the destination nor in the apply is skipped with a message.
+- ID remapping: IDs travel as reference keys (`post:<key>`, `file:<_wp_attached_file>`), resolved by the destination. Covered: `post_parent`, the featured image, meta keys from the `sitecourier_sync_id_meta` filter (default `_product_image_gallery`) and ACF post_object, relationship, page_link, image, file and gallery fields, using the **destination's** ACF definitions. Values: an integer, a comma list or a flat serialized list (`SyncRefs`, no `unserialize()`). References to posts created in the same apply are fixed in a second pass. Hashes use reference keys, so remapped posts compare equal.
+- Unmapped references: listed per post in the scan; the post is skipped unless the admin ticks it (`ack`), and then the unmapped values are cleared. Before, a missing featured image silently removed the destination's thumbnail.
+- Backup (S-3): before the first change, the destination writes a snapshot of every touched post (fields, raw meta, terms, or "absent") to `backup/<key>/sync.json` and records a backup of kind `sync`, visible to the connection that made it. Restoring saves the current state as a new snapshot, then puts the old posts back and moves posts the sync created to Trash. Each `sync_put` runs in a transaction.
+- Security (M-2): meta values holding serialized objects (`O:`/`C:`, also double-serialized) are never stored from a peer and are listed in the scan and the result. With `DISALLOW_UNFILTERED_HTML`, synced content is filtered by kses.
+- Compatibility: sync ops require `v: 2` and the `sync2` feature on both sides; a 0.3.x peer or driver gets "update to 0.4.0". The baseline moved to `sitecourier_sync2_<env>_<dir>`. A post written by an apply is recorded in the baseline even when the destination filtered or cleared part of it, so it is not proposed again.
+- Admin UI: ambiguous and blocked posts cannot be ticked; posts with unmapped references start unticked with an explanation; the result shows the backup number, skipped posts, cleared references and fields not copied.
+- Tests: `tests/unit/SyncRefsTest.php`, `tests/e2e/sync_v2.sh` (26 checks).
+
 ## 0.3.4 — unreleased
 Data-safety fixes from the improvement audit (`docs/IMPROVEMENT_AUDIT.md`). No database schema change.
 - Fix (sync, Critical): `Sync::op_put` passed unslashed fields to `wp_insert_post()`/`wp_update_post()`, which unslash their input, so every backslash was lost (`{"a":"\u003cb"}` became `{"a":"u003cb"}`). Fields are now `wp_slash()`ed. Test: `tests/e2e/sync_safety.sh` (failed on 0.3.3).

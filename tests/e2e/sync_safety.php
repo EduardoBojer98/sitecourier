@@ -21,9 +21,9 @@ if ( 'slash' === $mode ) { // A post whose content has backslashes must arrive b
 }
 
 if ( 'cap' === $mode || 'nocap' === $mode ) { // A truncated source list must not produce delete proposals.
-	$base                  = (array) get_option( 'sitecourier_sync_1_push', array() );
+	$base                  = (array) get_option( 'sitecourier_sync2_1_push', array() );
 	$base['sc-ghost|post'] = array( 'x', 'y' );
-	update_option( 'sitecourier_sync_1_push', $base, false );
+	update_option( 'sitecourier_sync2_1_push', $base, false );
 	if ( 'cap' === $mode ) {
 		$now = current_time( 'mysql', true );
 		for ( $i = 0; $i < Sync::INDEX_CAP; $i += 500 ) {
@@ -46,5 +46,5 @@ if ( 'cap' === $mode || 'nocap' === $mode ) { // A truncated source list must no
 		echo ( empty( $r['warnings'] ) ? 'PASS' : 'FAIL' ) . "  control: no warning for a complete list\n";
 	}
 	unset( $base['sc-ghost|post'] );
-	update_option( 'sitecourier_sync_1_push', $base, false );
+	update_option( 'sitecourier_sync2_1_push', $base, false );
 }

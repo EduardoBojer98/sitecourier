@@ -412,20 +412,33 @@
 			const warns = (scan.warnings || []).map((w) => notice(w, 'warn'));
 			if (!scan.items.length) { mount(out, ...warns, empty(__('Everything is already in sync.', 'sitecourier'))); return; }
 			const rows = scan.items.map((it) => {
-				const on = it.action === 'create' || it.action === 'update';
-				choose.set(it.key, { on, resolve: 'use_source' });
-				const cb = h('input', { type: 'checkbox', checked: on, 'aria-label': sprintf(/* translators: %s: post title */ __('Include %s', 'sitecourier'), it.title), onchange: (ev) => { choose.get(it.key).on = ev.target.checked; } });
+				const un = it.unmapped || [];
+				const stuck = it.action === 'ambiguous' || !!it.blocked;
+				const on = !stuck && !un.length && (it.action === 'create' || it.action === 'update');
+				choose.set(it.key, { on, resolve: 'use_source', ack: un.length > 0 });
+				const cb = h('input', { type: 'checkbox', checked: on, disabled: stuck, 'aria-label': sprintf(/* translators: %s: post title */ __('Include %s', 'sitecourier'), it.title), onchange: (ev) => { choose.get(it.key).on = ev.target.checked; } });
+				const notes = [
+					stuck ? h('div', { class: 'sf-muted' }, it.blocked || it.reason) : null,
+					un.length ? h('div', { class: 'sf-muted' }, sprintf(/* translators: %s: list of fields or posts */ __('Needs attention: no match on the destination for %s. Including it clears these references.', 'sitecourier'), un.join(', '))) : null,
+					(it.objects || []).length ? h('div', { class: 'sf-muted' }, sprintf(/* translators: %s: list of custom field names */ __('Not copied (contain PHP objects): %s', 'sitecourier'), it.objects.join(', '))) : null,
+				];
 				const res = it.action === 'conflict' ? select([['use_source', __('Use source', 'sitecourier')], ['keep', __('Keep destination', 'sitecourier')]], 'use_source', (ev) => { const c = choose.get(it.key); c.resolve = ev.target.value; if (c.resolve === 'keep') { c.on = false; cb.checked = false; } }, __('Conflict choice', 'sitecourier')) : null;
-				return tr(cb, it.title || it.key, it.post_type, badge(it.action, it.action === 'conflict' ? 'danger' : it.action === 'delete' ? 'warn' : 'info'), when(it.source_modified), when(it.dest_modified), res);
+				return tr(cb, h('div', null, it.title || it.key, ...notes), it.post_type, badge(it.action, it.action === 'conflict' || it.action === 'ambiguous' ? 'danger' : it.action === 'delete' ? 'warn' : 'info'), when(it.source_modified), when(it.dest_modified), res);
 			});
 			const confirmIn = h('input', { class: 'sf-input', type: 'text', autocomplete: 'off', spellcheck: 'false', placeholder: scan.confirm_host });
 			mount(out, ...warns, table([__('Include', 'sitecourier'), __('Title', 'sitecourier'), __('Type', 'sitecourier'), __('Change', 'sitecourier'), __('Source modified', 'sitecourier'), __('Destination modified', 'sitecourier'), __('If conflict', 'sitecourier')], rows),
 				field(sprintf(/* translators: %s: domain name the user must type */ __('Type %s to confirm (destination posts are overwritten or moved to Trash)', 'sitecourier'), scan.confirm_host), confirmIn),
 				h('div', { class: 'sf-actions' }, btn(__('Apply selected changes', 'sitecourier'), { kind: 'primary', attrs: { onclick: onclickRun(async () => {
-					const items = scan.items.filter((it) => choose.get(it.key).on).map((it) => ({ key: it.key, action: it.action === 'conflict' ? 'update' : it.action }));
+					const items = scan.items.filter((it) => choose.get(it.key).on).map((it) => ({ key: it.key, action: it.action === 'conflict' ? 'update' : it.action, ack: choose.get(it.key).ack }));
 					if (!items.length) { throw new Error(__('Nothing selected.', 'sitecourier')); }
-					const r = await api('POST', '/sync/' + e.id + '/apply', { direction: dir.value, token: scan.token, items, confirm: confirmIn.value });
-					toast(sprintf(/* translators: %d: number of items */ _n('Sync applied (%d item).', 'Sync applied (%d items).', items.length, 'sitecourier'), items.length), 'success'); mount(out, kv(Object.keys(r || {}).filter((k) => typeof r[k] !== 'object').map((k) => [label(k), r[k]])));
+					const r = await api('POST', '/sync/' + e.id + '/apply', { direction: dir.value, token: scan.token, items, confirm: confirmIn.value }) || {};
+					const lines = (o, fmt) => Object.keys(o || {}).map((k) => h('li', null, k + ': ' + fmt(o[k])));
+					const join = (v) => (Array.isArray(v) ? v.join(', ') : String(v));
+					toast(sprintf(/* translators: %d: number of items */ _n('Sync applied (%d item).', 'Sync applied (%d items).', items.length, 'sitecourier'), items.length), 'success');
+					mount(out, kv([[__('Created', 'sitecourier'), r.created], [__('Updated', 'sitecourier'), r.updated], [__('Moved to Trash', 'sitecourier'), r.trashed], [__('Backup on the destination', 'sitecourier'), r.backup ? '#' + r.backup : '-']]),
+						Object.keys(r.skipped || {}).length ? h('div', null, notice(__('Skipped:', 'sitecourier'), 'warn'), h('ul', null, ...lines(r.skipped, join))) : null,
+						Object.keys(r.cleared || {}).length ? h('div', null, notice(__('References cleared (no match on the destination):', 'sitecourier'), 'warn'), h('ul', null, ...lines(r.cleared, join))) : null,
+						Object.keys(r.objects || {}).length ? h('div', null, notice(__('Custom fields not copied (contain PHP objects):', 'sitecourier'), 'warn'), h('ul', null, ...lines(r.objects, join))) : null);
 				}) } })));
 		}
 		return card(__('Content sync', 'sitecourier'), h('p', { class: 'sf-muted' }, __('Compare posts and pages, then choose what to copy. Needs the sync feature on both sites.', 'sitecourier')), field(__('Direction', 'sitecourier'), dir),

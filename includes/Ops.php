@@ -29,6 +29,9 @@ class Ops {
 		'sync_get'         => 'db:read',
 		'sync_put'         => 'db:write',
 		'sync_trash'       => 'db:write',
+		'sync_fields'      => 'db:read',
+		'sync_resolve'     => 'db:read',
+		'sync_snapshot'    => 'db:write',
 		'backups'          => 'backup',
 		'backup_restore'   => 'backup',
 	);
@@ -74,7 +77,7 @@ class Ops {
 		$orders = Db::table_exists( $wpdb->prefix . 'wc_orders' ) ? (int) $wpdb->get_var( $wpdb->prepare( 'SELECT COUNT(*) FROM %i', $wpdb->prefix . 'wc_orders' ) ) : (int) $wpdb->get_var( $wpdb->prepare( "SELECT COUNT(*) FROM %i WHERE post_type = 'shop_order'", $wpdb->posts ) );
 		return array(
 			'protocol'     => SITECOURIER_PROTOCOL,
-			'features'     => array_values( array_filter( array( 'batch', function_exists( 'gzdecode' ) ? 'gzip' : '', 'leaveout' ) ) ),
+			'features'     => array_values( array_filter( array( 'batch', function_exists( 'gzdecode' ) ? 'gzip' : '', 'leaveout', 'sync2' ) ) ),
 			'version'      => SITECOURIER_VERSION,
 			'env_id'       => get_option( 'sitecourier_env_id' ),
 			'name'         => get_bloginfo( 'name' ),
@@ -301,6 +304,19 @@ class Ops {
 
 	public static function op_sync_trash( array $a ) {
 		return Sync::op_trash( $a );
+	}
+
+	public static function op_sync_fields( array $a ) {
+		return Sync::op_fields( $a );
+	}
+
+	public static function op_sync_resolve( array $a ) {
+		return Sync::op_resolve( $a );
+	}
+
+	/** The snapshot is recorded for the connection that asked, so that site can list and restore it (see mine()). */
+	public static function op_sync_snapshot( array $a, $env = null ) {
+		return Sync::op_snapshot( $a, $env ? (int) $env['id'] : null );
 	}
 
 	/** A peer sees only the backups its own pushes made here; a local caller ($env null) sees all. */

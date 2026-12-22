@@ -53,7 +53,7 @@ Tunnels (cloudflared, ngrok, Tailscale) work too because the peer just sees an H
 | Updater | `Updater.php` | GitHub zip only: update notices from GitHub releases. Removed from the wordpress.org build |
 | Jobs | `Jobs.php` | persistent job state machine, locking, steps, pause/resume/cancel |
 | Profiles, history, audit log | `Profiles.php`, `Log.php` | saved configs, history & audit trail |
-| Sync | `Sync.php` | posts/pages content sync with conflict detection |
+| Sync | `Sync.php`, `SyncRefs.php` | posts/pages content sync with conflict detection; path keys, ID remapping by reference keys, snapshot backup before apply (ADR-014) |
 | Admin UI | `Admin.php`, `AdminApi.php`, `assets/` | menu page, admin REST API, vanilla-JS app |
 | CLI | `Cli.php` | `wp sitecourier …` |
 
@@ -121,12 +121,23 @@ Stages (persisted in `jobs.stage`): `pending → preparing → exporting/transfe
 
 `Replacer` walks PHP-serialized strings with its own tokenizer (no `unserialize()`, so no object injection), replaces inside string tokens, and recomputes `s:N:` byte lengths; nested and double-serialized values are handled recursively. JSON-escaped (`https:\/\/`) and URL-encoded variants are replaced as separate literal pairs. Rules apply longest-first; dry runs report counts per table/column.
 
+### Content sync (ADR-013, ADR-014)
+
+The driver asks the destination for its ID spec (`sync_fields`: the `sitecourier_sync_id_meta` allow-list plus ACF field keys of post or file types). It then indexes both sides with that spec. Each post's hash uses reference keys (`post:<path|type>`, `file:<attached file>`) in place of IDs, so the two sides are comparable. The scan compares both indexes with the baseline `sitecourier_sync2_<env>_<dir>`. It marks `ambiguous` keys, posts whose parent is missing, unmapped references (checked with `sync_resolve`) and meta holding objects. Apply runs in this order:
+1. `sync_snapshot` writes `backup/<key>/sync.json` on the destination (backup kind `sync`).
+2. Puts run parents first. Each put is one transaction on the destination, which turns reference keys into its own IDs with its own spec.
+3. A second pass fixes references to posts created in the same apply.
+4. Trashes run.
+5. The baseline is rebuilt.
+
+Every sync op requires `v: 2`. `Backups::restore` sends a backup with a `sync.json` to `Sync::restore_snapshot`.
+
 ## 8. Admin UI
 
 Top-level menu *SiteCourier* (capability-checked). One vanilla-JS app (no build step) with views: Dashboard, Connect, Environments, Migrate (Beginner wizard / Advanced), Jobs (live progress), Backups, Profiles, History/Audit, Settings, Diagnostics. Talks only to `sitecourier/v1/admin/*` (cookie + `wp_rest` nonce + capability). See `DESIGN_SYSTEM.md`.
 
 ## 9. Extensibility
 
-Filters: `sitecourier_capability`, `sitecourier_excluded_tables`, `sitecourier_replacements`, `sitecourier_job_params`, `sitecourier_time_budget`, `sitecourier_allow_self_approval`, `sitecourier_storage_base`.
+Filters: `sitecourier_capability`, `sitecourier_excluded_tables`, `sitecourier_replacements`, `sitecourier_job_params`, `sitecourier_time_budget`, `sitecourier_allow_self_approval`, `sitecourier_storage_base`, `sitecourier_sync_id_meta` (meta keys holding post IDs, read on the sync destination).
 Actions: `sitecourier_job_started`, `sitecourier_job_completed`, `sitecourier_job_failed`, `sitecourier_after_swap`.
 WP-CLI: `wp sitecourier …` (see README).

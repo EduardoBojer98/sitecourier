@@ -93,6 +93,17 @@ class Backups {
 		if ( ! $b || ! in_array( $b['status'], array( 'available', 'restoring' ), true ) ) {
 			throw new \RuntimeException( esc_html__( 'Backup not available.', 'sitecourier' ) );
 		}
+		if ( 'available' === $b['status'] && Sync::has_snapshot( $b['job_key'] ) ) { // Content-sync backup: posts are put back, the current ones saved first.
+			$res = Sync::restore_snapshot( $b['job_key'] );
+			self::record( $res['key'], 'pre-restore', sprintf( 'Before restoring backup #%d', $id ), null, true, $b['env_id'] );
+			if ( $res['failed'] ) { // Stays "available": the admin can retry; the pre-restore backup holds the state before this attempt.
+				Log::add( 'error', 'backup_restore_failed', sprintf( 'Backup #%d (content sync) restored only in part; not restored: %s.', $id, implode( ', ', $res['failed'] ) ) );
+				throw new \RuntimeException( esc_html( sprintf( /* translators: %s: list of post addresses */ __( 'Some posts could not be restored: %s. The other posts were restored, and the state before this attempt was saved as a new backup.', 'sitecourier' ), implode( ', ', $res['failed'] ) ) ) );
+			}
+			$wpdb->update( self::t(), array( 'status' => 'restored' ), array( 'id' => $id ) );
+			Log::add( 'info', 'backup_restored', sprintf( 'Backup #%d (content sync) restored.', $id ) );
+			return array( 'done' => true );
+		}
 		$new = $b['files']['restore_key'] ?? null;
 		if ( 'available' === $b['status'] ) {
 			$new                       = strtolower( wp_generate_password( 6, false ) );

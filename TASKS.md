@@ -71,7 +71,16 @@ Status keys: `[x]` done + tested · `[~]` in progress · `[ ]` open. A box is ti
 - [x] 0.3.4 data-safety patch: sync slashing, swap crash window, file resume, mirror guard, sync 5000 cap, offsite SSRF, admin.js fallback, CI pins (tests in TESTING.md)
 - [ ] 0.3.4 release: merge `develop` → `main` (needs owner approval)
 - [ ] Branch protection via `gh` (approved in principle; confirm before the call)
-- [ ] 0.4.0 sync rework + ID remapping (path keys, sync backup, kses/meta hardening, ACF, `sitecourier_sync_id_meta`)
+- [ ] 0.4.0 sync rework + ID remapping (ADR-014), on `feature/0.4.0-sync`:
+  - [x] `SyncRefs` value codec (int, comma list, flat serialized list) + unit tests
+  - [x] path keys, ambiguity and slug checks; protocol `v: 2` / `sync2` gate
+  - [x] reference keys in index/get/put; destination ID spec (allow-list + ACF); normalised hash
+  - [x] snapshot backup before apply, restore via Backups (kind `sync`)
+  - [x] M-2: object meta refused, kses under `DISALLOW_UNFILTERED_HTML`
+  - [x] scan: ambiguous / unmapped / objects; apply: acknowledgement, second pass; admin UI
+  - [x] e2e on dev sites (`sync_v2.sh` 32/32); independent review approved after fixes
+  - [ ] still open: test against a real ACF install; browser check of the new scan notes; IDs inside post content (blocks) not remapped
+  - [ ] release 0.4.0 after 0.3.4 is merged (merge `develop` into this branch, then PR)
 - [ ] 0.4.1 generated columns (LIKE + exact column match, MySQL 8 in the harness)
 - [ ] 0.5.0 redesign (`docs/REDESIGN_PLAN.md`)
 - [ ] Multisite feasibility report

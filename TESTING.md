@@ -1,5 +1,20 @@
 # Testing
 
+## 0.4.0 — runs of 2026-12-22 (branch `feature/0.4.0-sync`)
+
+Same `dev/` harness. Content sync only; migrations are unchanged.
+
+| Suite | Command | What it proves | Result |
+|---|---|---|---|
+| ID codec | `composer test` (`SyncRefsTest`) | Integers, comma lists and flat serialized lists are read and rewritten with correct `s:N:` lengths (the result unserializes in the test); other shapes are unsupported; objects, enums and custom-serialized payloads are detected, also double-serialized | **5 tests** |
+| Sync v2 | `bash tests/e2e/sync_v2.sh` | Two child pages called "team" under different parents get their own keys and content. A key held twice on the destination is ambiguous and left alone. An allow-listed ID field and a serialized ID list are remapped to A's IDs, also when the target is created in the same apply (second pass). An unmapped reference is reported, blocks the post, and is cleared after acknowledgement. A child whose parent is not synced is skipped. Object meta is not stored and is reported. Remapped posts compare equal afterwards. Each apply makes a `sync` backup on A; restoring it puts the old content back and moves posts the sync created to Trash. kses runs under `DISALLOW_UNFILTERED_HTML`. A 0.3.x-style call and a path key on a non-hierarchical type are refused. A post pointing at a target that gets skipped is written once with the reference cleared. Parent and child deleted together both reach Trash | **32/32** (run twice in a row) |
+| Pull direction | inline on B | A post pulled from A arrives with B's URLs; B records a `sync` backup | pass |
+| Regression | `composer test`, `sync.sh`, `sync_safety.sh`, `rollback.sh`, `pull.sh`, `security.sh`, `audit.php` | Existing behaviour after the rework | **66 tests OK**, **12/12**, **7/7**, **10/10**, **10/10**, **36/36**, all PASS |
+
+Review: an independent reviewer requested changes (five should-fix items: the second-pass baseline, the trash and restore order, a partial restore reported as done, the key check on non-hierarchical types, and an open transaction on exceptions). All five were fixed with new e2e cases, and a second review approved.
+
+Not run: a real ACF install (the ACF path reads `acf_get_field_groups()` / `acf_get_fields()`; the allow-list path is covered), the browser UI for the new scan notes, MySQL 8.
+
 ## 0.3.4 — runs of 2026-12-21/22
 
 Run on the final 0.3.4 code unless noted. Harness: same `dev/` stack (WordPress 7.2, PHP 8.1, MariaDB 10.11). Each new suite was also run against the 0.3.3 code first and failed there, except `swap_crash` (the red run would wipe site A's keys and break the harness pairing, so it was skipped deliberately).
