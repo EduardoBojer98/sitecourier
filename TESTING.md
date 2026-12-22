@@ -22,6 +22,14 @@ A separate copy of the `dev/` harness (MariaDB 10.11, compose project `sc-conten
 | Sync v2 | `bash tests/e2e/sync_v2.sh` | All earlier checks, plus: A holds the same files and reusable block under other IDs; image, gallery, file, cover, media-text and reusable-block IDs and the `wp-image` class arrive as A's IDs, and `parse_blocks()` on A reads them; an ID in plain text is untouched; an unmapped block ID is reported in the scan, blocks the post as `post_content`, and on acknowledgement the attribute and class are removed; the remapped post compares equal on the next scan; a later source-only edit is an update, not a conflict | **50/50** |
 | Sync, sync safety | `bash tests/e2e/sync.sh`, `bash tests/e2e/sync_safety.sh` | Unchanged behaviour (byte-for-byte content with `\u003c` in block attributes included) | **12/12**, **7/7** |
 
+### 0.4.1 merged on `develop` — full regression, 2026-12-22
+
+Both changes merged, on the shared `dev/` harness (MariaDB 10.11): `composer test` **75 tests, 320 assertions OK**; pull 10/10, rollback 10/10, resume 5/5, security 36/36, sync 12/12, sync_safety 7/7, sync_v2 **51/51** (adds: content from a 0.4.0 source, without the `cids` flag, keeps its IDs and is not blocked), swap_crash 7/7, files_resume 5/5, mirror_guard 7/7, scenarios 39/39, hygiene 13/13, archive_crypto 25/25, leaveout 20/20, chunked_import 31/31, replace 28/28, isolation 28/28, storage 7/7, restore_crash 11/11, adopt_crash 5/5, archive_resume 3/3, gencols 21/21, partial_page 6/6, review_fixes 8/8, files_bucket 17/17, `audit.php` 0 fails, `node --check` clean.
+
+files_resume first failed once in the full run ("crash came mid-transfer": 20003 of 20000). Its crash driver fires on the first save after files were sent, and a 5 s slice was long enough to send every file in one unit. The driver now uses a 1 s slice (`sitecourier_time_budget`); three runs crashed at 3600 of 20000 and passed 5/5.
+
+Not run for 0.4.1: MySQL 8.4, a real million-file site, third-party blocks.
+
 ## 0.4.0 — runs of 2026-12-22 (branch `feature/0.4.0-sync`)
 
 Same `dev/` harness (MariaDB 10.11), plus a throwaway copy of it on MySQL 8.4.13 (the official `mysql:8.4` image, same sites, separate volumes). Covers the sync rework, the reliability and generated-column work, the performance changes and the admin UI.

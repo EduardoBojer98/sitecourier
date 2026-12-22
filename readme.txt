@@ -4,7 +4,7 @@ Tags: migration, backup, staging, clone, wp-cli
 Requires at least: 6.2
 Tested up to: 7.2
 Requires PHP: 7.4
-Stable tag: 0.4.0
+Stable tag: 0.4.1
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -179,6 +179,10 @@ Yes: `wp sitecourier` runs migrations, find and replace and more.
 
 == Changelog ==
 
+= 0.4.1 =
+* Content sync remaps IDs inside post content: core image, file, cover, video, audio, media-text and gallery blocks, reusable-block references and `wp-image-N` classes. Unmapped IDs are shown and block the post until you acknowledge them. Content from a 0.4.0 site keeps its IDs as before.
+* Very large sites: the file comparison now works through small pieces on disk instead of holding the whole file list in memory, and resumes after a crash.
+
 = 0.4.0 =
 * Content sync rework. Child pages are matched by their full path, so two pages called "team" under different parents no longer overwrite each other. Posts that share an address are shown and left alone.
 * Content sync now remaps IDs: parent pages, featured images, ACF post, relationship, image, file and gallery fields, and custom fields added with the `sitecourier_sync_id_meta` filter point to the right posts on the destination.
@@ -240,6 +244,9 @@ Yes: `wp sitecourier` runs migrations, find and replace and more.
 * First pre-release: pairing, push, pull and clone, atomic table swap, verified backups and rollback, dry run, profiles and schedules, content sync, WP-CLI.
 
 == Upgrade Notice ==
+
+= 0.4.1 =
+Content sync remaps image and block IDs inside post content; very large sites compare files without running out of memory. Update both sites to get content ID remapping.
 
 = 0.4.0 =
 Content sync remaps IDs and backs up before every apply; generated columns migrate; safer crash recovery; refreshed admin screens. Update both connected sites: sync and generated-column migrations between 0.4.0 and older versions are refused.
