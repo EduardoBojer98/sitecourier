@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.4.1 — unreleased
+- R-3: the file diff no longer holds the destination's whole file list in memory (about 400 MB for a million files, which made very large sites crash-loop). Both lists are split into up to 256 hash buckets on disk (about 2 MB each, filter `sitecourier_diff_bucket_bytes`) and compared one bucket pair at a time. The diff resumes across slices and after a crash: the transfer and delete lists are cut back to their saved lengths, so no file is lost or listed twice. Files are now sent in bucket order instead of listing order. Tests: `tests/unit/BucketDiffTest.php`, `tests/e2e/files_bucket.sh`.
+
 ## 0.4.0 — 2026-12-22
 Content sync rework and ID remapping (ADR-014), migration reliability, tables with generated columns (ADR-015), faster large migrations and a refined admin UI. Database schema version 3 (one new column on the jobs table, added on upgrade). Sync protocol v2 and generated-column migrations need 0.4.0 on both sites.
 - Sync keys (S-1/M-4): hierarchical types are keyed by full path (`about/team|page`) through an own ancestor walk (no `get_page_uri` filter). A key held by two posts is reported as `ambiguous` and never acted on. `sync_put` refuses a slug that `sanitize_title()` would change and a key that does not match the post. Child pages are applied after their parents; a child whose parent is neither on the destination nor in the apply is skipped with a message.

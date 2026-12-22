@@ -87,7 +87,8 @@ Status keys: `[x]` done + tested · `[~]` in progress · `[ ]` open. A box is ti
 - [x] Redesign steps 1–5 (`docs/REDESIGN_PLAN.md`): a11y fixes, Backups table, `core.js` split, design system in `docs/`, `.sf-route/.sf-menu/.sf-pager`, Dashboard, wizard, job page, remaining tables; keyboard spec — ships in 0.4.0
   - [ ] not done: views split per file, merged Jobs/History "Activity", automatic scan step in the wizard, structured server warnings, typed host with port, Restore dialog file sizes
 - [x] Multisite feasibility report (`docs/MULTISITE_FEASIBILITY.md`; recommends keeping it blocked)
-- [ ] Not done from the audit: R-3 disk-bucketed file diff (manifest still in memory per root), P-2, P-6, P-8
+- [ ] Not done from the audit: P-2, P-6, P-8
+- [x] R-3 disk-bucketed file diff (`tests/e2e/files_bucket.sh`) — 0.4.1, unreleased
 
 ## Known limitations
 - Multisite unsupported (v1).

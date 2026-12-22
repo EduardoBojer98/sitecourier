@@ -1,5 +1,17 @@
 # Testing
 
+## 0.4.1 (unreleased) — R-3 disk-bucketed file diff, runs of 2026-12-22
+
+Same `dev/` harness (MariaDB 10.11), run as a separate compose project (`COMPOSE_PROJECT_NAME=scr3`, an override without the host ports) from the worktree, so it did not touch the shared `dev` stack. Fresh install, `dev/seed.php` on B, B paired to A with full scopes.
+
+| Suite | Command | What it proves | Result |
+|---|---|---|---|
+| Bucket diff | `composer test` (`BucketDiffTest`) | Splitting both lists into 2, 7 or 64 buckets gives the same files to send, files to delete and counts as one bucket (the old whole-list diff); a numeric path stays a string; a missing list or a bad line is empty, not an error | **2 tests**; whole run **70 tests, 302 assertions OK** |
+| Bucketed diff, big site | `bash tests/e2e/files_bucket.sh` | 200,000 identical files on both sites (same size and mtime), 1,000 changed and 50 new theme files on B; 64 KB buckets. The push is killed after a state was saved in the middle of the diff (uploads done) and after the themes lines were written but not saved. The resumed job writes each changed file to `todo.jsonl` exactly once (1,050 lines), sends exactly 1,050 files, and leaves A with all 200,000 files and B's contents; bucket files are removed. Peak memory added by the diff: **0 MB** in buckets (below the listing peak) against **89 MB** with one bucket (the pre-R-3 behaviour) | **17/17** |
+| Regression | `files_resume.sh`, `mirror_guard.sh`, `scenarios.sh`, `pull.sh`, `rollback.sh` | Resume after a kill mid-transfer, the mirror guard and mirror deletions, all migration scenarios, pull and rollback on the new diff | **5/5**, **7/7**, **39/39**, **10/10**, **10/10** |
+
+Not run: a mid-root kill between two buckets (a 200,000-file diff finishes inside one slice, so no save lands there; the bucket-level saves use the same saved-length cut-back as the root-level one tested above), the other e2e suites, MySQL 8.4, a real million-file site.
+
 ## 0.4.0 — runs of 2026-12-22 (branch `feature/0.4.0-sync`)
 
 Same `dev/` harness (MariaDB 10.11), plus a throwaway copy of it on MySQL 8.4.13 (the official `mysql:8.4` image, same sites, separate volumes). Covers the sync rework, the reliability and generated-column work, the performance changes and the admin UI.
@@ -184,7 +196,7 @@ All results below come from real runs on 2026-12-03, after the security fixes in
 dev/setup.sh                       # start both sites
 dev/wp b eval-file /var/www/html/wp-content/plugins/sitecourier/dev/seed.php
 # pair B to A with full scopes (environment #1 on B), then:
-for t in pull rollback resume security sync sync_safety sync_v2 swap_crash files_resume mirror_guard scenarios hygiene archive_crypto leaveout chunked_import replace isolation storage restore_crash adopt_crash archive_resume gencols partial_page review_fixes; do tests/e2e/$t.sh; done
+for t in pull rollback resume security sync sync_safety sync_v2 swap_crash files_resume mirror_guard scenarios hygiene archive_crypto leaveout chunked_import replace isolation storage restore_crash adopt_crash archive_resume gencols partial_page review_fixes files_bucket; do tests/e2e/$t.sh; done
 (cd tests/e2e/ui && npm ci && npx playwright test)
 ```
 The other suites need their own setup; the commands are in the tables above. `composer test` also runs in CI on every push to `develop` and `main`.
