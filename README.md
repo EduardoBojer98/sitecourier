@@ -174,7 +174,7 @@ To report a vulnerability, follow [`SECURITY.md`](SECURITY.md).
 - Multisite is not supported.
 - Only tables with the site's prefix migrate, and generated columns are not supported.
 - WooCommerce and other plugin data move with their tables, so they are replaced, not merged.
-- Content sync covers posts, pages and custom post types. It does not sync comments, users, menus, orders or media files, and it does not remap IDs inside post content (such as block attributes) or in custom fields outside the allow-list and ACF. Custom fields holding PHP objects are not copied. Moving a page under another parent syncs as a new page. Both sites need 0.4.0 or later. It reads at most 5000 posts of the chosen types per side; beyond that it proposes no deletions and shows a warning.
+- Content sync covers posts, pages and custom post types. It does not sync comments, users, menus, orders or media files, and it does not remap IDs in custom fields outside the allow-list and ACF, or inside post content beyond core image, file, cover, video, audio, media-text, gallery and reusable blocks and `wp-image-N` classes. Custom fields holding PHP objects are not copied. Moving a page under another parent syncs as a new page. Both sites need 0.4.0 or later. It reads at most 5000 posts of the chosen types per side; beyond that it proposes no deletions and shows a warning.
 - Files are compared by size and modification time.
 - A file larger than the chunk size is sent one piece at a time.
 - Find and replace leaves a match alone when a letter, digit, `_` or `-` follows it, so `old.com` does not change `old.company`. Non-InnoDB tables get a warning, because their changes cannot be rolled back as one unit if a job is interrupted.

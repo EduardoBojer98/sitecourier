@@ -12,6 +12,20 @@ defined( 'ABSPATH' ) || exit;
 class SyncRefs {
 	const LIST_RE = '/^a:(\d+):\{((?:i:\d+;(?:i:\d+;|s:\d+:"\d+";))*)\}$/';
 	const ITEM_RE = '/i:\d+;(?:i:(\d+);|s:\d+:"(\d+)";)/';
+	/** Core blocks whose attributes hold post IDs: block name => array( attribute => is a list ). */
+	const BLOCK_IDS = array(
+		'image'      => array( 'id' => false ),
+		'file'       => array( 'id' => false ),
+		'cover'      => array( 'id' => false ),
+		'video'      => array( 'id' => false ),
+		'audio'      => array( 'id' => false ),
+		'media-text' => array( 'mediaId' => false ),
+		'gallery'    => array( 'ids' => true ),
+		'block'      => array( 'ref' => false ),
+	);
+	/** Block opener or void block, in WP_Block_Parser's grammar, for the BLOCK_IDS names: 1 head, 2 name, 3 attributes JSON, 4 tail. */
+	const BLOCK_RE = '/(<!--\s+wp:(?:core\/)?(image|file|cover|video|audio|media-text|gallery|block)\s+)(\{(?:(?:[^}]+|}+(?=})|(?!}\s+\/?-->).)*+)?\})(\s+\/?-->)/s';
+	const CLASS_RE = '/(\bclass="[^"]*?)\bwp-image-(\d+)\b/';
 
 	/**
 	 * IDs held by $value, in order; zero means "none" and is left out. Null when the shape is not supported.
@@ -74,6 +88,100 @@ class SyncRefs {
 			$body .= 'i:' . $i . ';' . $p;
 		}
 		return array( 'a:' . count( $parts ) . ':{' . $body . '}', $bad );
+	}
+
+	/** IDs in post content: block attributes in document order, then wp-image-N classes; repeats kept. */
+	public static function content_ids( $html ) {
+		$ids = array();
+		self::rewrite_content(
+			$html,
+			static function ( $id ) use ( &$ids ) {
+				$ids[] = $id;
+				return $id;
+			}
+		);
+		return $ids;
+	}
+
+	/**
+	 * $html with every ID in BLOCK_IDS attributes and wp-image-N classes passed through $map (id => new id, or null
+	 * when it has no match: the attribute, list item or class is then removed). Values of an unexpected shape are
+	 * removed too and counted. Returns array( new html, number of unexpected values ). Blocks are found with core's
+	 * delimiter grammar; attributes core cannot decode are left alone, as core ignores them (ADR-014 addendum).
+	 *
+	 * @return array
+	 */
+	public static function rewrite_content( $html, callable $map ) {
+		$bad = 0;
+		$one = static function ( $v ) use ( $map, &$bad ) { // array( new value ) to keep, array() to remove.
+			if ( null === $v || 0 === $v || '0' === $v || '' === $v ) {
+				return array( $v ); // No reference.
+			}
+			if ( ! ( is_int( $v ) && $v > 0 ) && ! ( is_string( $v ) && preg_match( '/^\d+$/D', $v ) ) ) {
+				++$bad;
+				return array();
+			}
+			$new = $map( (int) $v );
+			if ( null === $new ) {
+				return array();
+			}
+			return array( is_string( $v ) ? (string) $new : $new );
+		};
+		$html = preg_replace_callback(
+			self::BLOCK_RE,
+			static function ( $m ) use ( $one, &$bad ) {
+				$attrs = json_decode( $m[3] );
+				if ( ! $attrs instanceof \stdClass ) {
+					return $m[0];
+				}
+				$changed = false;
+				foreach ( self::BLOCK_IDS[ $m[2] ] as $name => $is_list ) {
+					if ( ! property_exists( $attrs, $name ) ) {
+						continue;
+					}
+					$old = $attrs->$name;
+					if ( ! $is_list ) {
+						$new = $one( $old );
+					} elseif ( is_array( $old ) ) {
+						$new = array( array_merge( array(), ...array_map( $one, $old ) ) );
+					} else {
+						++$bad;
+						$new = array();
+					}
+					if ( array( $old ) === $new ) {
+						continue;
+					}
+					$changed = true;
+					if ( $new ) {
+						$attrs->$name = $new[0];
+					} else {
+						unset( $attrs->$name );
+					}
+				}
+				// Same encoding as core's serialize_block_attributes(), so the editor reads it back unchanged.
+				$json = strtr(
+					json_encode( $attrs, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE ), // phpcs:ignore WordPress.WP.AlternativeFunctions.json_encode_json_encode -- must match core's encoding byte for byte.
+					array(
+						'--'  => '\\u002d\\u002d',
+						'<'   => '\\u003c',
+						'>'   => '\\u003e',
+						'&'   => '\\u0026',
+						'\\"' => '\\u0022',
+					)
+				);
+				return $changed ? $m[1] . $json . $m[4] : $m[0];
+			},
+			(string) $html
+		);
+		$html = preg_replace_callback(
+			self::CLASS_RE,
+			static function ( $m ) use ( $one ) {
+				$new = $one( $m[2] );
+				return $new ? $m[1] . 'wp-image-' . $new[0] : rtrim( $m[1] );
+			},
+			$html
+		);
+		return array( $html, $bad );
 	}
 
 	/** True when $value holds a serialized object, enum or custom-serialized payload anywhere (also double-serialized). Errs towards true. */

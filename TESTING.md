@@ -1,5 +1,15 @@
 # Testing
 
+## 0.5.0 (unreleased) — runs of 2026-12-22 (content IDs, ADR-014 addendum)
+
+A separate copy of the `dev/` harness (MariaDB 10.11, compose project `sc-content`, no host ports, mounting this branch), fresh install, B paired to A with all scopes, both sites seeded.
+
+| Suite | Command | What it proves | Result |
+|---|---|---|---|
+| Content IDs | `composer test` (`SyncRefsTest`) | Block attribute IDs and `wp-image-N` classes are read in order and rewritten; unmatched ones are removed (attribute, list item, class); string IDs stay strings; `{}` stays an object and core's `\u003c` escaping is kept; other namespaces, other blocks and plain text are untouched; content with nothing to change is byte-identical; undecodable attributes are ignored like `parse_blocks()` does; unexpected shapes are counted and removed; zeroed source and destination content are equal | **10 tests** (suite: 73 tests, 309 assertions OK) |
+| Sync v2 | `bash tests/e2e/sync_v2.sh` | All earlier checks, plus: A holds the same files and reusable block under other IDs; image, gallery, file, cover, media-text and reusable-block IDs and the `wp-image` class arrive as A's IDs, and `parse_blocks()` on A reads them; an ID in plain text is untouched; an unmapped block ID is reported in the scan, blocks the post as `post_content`, and on acknowledgement the attribute and class are removed; the remapped post compares equal on the next scan; a later source-only edit is an update, not a conflict | **50/50** |
+| Sync, sync safety | `bash tests/e2e/sync.sh`, `bash tests/e2e/sync_safety.sh` | Unchanged behaviour (byte-for-byte content with `\u003c` in block attributes included) | **12/12**, **7/7** |
+
 ## 0.4.0 — runs of 2026-12-22 (branch `feature/0.4.0-sync`)
 
 Same `dev/` harness (MariaDB 10.11), plus a throwaway copy of it on MySQL 8.4.13 (the official `mysql:8.4` image, same sites, separate volumes). Covers the sync rework, the reliability and generated-column work, the performance changes and the admin UI.
