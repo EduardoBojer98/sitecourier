@@ -159,6 +159,14 @@ if ( 'old' === $mode ) {
 	} catch ( \Exception $e ) {
 		$ck( ! get_page_by_path( 'sc2-bad', OBJECT, 'post' ), 'a path key on a non-hierarchical type is refused' );
 	}
+	// A 0.4.0 source sends no content refs (no 'cids'): content IDs stay as sent, nothing is blocked or stripped.
+	$html = '<!-- wp:image {"id":987654} --><figure class="wp-block-image"><img src="x.jpg" class="wp-image-987654"/></figure><!-- /wp:image -->';
+	Sync::op_put( array( 'v' => Sync::PROTOCOL, 'key' => 'sc2-oldsrc|post', 'item' => array( 'post' => array( 'post_type' => 'post', 'post_name' => 'sc2-oldsrc', 'post_title' => 'old source', 'post_status' => 'publish', 'post_content' => $html ), 'meta' => array(), 'idmap' => array() ) ) );
+	$old = get_page_by_path( 'sc2-oldsrc', OBJECT, 'post' );
+	$ck( $old && $html === $old->post_content, 'content from a 0.4.0 source keeps its IDs (no content refs sent)' );
+	if ( $old ) {
+		wp_delete_post( $old->ID, true );
+	}
 	try {
 		Sync::op_index( array( 'post_types' => array( 'post' ) ) );
 		$ck( false, 'a 0.3.x-style call without protocol v2 is refused' );

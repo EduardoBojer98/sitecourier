@@ -343,6 +343,7 @@ class Sync {
 				'thumb'   => $thumb ? ( self::ref_of( $thumb ) ?? '?' . $thumb ) : '', // '?<id>': has one, but no reference the destination could resolve.
 				'idmap'   => self::refs_of( $p, $meta, $spec ), // Source ID => reference key (null: none).
 				'objects' => $objects,
+				'cids'    => 1, // idmap covers IDs in the content (0.4.1); without it the destination leaves content IDs alone.
 			);
 		}
 		return $out;
@@ -447,7 +448,7 @@ class Sync {
 				$meta[ $k ][] = $v;
 			}
 		}
-		if ( isset( $fields['post_content'] ) ) { // IDs in block attributes and wp-image-N classes (ADR-014 addendum).
+		if ( isset( $fields['post_content'] ) && ! empty( $d['cids'] ) ) { // IDs in block attributes and wp-image-N classes (ADR-014 addendum); a 0.4.0 source sends no content refs.
 			$hit                                 = array();
 			list( $fields['post_content'], $odd ) = SyncRefs::rewrite_content( $fields['post_content'], $lookup );
 			$note( 'post_content', $hit );
