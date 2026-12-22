@@ -65,5 +65,5 @@ Not changed (judged as intended behaviour or low value): the reviewer's note tha
 ## Decisions for the owner
 
 1. Commit and push this work (it is all uncommitted on `feature/0.4.0-sync`), then merge into `develop` and open the 0.4.0 PR to `main`. Merging to `main` releases it.
-2. Branch protection for `main` and `develop` via `gh` (approved in principle; confirm before the call).
+2. Branch protection: applied 2026-12-22.
 3. Whether to build multisite (recommendation: no for now; whole-network migration first if yes).

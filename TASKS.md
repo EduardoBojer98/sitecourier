@@ -70,7 +70,7 @@ Status keys: `[x]` done + tested · `[~]` in progress · `[ ]` open. A box is ti
 - [x] Stage 1 audit: security, backend/reliability, QA/CI, UI critique (2026-12-21)
 - [x] 0.3.4 data-safety patch: sync slashing, swap crash window, file resume, mirror guard, sync 5000 cap, offsite SSRF, admin.js fallback, CI pins (tests in TESTING.md)
 - [x] 0.3.4 released 2026-12-21 (PR #2 merged; GitHub release `v0.3.4`)
-- [ ] Branch protection via `gh` (approved in principle; confirm before the call)
+- [x] Branch protection applied 2026-12-22: `main` needs a PR and the `build` check, `develop` blocks force pushes and deletion (admins included)
 - [ ] 0.4.0 sync rework + ID remapping (ADR-014), on `feature/0.4.0-sync`:
   - [x] `SyncRefs` value codec (int, comma list, flat serialized list) + unit tests
   - [x] path keys, ambiguity and slug checks; protocol `v: 2` / `sync2` gate
