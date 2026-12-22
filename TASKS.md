@@ -79,7 +79,7 @@ Status keys: `[x]` done + tested · `[~]` in progress · `[ ]` open. A box is ti
   - [x] M-2: object meta refused, kses under `DISALLOW_UNFILTERED_HTML`
   - [x] scan: ambiguous / unmapped / objects; apply: acknowledgement, second pass; admin UI
   - [x] e2e on dev sites (`sync_v2.sh` 33/33, incl. ACF stand-in); independent review approved after fixes; browser check of the scan notes
-  - [ ] still open: test against a real ACF install; IDs inside post content (blocks) not remapped
+  - [ ] still open: test against a real ACF install (block-content IDs remapped in 0.4.1)
   - [x] 0.4.0 released 2026-12-22 (PR #3 into `develop`, PR #4 into `main`; wordpress.org SVN tag `0.4.0`, GitHub release `v0.4.0`)
 - [x] Reliability R-3 (offsets), R-4..R-12, resumable SiteFerry adoption (tests in TESTING.md) — ships in 0.4.0
 - [x] Generated columns (ADR-015; LIKE + exact column match + preflight; MySQL 8.4 in a throwaway harness) — ships in 0.4.0
@@ -88,11 +88,13 @@ Status keys: `[x]` done + tested · `[~]` in progress · `[ ]` open. A box is ti
   - [ ] not done: views split per file, merged Jobs/History "Activity", automatic scan step in the wizard, structured server warnings, typed host with port, Restore dialog file sizes
 - [x] Multisite feasibility report (`docs/MULTISITE_FEASIBILITY.md`; recommends keeping it blocked)
 - [ ] Not done from the audit: P-2, P-6, P-8
-- [x] R-3 disk-bucketed file diff (`tests/e2e/files_bucket.sh`) — 0.4.1, unreleased
+- [x] R-3 disk-bucketed file diff (`tests/e2e/files_bucket.sh`) — 0.4.1
+- [x] Sync: IDs inside post content remapped (ADR-014 addendum, core blocks + `wp-image-N`) — 0.4.1
+- [x] 0.4.1 released 2026-12-22 (PR #5; wordpress.org SVN tag `0.4.1`, GitHub release `v0.4.1`)
 
 ## Known limitations
 - Multisite unsupported (v1).
 - Real third-party hosting (cPanel/Plesk/managed) not tested; harness covers HTTP between two Docker sites with one-way reachability. HTTPS path relies on WordPress HTTP API defaults (sslverify on).
 - Generated columns migrate only when both sites have exactly the same columns (ADR-015); only prefixed tables migrate.
-- Sync: posts/pages/CPT only; IDs inside post content (blocks) are not remapped; custom-field IDs only for the allow-list and ACF; at most 5000 posts per side (deletions not proposed beyond that).
+- Sync: posts/pages/CPT only; IDs inside post content are remapped only for core blocks (not third-party blocks, `[gallery]` shortcodes or `?attachment_id=` links); custom-field IDs only for the allow-list and ACF; at most 5000 posts per side (deletions not proposed beyond that).
 - MySQL 5.7/8.0 not tested; the harness uses MariaDB 10.11, and core suites also ran on MySQL 8.4.
