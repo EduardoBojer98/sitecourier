@@ -43,6 +43,30 @@ eq "restore put the old content back" "$(wpa eval 'echo get_page_by_path("sc2-ta
 eq "restore moved the post the sync created to Trash" "$(wpa eval 'global $wpdb; echo $wpdb->get_var("SELECT post_status FROM {$wpdb->posts} WHERE post_name LIKE \"sc2-late%\" LIMIT 1");')" "trash"
 eq "restore left a pre-restore backup" "$(wpa eval "echo SiteCourier\\Backups::get($B2)['status'];")" "restored"
 
+# IDs inside post content (ADR-014 addendum). A gets the same files and reusable block first, after two filler
+# posts, so its IDs differ from B's.
+AIDS=$(wpa eval 'wp_insert_post(array("post_title"=>"f","post_name"=>"sc2-fill1")); wp_insert_post(array("post_title"=>"f","post_name"=>"sc2-fill2"));
+$m=function($n,$f,$t){ return wp_insert_attachment(array("post_title"=>$n,"post_name"=>$n,"post_mime_type"=>$t,"post_status"=>"inherit"),$f); };
+$ids=array($m("sc2-pic","2026/12/sc2-pic.jpg","image/jpeg"), $m("sc2-pic2","2026/12/sc2-pic2.jpg","image/jpeg"), $m("sc2-doc","2026/12/sc2-doc.pdf","application/pdf"), wp_insert_post(array("post_title"=>"SC2 Pattern","post_name"=>"sc2-pattern","post_type"=>"wp_block","post_status"=>"publish")));
+echo implode(",",$ids);')
+OUT5=$(wpb eval-file $P/sync_v2.php content)
+echo "$OUT5" | grep -E '^(PASS|FAIL)'
+BIDS=$(echo "$OUT5" | sed -n 's/^B \[\(.*\)\]/\1/p')
+[ "$AIDS" != "$BIDS" ] && ok "A and B hold the files under different IDs ($AIDS vs $BIDS)" || bad "IDs differ" "$AIDS = $BIDS"
+IFS=, read -r PIC PIC2 DOC PAT <<<"$AIDS"
+IFS=, read -r BPIC _ _ _ <<<"$BIDS"
+C=$(wpa eval 'echo get_page_by_path("sc2-blocks",OBJECT,"post")->post_content;')
+has "image block id remapped" "$C" "<!-- wp:image {\"id\":$PIC,\"sizeSlug\":\"large\"} -->"
+has "wp-image class remapped" "$C" "class=\"wp-image-$PIC\""
+has "gallery ids remapped" "$C" "<!-- wp:gallery {\"ids\":[$PIC,$PIC2]} -->"
+has "file block id remapped" "$C" "<!-- wp:file {\"id\":$DOC,"
+has "cover block id remapped" "$C" "<!-- wp:cover {\"id\":$PIC2,"
+has "media-text mediaId remapped" "$C" "<!-- wp:media-text {\"mediaId\":$PIC,"
+has "reusable block ref remapped" "$C" "<!-- wp:block {\"ref\":$PAT} /-->"
+has "IDs in plain text untouched" "$C" "<p>id $BPIC in text stays</p>"
+eq "parse_blocks on A reads the remapped IDs" "$(wpa eval '$b=parse_blocks(get_page_by_path("sc2-blocks",OBJECT,"post")->post_content); echo $b[0]["attrs"]["id"], ",", $b[5]["attrs"]["ref"];')" "$PIC,$PAT"
+eq "acknowledged unmapped block ID and class removed" "$(wpa eval 'echo get_page_by_path("sc2-blocks-un",OBJECT,"post")->post_content;')" '<!-- wp:image {"align":"wide"} --><figure><img class="size-full"/></figure><!-- /wp:image -->'
+
 wpa eval 'update_option("sc_test_disallow", 1);' >/dev/null
 OUT3=$(wpb eval-file $P/sync_v2.php kses)
 echo "$OUT3" | grep -E '^(PASS|FAIL)'
@@ -57,7 +81,8 @@ eq "trashed child and parent are in Trash on A" "$(wpa eval 'global $wpdb; echo 
 ALL="$OUT
 $OUT2
 $OUT3
-$OUT4"
+$OUT4
+$OUT5"
 PASS=$((PASS + $(echo "$ALL" | grep -c '^PASS'))); FAIL=$((FAIL + $(echo "$ALL" | grep -c '^FAIL')))
 for id in $B1 $B2; do wpa eval "SiteCourier\\Backups::delete($id);" >/dev/null; done
 cleanup
