@@ -4,6 +4,13 @@
 // i.e. after done.jsonl grew but before the cursor was saved.
 use SiteCourier\Storage;
 $t0 = time();
+// A 1 s slice: on a fast machine a 5 s slice sent all 20000 files in one unit, so no save came mid-transfer.
+add_filter(
+	'sitecourier_time_budget',
+	static function () {
+		return 1;
+	}
+);
 add_filter(
 	'query',
 	static function ( $q ) use ( $t0 ) {
