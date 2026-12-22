@@ -53,7 +53,7 @@ Tunnels (cloudflared, ngrok, Tailscale) work too because the peer just sees an H
 | Updater | `Updater.php` | GitHub zip only: update notices from GitHub releases. Removed from the wordpress.org build |
 | Jobs | `Jobs.php` | persistent job state machine, locking, steps, pause/resume/cancel |
 | Profiles, history, audit log | `Profiles.php`, `Log.php` | saved configs, history & audit trail |
-| Sync | `Sync.php` | posts/pages content sync with conflict detection |
+| Sync | `Sync.php`, `SyncRefs.php` | posts/pages content sync with conflict detection; path keys, ID remapping by reference keys, snapshot backup before apply (ADR-014) |
 | Admin UI | `Admin.php`, `AdminApi.php`, `assets/` | menu page, admin REST API, vanilla-JS app |
 | CLI | `Cli.php` | `wp sitecourier …` |
 
@@ -102,6 +102,7 @@ Stages (persisted in `jobs.stage`): `pending → preparing → exporting/transfe
 2. **DB transfer**: for each table, destination creates a temp table `sft<job>_<suffix>` from a *structured* schema (columns + indexes validated and rebuilt into DDL on the destination — remote SQL is never executed). Rows are read in keyset pages (`WHERE pk > last ORDER BY pk LIMIT n`; OFFSET only for PK-less tables), passed through the Replacer and prefix rewriter on the driver, and inserted with prepared statements. Batch size adapts to the time budget.
 3. **File transfer**: manifests (path, size, mtime, sha256 when needed) per root (`uploads`, `themes`, `plugins`, `mu-plugins`, `languages`, `content`), diffed against the destination; small files travel gzip-compressed in bundles of up to 4 MB; larger files stream in chunks of the same size (setting `chunk_bytes`) with per-chunk sha256 into a random, non-web-served staging dir. Files are verified (full sha256) on arrival.
 4. **Backing up / importing** (the only destructive step, on the destination): verify every temp table's row count equals the source count, then one `RENAME TABLE live→sfb<job>_…, temp→live, …` statement (atomic in MySQL/MariaDB). The renamed originals *are* the backup; their row counts are checked against the pre-swap counts and recorded in `backups`. Before the `RENAME`, the destination copies its own `sitecourier_*` options (and `blog_public`) into the staged options table, so the swap itself carries its keys: a PHP death right after the swap cannot leave the site without the key that decrypts its connection secrets (0.3.4). A retried `db_swap` whose `RENAME` already ran (no staged tables left, backup tables present) only finishes the post-swap steps and records the backup as not verified. Files: each overwritten file is moved into the backup dir before the staged file is moved in.
+   Since 0.4.0 the import swaps the database first and installs files afterwards (R-5); a `db_swap` the destination refuses clears the job's `swapping` flag only when a staged table is still there (`db_check` with `staged`), which proves the all-or-nothing `RENAME` did not run. Tables with generated columns (ADR-015) are staged with `CREATE TABLE … LIKE` the destination's own live table after an exact column-fingerprint match (preflight `db_check`, re-checked inside `db_swap`); only real columns travel. A restore saves its `restore_key` before the `RENAME`, so a crash right after it is recognised on retry (R-6). The job plan (table schemas) lives in its own `plan` column (schema version 3) and is written only when it changes (P-7).
 5. **Post-swap fixes**: restore destination's `sitecourier_*` options, keep SiteCourier active, rewrite prefix-bearing keys (`{prefix}user_roles`, `{prefix}capabilities`, `{prefix}user_level`, …) if prefixes differ, flush caches/rewrite rules.
 6. **Validating**: live row counts vs source counts, file hashes, `home`/`siteurl` sane.
 
@@ -121,12 +122,23 @@ Stages (persisted in `jobs.stage`): `pending → preparing → exporting/transfe
 
 `Replacer` walks PHP-serialized strings with its own tokenizer (no `unserialize()`, so no object injection), replaces inside string tokens, and recomputes `s:N:` byte lengths; nested and double-serialized values are handled recursively. JSON-escaped (`https:\/\/`) and URL-encoded variants are replaced as separate literal pairs. Rules apply longest-first; dry runs report counts per table/column.
 
+### Content sync (ADR-013, ADR-014)
+
+The driver asks the destination for its ID spec (`sync_fields`: the `sitecourier_sync_id_meta` allow-list plus ACF field keys of post or file types). It then indexes both sides with that spec. Each post's hash uses reference keys (`post:<path|type>`, `file:<attached file>`) in place of IDs, so the two sides are comparable. The scan compares both indexes with the baseline `sitecourier_sync2_<env>_<dir>`. It marks `ambiguous` keys, posts whose parent is missing, unmapped references (checked with `sync_resolve`) and meta holding objects. Apply runs in this order:
+1. `sync_snapshot` writes `backup/<key>/sync.json` on the destination (backup kind `sync`).
+2. Puts run parents first. Each put is one transaction on the destination, which turns reference keys into its own IDs with its own spec.
+3. A second pass fixes references to posts created in the same apply.
+4. Trashes run.
+5. The baseline is rebuilt.
+
+Every sync op requires `v: 2`. `Backups::restore` sends a backup with a `sync.json` to `Sync::restore_snapshot`.
+
 ## 8. Admin UI
 
-Top-level menu *SiteCourier* (capability-checked). One vanilla-JS app (no build step) with views: Dashboard, Connect, Environments, Migrate (Beginner wizard / Advanced), Jobs (live progress), Backups, Profiles, History/Audit, Settings, Diagnostics. Talks only to `sitecourier/v1/admin/*` (cookie + `wp_rest` nonce + capability). See `DESIGN_SYSTEM.md`.
+Top-level menu *SiteCourier* (capability-checked). One vanilla-JS app (no build step): `assets/core.js` (DOM builder, API, toasts, dialogs, shared components) loads before `assets/admin.js` (router and views), with views: Dashboard, Connect, Environments, Migrate (Beginner wizard / Advanced), Jobs (live progress), Backups, Profiles, History/Audit, Settings, Diagnostics. Talks only to `sitecourier/v1/admin/*` (cookie + `wp_rest` nonce + capability). See `docs/DESIGN_SYSTEM.md`.
 
 ## 9. Extensibility
 
-Filters: `sitecourier_capability`, `sitecourier_excluded_tables`, `sitecourier_replacements`, `sitecourier_job_params`, `sitecourier_time_budget`, `sitecourier_allow_self_approval`, `sitecourier_storage_base`.
+Filters: `sitecourier_capability`, `sitecourier_excluded_tables`, `sitecourier_replacements`, `sitecourier_job_params`, `sitecourier_time_budget`, `sitecourier_allow_self_approval`, `sitecourier_storage_base`, `sitecourier_sync_id_meta` (meta keys holding post IDs, read on the sync destination).
 Actions: `sitecourier_job_started`, `sitecourier_job_completed`, `sitecourier_job_failed`, `sitecourier_after_swap`.
 WP-CLI: `wp sitecourier …` (see README).
