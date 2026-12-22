@@ -49,6 +49,10 @@ class SyncRefsTest extends TestCase {
 		$this->assertTrue( SyncRefs::has_object( 's:19:"O:8:"stdClass":0:{}";' ) );
 		$this->assertTrue( SyncRefs::has_object( 'C:11:"ArrayObject":21:{x:i:0;a:0:{};m:a:0:{}}' ) );
 		$this->assertTrue( SyncRefs::has_object( 'a:1:{i:0;E:11:"Suit:Hearts";}' ) );
+		$this->assertTrue( SyncRefs::has_object( ' O:8:"stdClass":0:{}' ) ); // maybe_unserialize() trims before unserializing.
+		$this->assertTrue( SyncRefs::has_object( "\n\tO:8:\"stdClass\":0:{}" ) );
+		$this->assertTrue( SyncRefs::has_object( 'O:+8:"stdClass":0:{}' ) ); // Signed length, accepted by older PHP.
+		$this->assertTrue( SyncRefs::has_object( 'a:1:{i:0;O:+3:"Foo":0:{}}' ) );
 		$this->assertFalse( SyncRefs::has_object( 'a:1:{s:4:"name";s:5:"Oscar";}' ) );
 		$this->assertFalse( SyncRefs::has_object( 'plain text with O:5 in it' ) );
 	}

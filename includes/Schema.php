@@ -5,7 +5,7 @@ defined( 'ABSPATH' ) || exit;
 
 /** Tables, options and storage directory lifecycle. */
 class Schema {
-	const DB_VERSION = 2; // 2: backups.env_id
+	const DB_VERSION = 3; // 2: backups.env_id; 3: jobs.plan
 
 	public static function table( $name ) {
 		global $wpdb;
@@ -38,6 +38,10 @@ class Schema {
 	public static function maybe_upgrade() {
 		if ( (int) get_option( 'sitecourier_db_version' ) < self::DB_VERSION ) {
 			self::install();
+		} elseif ( ! isset( wp_load_alloptions()['sitecourier_db_version'] ) ) {
+			// P-10, once: installs before 0.4.0 stored it with autoload off, which cost a query on every request.
+			delete_option( 'sitecourier_db_version' );
+			add_option( 'sitecourier_db_version', self::DB_VERSION, '', 'yes' );
 		}
 	}
 
@@ -49,7 +53,11 @@ class Schema {
 	private static function adopt_old_name() {
 		global $wpdb;
 		$old = $wpdb->prefix . 'siteferry_';
-		if ( ! $wpdb->get_var( $wpdb->prepare( 'SELECT COUNT(*) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = %s AND COLUMN_NAME = %s', $old . 'jobs', 'job_key' ) ) ) {
+		$has = $wpdb->get_var( $wpdb->prepare( 'SELECT COUNT(*) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = %s AND COLUMN_NAME = %s', $old . 'jobs', 'job_key' ) );
+		// Resumable: a crash after the table RENAME but before the option rename must still carry the site key over,
+		// or the connection secrets it encrypts would be unreadable.
+		$half = ! $has && false !== get_option( 'siteferry_site_key' ) && false === get_option( 'sitecourier_site_key' ) && Db::table_exists( self::table( 'jobs' ) );
+		if ( ! $has && ! $half ) {
 			return;
 		}
 		$ids = array(); // Old name, new name, old name, new name...
@@ -108,6 +116,7 @@ class Schema {
   dry_run tinyint(1) NOT NULL DEFAULT 0,
   params longtext NOT NULL,
   state longtext NULL,
+  plan longtext NULL,
   progress longtext NULL,
   report longtext NULL,
   error text NULL,
@@ -177,7 +186,7 @@ class Schema {
 		} catch ( \Throwable $e ) {
 			Log::add( 'warning', 'install', 'Storage folder could not be created: ' . wp_specialchars_decode( $e->getMessage(), ENT_QUOTES ) ); // Plugin::requirement_notice() tells the admin.
 		}
-		update_option( 'sitecourier_db_version', self::DB_VERSION, false );
+		update_option( 'sitecourier_db_version', self::DB_VERSION, true ); // Autoloaded: read on every request by maybe_upgrade().
 	}
 
 	/** Called from uninstall.php: removes this plugin's tables, options, transients, cron events and stored files, nothing else. */

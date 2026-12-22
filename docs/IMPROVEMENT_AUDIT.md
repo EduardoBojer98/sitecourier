@@ -105,7 +105,7 @@ Proposed new threat-model rows: T23 offsite SSRF; T24 peer content in sync; T25 
 | 2 | Branch protection for `main` and `develop` | **Valid. GitHub settings change, so it needs your approval.** Proposed: on `main`, require a PR, require the `build` check, block force pushes and deletion, no admin bypass. On `develop`, block force pushes and deletion and require the `build` check (direct pushes are allowed, matching the current flow). Caveat: `build.yml` runs on PRs into `main` but not on PRs into `develop`, and `release.yml` runs on push to `main`, so a PR merge still triggers the release. |
 | 3 | Sync ID remapping | **The limitation is confirmed and is worse than described.** Meta is copied raw (`Sync.php:32-41,126-139`). `post_parent` is not even transported (`Sync.php:28,94,110`). The featured image is remapped by file path, and the destination's thumbnail is **deleted** when the file is missing (`Sync.php:153-154`). The Replacer has no ID hook: an integer callback belongs in `Replacer::walk`'s `i:` branch and `members()` (`Replacer.php:110-121,174`), and it needs key-path context. **Prerequisites before building it:** S-2, S-1, S-4 and S-3. Remapping on top of a corrupting, ambiguous key would just be wrong in more places. Security conditions: take field types from the **destination's** ACF definitions, never the source's; use an allow-list only (`sitecourier_sync_id_meta`); fail closed (keep the value, report it as unmapped); hash a normalised form so conflict detection keeps working. |
 | 4 | Generated columns | **Confirmed.** Detected at `Db.php:184`, refused at `Db.php:450-452` through `op_db_create` (`Ops.php:160`) and archive import (`Archive.php:318`). There is no preflight, so the job fails mid-transfer, and manual backups already break (`Db.php:909`). The `CREATE TABLE … LIKE <destination live table>` design is a **security improvement**, because no peer DDL runs for those tables. Conditions: refuse unless names, order, types and ENUM members match exactly (WordPress sessions are non-strict, so a narrower column truncates silently and the row count still passes). Re-check the fingerprint right before the swap. Report that `LIKE` drops foreign keys. Add a shared `Db::data_columns()` helper. Detect in the preflight. Must be tested on both MariaDB and MySQL 8 (`EXTRA` values differ: `VIRTUAL GENERATED` vs `VIRTUAL`, `PERSISTENT`). Do this **after R-1**, because both touch `Db::swap`. |
-| 5 | Multisite feasibility | Not started. Report only, after the items above, as planned. |
+| 5 | Multisite feasibility | Done: [MULTISITE_FEASIBILITY.md](MULTISITE_FEASIBILITY.md). Recommends keeping it blocked; whole-network migration first if wanted. |
 
 ## 6. UI/UX findings
 
@@ -197,6 +197,8 @@ The time budgeting is sound: min(20 s, 60 % of `max_execution_time`), a memory g
 - P-10: one extra option query on every front-end request.
 
 ## 9. Recommended plan and versioning
+
+> **Outcome (2026-12-22):** 0.3.4 shipped as planned. The 0.4.1 and 0.5.0 content and the reliability and performance items were folded into **0.4.0**, which was never released on its own. What was done and what was left: [FINAL_IMPROVEMENT_REPORT.md](FINAL_IMPROVEMENT_REPORT.md).
 
 Proposed versions follow the project's actual flow (`develop` → PR → `main` releases whatever `Version` is set):
 

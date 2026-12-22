@@ -17,6 +17,7 @@ class Ops {
 		'db_create'        => 'db:write',
 		'db_insert'        => 'db:write',
 		'db_count'         => 'db:write',
+		'db_check'         => 'db:write',
 		'db_swap'          => 'db:write',
 		'files_manifest'   => 'files:read',
 		'files_read'       => 'files:read',
@@ -77,7 +78,7 @@ class Ops {
 		$orders = Db::table_exists( $wpdb->prefix . 'wc_orders' ) ? (int) $wpdb->get_var( $wpdb->prepare( 'SELECT COUNT(*) FROM %i', $wpdb->prefix . 'wc_orders' ) ) : (int) $wpdb->get_var( $wpdb->prepare( "SELECT COUNT(*) FROM %i WHERE post_type = 'shop_order'", $wpdb->posts ) );
 		return array(
 			'protocol'     => SITECOURIER_PROTOCOL,
-			'features'     => array_values( array_filter( array( 'batch', function_exists( 'gzdecode' ) ? 'gzip' : '', 'leaveout', 'sync2' ) ) ),
+			'features'     => array_values( array_filter( array( 'batch', function_exists( 'gzdecode' ) ? 'gzip' : '', 'leaveout', 'sync2', 'gencols' ) ) ),
 			'version'      => SITECOURIER_VERSION,
 			'env_id'       => get_option( 'sitecourier_env_id' ),
 			'name'         => get_bloginfo( 'name' ),
@@ -158,13 +159,33 @@ class Ops {
 		foreach ( (array) ( $a['names'] ?? array() ) as $s ) {
 			$names[ self::suffix( $s, false ) ] = Db::key_table( 't', $key, $s );
 		}
-		$tmp = Db::key_table( 't', $key, $suffix );
+		$tmp    = Db::key_table( 't', $key, $suffix );
+		$schema = is_array( $a['schema'] ?? null ) ? $a['schema'] : array();
 		Db::import_session();
-		if ( ! Db::create_table( $tmp, is_array( $a['schema'] ?? null ) ? $a['schema'] : array(), $names ) ) { // Rebuilt from whitelisted parts, prepared.
+		if ( Db::has_generated( $schema ) ? ! Db::create_like( $tmp, $suffix, $schema ) : ! Db::create_table( $tmp, $schema, $names ) ) { // LIKE our own table (ADR-015), or rebuilt from whitelisted parts, prepared.
 			Log::add( 'error', 'db_create_failed', $suffix . ': ' . substr( $wpdb->last_error, 0, 500 ) );
 			throw new \RuntimeException( 'Could not create table for ' . esc_html( $suffix ) . ' (details in the activity log of the receiving site).' );
 		}
 		return array( 'ok' => true );
+	}
+
+	/** Preflight for tables with generated columns (ADR-015): suffix => '' when it can be staged here, else the reason. */
+	public static function op_db_check( array $a ) {
+		if ( isset( $a['staged'] ) ) { // Is any of this job's staged tables still here? RENAME moves all or none, so then no swap happened.
+			$key = self::key( $a );
+			foreach ( array_slice( (array) $a['staged'], 0, 500 ) as $s ) {
+				if ( Db::table_exists( Db::key_table( 't', $key, self::suffix( $s, false ) ) ) ) {
+					return array( 'staged' => true );
+				}
+			}
+			return array( 'staged' => false );
+		}
+		$out = array();
+		foreach ( array_slice( (array) ( $a['tables'] ?? array() ), 0, 200, true ) as $s => $schema ) {
+			$s         = self::suffix( $s, false );
+			$out[ $s ] = Db::generated_reason( $s, is_array( $schema ) ? $schema : array() );
+		}
+		return $out;
 	}
 
 	public static function op_db_insert( array $a ) {

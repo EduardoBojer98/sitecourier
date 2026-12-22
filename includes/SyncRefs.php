@@ -78,7 +78,8 @@ class SyncRefs {
 
 	/** True when $value holds a serialized object, enum or custom-serialized payload anywhere (also double-serialized). Errs towards true. */
 	public static function has_object( $value ) {
-		return (bool) preg_match( '/(?:^|[;{}"])[OCE]:\d+:"/', (string) $value );
+		// Anywhere, not only after a delimiter: maybe_unserialize() trims first, and older PHP accepts a signed length (O:+8:).
+		return (bool) preg_match( '/[OCE]:[+-]?\d+:"/', (string) $value );
 	}
 
 	/** @return array|null list of array( id, was_string ) */

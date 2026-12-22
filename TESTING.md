@@ -2,18 +2,48 @@
 
 ## 0.4.0 — runs of 2026-12-22 (branch `feature/0.4.0-sync`)
 
-Same `dev/` harness. Content sync only; migrations are unchanged.
+Same `dev/` harness (MariaDB 10.11), plus a throwaway copy of it on MySQL 8.4.13 (the official `mysql:8.4` image, same sites, separate volumes). Covers the sync rework, the reliability and generated-column work, the performance changes and the admin UI.
 
 | Suite | Command | What it proves | Result |
 |---|---|---|---|
 | ID codec | `composer test` (`SyncRefsTest`) | Integers, comma lists and flat serialized lists are read and rewritten with correct `s:N:` lengths (the result unserializes in the test); other shapes are unsupported; objects, enums and custom-serialized payloads are detected, also double-serialized | **5 tests** |
-| Sync v2 | `bash tests/e2e/sync_v2.sh` | Two child pages called "team" under different parents get their own keys and content. A key held twice on the destination is ambiguous and left alone. An allow-listed ID field and a serialized ID list are remapped to A's IDs, also when the target is created in the same apply (second pass). An unmapped reference is reported, blocks the post, and is cleared after acknowledgement. A child whose parent is not synced is skipped. Object meta is not stored and is reported. Remapped posts compare equal afterwards. Each apply makes a `sync` backup on A; restoring it puts the old content back and moves posts the sync created to Trash. kses runs under `DISALLOW_UNFILTERED_HTML`. A 0.3.x-style call and a path key on a non-hierarchical type are refused. A post pointing at a target that gets skipped is written once with the reference cleared. Parent and child deleted together both reach Trash | **32/32** (run twice in a row) |
+| Sync v2 | `bash tests/e2e/sync_v2.sh` | Two child pages called "team" under different parents get their own keys and content. A key held twice on the destination is ambiguous and left alone. An allow-listed ID field and a serialized ID list are remapped to A's IDs, also when the target is created in the same apply (second pass). An unmapped reference is reported, blocks the post, and is cleared after acknowledgement. A child whose parent is not synced is skipped. Object meta is not stored and is reported. Remapped posts compare equal afterwards. Each apply makes a `sync` backup on A; restoring it puts the old content back and moves posts the sync created to Trash. kses runs under `DISALLOW_UNFILTERED_HTML`. A 0.3.x-style call and a path key on a non-hierarchical type are refused. A post pointing at a target that gets skipped is written once with the reference cleared. Parent and child deleted together both reach Trash | **33/33** (adds an ACF relationship field remapped with A's field definition, a text field left alone) |
 | Pull direction | inline on B | A post pulled from A arrives with B's URLs; B records a `sync` backup | pass |
 | Regression | `composer test`, `sync.sh`, `sync_safety.sh`, `rollback.sh`, `pull.sh`, `security.sh`, `audit.php` | Existing behaviour after the rework | **66 tests OK**, **12/12**, **7/7**, **10/10**, **10/10**, **36/36**, all PASS |
 
 Review: an independent reviewer requested changes (five should-fix items: the second-pass baseline, the trash and restore order, a partial restore reported as done, the key check on non-hierarchical types, and an open transaction on exceptions). All five were fixed with new e2e cases, and a second review approved.
 
-Not run: a real ACF install (the ACF path reads `acf_get_field_groups()` / `acf_get_fields()`; the allow-list path is covered), the browser UI for the new scan notes, MySQL 8.
+Browser check of the scan notes (1280 and 375 px): unmapped posts start unticked with a note, ambiguous posts cannot be ticked, the objects note shows, no console errors.
+
+### Reliability, generated columns, performance
+
+| Suite | Command | What it proves | Result |
+|---|---|---|---|
+| Restore crash (R-6) | `bash tests/e2e/restore_crash.sh` | PHP dies right after a restore's `RENAME`; the retry recognises it and finishes; the pre-restore state stays restorable. If the backup tables were dropped by someone else, the retry refuses instead of marking the restore done | **11/11** on MariaDB and MySQL 8.4 |
+| Adoption crash | `bash tests/e2e/adopt_crash.sh` | The SiteFerry → SiteCourier adoption resumes after a crash between the table rename and the option rename | **5/5** |
+| Archive resume (R-7) | `bash tests/e2e/archive_resume.sh` | Zip export and import resume after a crash between writing rows and saving the cursor, without duplicate rows | **3/3** |
+| Generated columns | `bash tests/e2e/gencols.sh` | A table with virtual and stored generated columns migrates, backs up, restores, exports and imports; a type difference, a missing table and a change just before the swap are refused with the column named | **21/21** on MariaDB, **21/21** on MySQL 8.4 |
+| Partial page (R-11) | `bash tests/e2e/partial_page.sh` | PHP is killed while a page of rows is being staged; the table is copied again and the row counts are exact | **6/6** |
+| Data columns | `composer test` (`DataColumnsTest`) | Generated columns are dropped from rows before insert | pass |
+| Review fixes | `bash tests/e2e/review_fixes.sh` | A swap the destination refuses fails the job without touching A's live table and leaves no stuck `swapping` flag; a job from before the plan column keeps its plan across resume; a job that wrote nothing can be cancelled | **8/8** |
+| Object filter | `composer test` (`SyncRefsTest`) | Serialized objects behind leading whitespace or with a signed length (`O:+8:`) are detected (security review finding) | pass |
+
+Full regression on MariaDB after the performance changes (adaptive page size, row estimates, unique-index paging, plan column, byte offsets): `composer test` **68 tests, 287 assertions OK**; pull 10/10, rollback 10/10, resume 5/5, security 36/36, sync 12/12, sync_safety 7/7, sync_v2 33/33, swap_crash 7/7, files_resume 5/5, mirror_guard 7/7, scenarios 39/39, hygiene 13/13, archive_crypto 25/25, leaveout 20/20, chunked_import 31/31, replace 28/28, isolation 28/28, storage 7/7, restore_crash 8/8, adopt_crash 5/5, archive_resume 3/3, gencols 21/21, partial_page 6/6, `audit.php` 0 fails, `node --check` clean. (partial_page first failed 3/6 because a Docker warning from a parallel run on the MySQL stack landed in its captured output; rerun alone it passed 6/6.)
+
+After the independent reviews (backend, UI, security) and their fixes, full rerun on MariaDB: `composer test` **68 tests, 291 assertions OK**; pull 10/10, rollback 10/10, resume 5/5, security 36/36, sync 12/12, sync_safety 7/7, sync_v2 33/33, swap_crash 7/7, files_resume 5/5, mirror_guard 7/7, scenarios 39/39, hygiene 13/13, archive_crypto 25/25, leaveout 20/20, chunked_import 31/31, replace 28/28, isolation 28/28, storage 7/7, restore_crash 11/11, adopt_crash 5/5, archive_resume 3/3, gencols 21/21, partial_page 6/6, review_fixes 8/8, `audit.php` 0 fails, `node --check` clean. `tests/e2e/lib.sh` now drops Docker's "orphan containers" warning from captured WP-CLI output (it broke partial_page) and keeps the exit status.
+
+On MySQL 8.4: pull 10/10, rollback 10/10, security 36/36, sync 12/12 (after seeding both sites; the first run found no seed posts on A), sync_safety 7/7, sync_v2 33/33, swap_crash 7/7, restore_crash 8/8, archive_resume 3/3, gencols 21/21, leaveout 20/20, replace 28/28. After the review fixes: pull 10/10, rollback 10/10, swap_crash 7/7, restore_crash 11/11, gencols 21/21, review_fixes 8/8, sync_v2 33/33, resume 5/5, partial_page 6/6. (resume and partial_page first failed there because the tests killed the runner by the `dev` project's container name and `resume.sh` expected a fixed 2500 child rows; both now follow the compose project and compare with B's count.)
+
+### Admin UI
+
+| Suite | Command | What it proves | Result |
+|---|---|---|---|
+| Smoke | `cd tests/e2e/ui && npx playwright test smoke.spec.mjs` | Every screen loads without errors or danger notices; job detail; wizard steps | **6/6** (1280 and 375 px) |
+| Keyboard | `npx playwright test keyboard.spec.mjs` | Skip link and focus on the page heading after navigation, page title; backups menu opens with Enter and closes with Esc, focus returns, a dialog opened from the menu returns focus to it; restore dialog traps focus and needs the typed host; wizard steps by keyboard with the step announced | **6/6** (1280 and 375 px) |
+| Core screens | `npx playwright test core-unchanged.spec.mjs` | WordPress core admin screens unchanged by the plugin | pass |
+| Screens | screenshots at 375, 768 and 1280 px of Dashboard, Environments, Backups (menu open), wizard review, job, profiles, history | No horizontal scroll at any width, no console errors | checked |
+
+Not run: a real ACF install (the ACF path is covered by stand-in `acf_get_field_groups()` / `acf_get_fields()` functions), Safari/WebKit (the row-menu fix for Safari's click focus is checked in Chromium only), MySQL for the remaining suites (files_resume, mirror_guard, scenarios, hygiene, archive_crypto, chunked_import, isolation, storage, adopt_crash).
 
 ## 0.3.4 — runs of 2026-12-21/22
 
@@ -154,12 +184,13 @@ All results below come from real runs on 2026-12-03, after the security fixes in
 dev/setup.sh                       # start both sites
 dev/wp b eval-file /var/www/html/wp-content/plugins/sitecourier/dev/seed.php
 # pair B to A with full scopes (environment #1 on B), then:
-for t in pull rollback resume security sync scenarios hygiene archive_crypto leaveout chunked_import replace isolation storage; do tests/e2e/$t.sh; done
+for t in pull rollback resume security sync sync_safety sync_v2 swap_crash files_resume mirror_guard scenarios hygiene archive_crypto leaveout chunked_import replace isolation storage restore_crash adopt_crash archive_resume gencols partial_page review_fixes; do tests/e2e/$t.sh; done
+(cd tests/e2e/ui && npm ci && npx playwright test)
 ```
 The other suites need their own setup; the commands are in the tables above. `composer test` also runs in CI on every push to `develop` and `main`.
 
 ## Not tested
 - Real third-party hosting (cPanel, Plesk, managed WordPress), and HTTPS between peers (the harness uses HTTP on allow-listed hosts).
 - DNS pinning against a live rebinding attack: allow-listed harness hosts skip it.
-- MySQL 5.7/8.0. Migrations on PHP 7.4 and WordPress 6.2: those only ran the activation matrix.
+- MySQL 5.7/8.0 (MySQL 8.4 is covered for the suites listed under 0.4.0). Migrations on PHP 7.4 and WordPress 6.2: those only ran the activation matrix.
 - Multisite (refused by design). Case-insensitive filesystems.

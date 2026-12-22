@@ -47,6 +47,11 @@ if ( 'setup' === $mode ) {
 	$wpdb->insert( $wpdb->postmeta, array( 'post_id' => $obj, 'meta_key' => 'sc_obj', 'meta_value' => 'O:8:"stdClass":1:{s:1:"a";i:1;}' ) );
 	update_post_meta( $obj, 'sc_plain', 'ok' );
 	$mk( 'SC2 Dup', 'sc2-dup' );
+	$acf = $mk( 'SC2 ACF', 'sc2-acf' ); // ACF stores the value plus "_<name>" = field key; types come from A's definitions.
+	update_post_meta( $acf, 'sc2_rel', array( (string) $t2 ) );
+	update_post_meta( $acf, '_sc2_rel', 'field_sc2rel' );
+	update_post_meta( $acf, 'sc2_text', (string) $t2 );
+	update_post_meta( $acf, '_sc2_text', 'field_sc2text' );
 	echo "setup done\n";
 }
 
@@ -57,14 +62,15 @@ if ( 'first' === $mode ) {
 	$ck( array() === ( $by['sc2-rel|post']['unmapped'] ?? array( 'x' ) ), 'references to posts in the same sync are not reported as unmapped' );
 	$ck( array( 'sc_obj' ) === ( $by['sc2-obj|post']['objects'] ?? array() ), 'scan lists meta holding PHP objects' );
 	$ck( 'ambiguous' === ( $by['sc2-dup|post']['action'] ?? '' ), 'a key held twice on the destination is ambiguous' );
-	$keys = array( 'sc2-about|page', 'sc2-careers|page', 'sc2-about/sc2-team|page', 'sc2-careers/sc2-team|page', 'sc2-lonely/sc2-kid|page', 'sc2-target|post', 'sc2-target-two|post', 'sc2-rel|post', 'sc2-unmapped|post', 'sc2-obj|post', 'sc2-dup|post' );
+	$keys = array( 'sc2-about|page', 'sc2-careers|page', 'sc2-about/sc2-team|page', 'sc2-careers/sc2-team|page', 'sc2-lonely/sc2-kid|page', 'sc2-target|post', 'sc2-target-two|post', 'sc2-rel|post', 'sc2-unmapped|post', 'sc2-obj|post', 'sc2-dup|post', 'sc2-acf|post' );
 	$d    = Sync::apply( 1, 'push', $r['token'], $pick( $by, $keys ), $r['confirm_host'] );
 	echo 'RESULT ' . wp_json_encode( $d ) . "\n";
 	$ck( false !== strpos( $d['skipped']['sc2-unmapped|post'] ?? '', 'Unmapped' ), 'item with an unmapped reference is skipped without acknowledgement' );
 	$ck( false !== strpos( $d['skipped']['sc2-lonely/sc2-kid|page'] ?? '', 'parent' ), 'child page whose parent is not synced is skipped' );
 	$ck( array( 'sc_obj' ) === ( $d['objects']['sc2-obj|post'] ?? array() ), 'object meta reported as not copied' );
 	$ck( $d['backup'] > 0, 'apply made a backup on the destination' );
-	$ck( 8 === $d['created'], 'eight posts created (got ' . $d['created'] . ')' );
+	$ck( 9 === $d['created'], 'nine posts created (got ' . $d['created'] . ')' );
+	echo 'SRCT2 ' . get_page_by_path( 'sc2-target-two', OBJECT, 'post' )->ID . "\n";
 	echo 'BACKUP ' . $d['backup'] . "\n";
 
 	list( $r, $by ) = $scan();

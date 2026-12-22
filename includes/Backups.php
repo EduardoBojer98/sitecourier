@@ -106,11 +106,20 @@ class Backups {
 		}
 		$new = $b['files']['restore_key'] ?? null;
 		if ( 'available' === $b['status'] ) {
-			$new                       = strtolower( wp_generate_password( 6, false ) );
-			$tables                    = array();
-			$b['files']['restore_key'] = $new;
-			if ( array_filter( array_column( (array) $b['tables'], 'backup' ) ) ) {
-				$tables = Db::restore( $b['tables'], $new ); // Atomic; throws (status stays "available") if it cannot restore.
+			$tables  = array();
+			$swapped = $new && Security::is_job_key( $new ) ? self::swapped_already( $b['tables'], $new ) : null;
+			if ( null === $swapped ) {
+				$new                       = strtolower( wp_generate_password( 6, false ) );
+				$b['files']['restore_key'] = $new;
+				// R-6: the key is saved before the RENAME, so a crash right after it can be recognised on retry.
+				$wpdb->update( self::t(), array( 'files' => wp_json_encode( $b['files'] ) ), array( 'id' => $id ) );
+				if ( array_filter( array_column( (array) $b['tables'], 'backup' ) ) ) {
+					$tables = Db::restore( $b['tables'], $new ); // Atomic; throws (status stays "available") if it cannot restore.
+				}
+			} else {
+				$tables = $swapped;
+				Db::after_swap( $tables, $new );
+				Log::add( 'warning', 'backup_restore_recovered', sprintf( 'Restore of backup #%d was interrupted after the database swap; continuing.', $id ) );
 			}
 			$wpdb->update(
 				self::t(),
@@ -135,6 +144,33 @@ class Backups {
 		return array( 'done' => true );
 	}
 
+	/**
+	 * After a crash: did an earlier attempt with restore key $new already swap the tables in?
+	 * True when every backup table is gone and at least one table it moved aside exists (backup tables dropped by
+	 * someone else are not a finished swap). Returns Db::restore()'s table map, or null.
+	 */
+	private static function swapped_already( $backup_tables, $new ) {
+		$tables = array();
+		$any    = false;
+		foreach ( (array) $backup_tables as $s => $t ) {
+			if ( empty( $t['backup'] ) || ! Security::is_identifier( $s ) ) {
+				continue;
+			}
+			if ( Db::table_exists( $t['backup'] ) ) {
+				return null; // Not (fully) swapped: RENAME is atomic, so nothing happened.
+			}
+			$bak          = Db::key_table( 'b', $new, $s );
+			$moved        = Db::table_exists( $bak );
+			$any          = $any || $moved;
+			$tables[ $s ] = array(
+				'live'   => Db::live( $s ),
+				'backup' => $moved ? $bak : null,
+				'rows'   => $moved ? Db::count( $bak ) : null,
+			);
+		}
+		return $any ? $tables : null;
+	}
+
 	/** Permanently remove a backup's tables and files. */
 	public static function delete( $id ) {
 		global $wpdb;
@@ -149,14 +185,17 @@ class Backups {
 		return true;
 	}
 
-	/** Keep the newest N available backups; never remove the newest verified one, nor any younger than $min_age seconds. */
+	/**
+	 * Keep the newest N automatic backups; never remove the newest verified one, nor any younger than $min_age seconds.
+	 * R-9: backups an admin made or imported on purpose ("manual", "imported") are never pruned and do not count.
+	 */
 	public static function prune( $min_age = 0 ) {
 		$keep            = max( 1, (int) Settings::get( 'backup_retention' ) );
 		$avail           = array_values(
 			array_filter(
 				self::all(),
 				static function ( $b ) {
-					return 'available' === $b['status'];
+					return 'available' === $b['status'] && ! in_array( $b['kind'], array( 'manual', 'imported' ), true );
 				}
 			)
 		);

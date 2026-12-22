@@ -230,10 +230,18 @@ class Db {
 		}
 		list( $filter, $fargs ) = self::own_rows_filter( $suffix, $leave );
 		$rows                   = null;
+		$t         = $w->get_row( $w->prepare( 'SELECT ENGINE, TABLE_COLLATION, TABLE_ROWS FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = %s', $name ), ARRAY_A );
+		$estimated = false;
 		if ( $with_count ) {
-			$rows = $filter ? (int) $w->get_var( $w->prepare( 'SELECT COUNT(*) FROM %i WHERE ' . $filter, array_merge( array( $name ), $fargs ) ) ) : self::count( $name ); // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared, PluginCheck.Security.DirectDB.UnescapedDBParameter -- $filter is own_rows_filter()'s template of literal SQL and placeholders; its values are prepare() arguments.
+			// P-3: an exact COUNT(*) of a big InnoDB table is a full scan and can exceed a 30 s PHP limit. The count only
+			// sizes the progress bar, so big unfiltered tables use the server's estimate.
+			$estimated = ! $filter && 'InnoDB' === ( $t['ENGINE'] ?? '' ) && (int) ( $t['TABLE_ROWS'] ?? 0 ) > (int) apply_filters( 'sitecourier_exact_count_limit', 500000 );
+			if ( $estimated ) {
+				$rows = (int) $t['TABLE_ROWS'];
+			} else {
+				$rows = $filter ? (int) $w->get_var( $w->prepare( 'SELECT COUNT(*) FROM %i WHERE ' . $filter, array_merge( array( $name ), $fargs ) ) ) : self::count( $name ); // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared, PluginCheck.Security.DirectDB.UnescapedDBParameter -- $filter is own_rows_filter()'s template of literal SQL and placeholders; its values are prepare() arguments.
+			}
 		}
-		$t = $w->get_row( $w->prepare( 'SELECT ENGINE, TABLE_COLLATION FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = %s', $name ), ARRAY_A );
 		return array(
 			'suffix'    => $suffix,
 			'columns'   => $cols,
@@ -241,9 +249,33 @@ class Db {
 			'fks'       => array_values( $fks ),
 			'engine'    => $t['ENGINE'],
 			'collation' => $t['TABLE_COLLATION'],
-			'pk'        => isset( $idx['PRIMARY'] ) ? array_column( $idx['PRIMARY']['cols'], 0 ) : array(),
+			'pk'        => self::row_key( $idx, $cols ),
 			'rows'      => $rows,
+			'estimated' => $estimated,
 		);
+	}
+
+	/**
+	 * Columns that identify a row: the primary key, else the first unique BTREE index on NOT NULL, unprefixed
+	 * columns (P-4: keyset paging instead of OFFSET without ORDER BY). Empty when the table has neither.
+	 */
+	private static function row_key( array $idx, array $cols ) {
+		if ( isset( $idx['PRIMARY'] ) ) {
+			return array_column( $idx['PRIMARY']['cols'], 0 );
+		}
+		$nullable = array_column( $cols, 'nullable', 'name' );
+		foreach ( $idx as $i ) {
+			if ( ! $i['unique'] || 'BTREE' !== $i['type'] ) {
+				continue;
+			}
+			foreach ( $i['cols'] as $c ) {
+				if ( null !== $c[1] || ! isset( $nullable[ $c[0] ] ) || $nullable[ $c[0] ] ) {
+					continue 2;
+				}
+			}
+			return array_column( $i['cols'], 0 );
+		}
+		return array();
 	}
 
 	/** Column types that take no arguments. */
@@ -803,8 +835,16 @@ class Db {
 				'verified' => false, // The pre-swap counts of this attempt are gone; the backup is not claimed as verified.
 			);
 		}
-		$renames = array();
-		$tables  = array();
+		$renames   = array();
+		$tables    = array();
+		$generated = self::with_generated(
+			array_map(
+				static function ( $s ) use ( $key ) {
+					return self::key_table( 't', $key, $s );
+				},
+				$suffixes
+			)
+		);
 		foreach ( $suffixes as $s ) {
 			$live = self::live( $s );
 			$tmp  = self::key_table( 't', $key, $s );
@@ -815,6 +855,9 @@ class Db {
 			$got = self::count( $tmp );
 			if ( ! isset( $expected_counts[ $s ] ) || (int) $expected_counts[ $s ] !== $got ) {
 				throw new \RuntimeException( 'Row count mismatch for ' . esc_html( $s ) . ' (expected ' . (int) ( $expected_counts[ $s ] ?? -1 ) . ', staged ' . (int) $got . '). Live data was not changed.' );
+			}
+			if ( in_array( $tmp, $generated, true ) && '' !== self::generated_reason( $s, self::schema( $s, false, $tmp ) ) ) { // ADR-015: the live table changed since staging.
+				throw new \RuntimeException( 'Table ' . esc_html( $s ) . ' changed on this site during the migration (its generated columns no longer match). Live data was not changed.' );
 			}
 			$exists       = self::table_exists( $live );
 			$tables[ $s ] = array(
@@ -892,8 +935,8 @@ class Db {
 		}
 	}
 
-	/** Keep this site's own SiteCourier state and activation after its options table was replaced. */
-	private static function after_swap( array $tables, $key, $migrated = false ) {
+	/** Keep this site's own SiteCourier state and activation after its options table was replaced. Idempotent (also run when recovering an interrupted restore). */
+	public static function after_swap( array $tables, $key, $migrated = false ) {
 		$w = self::wpdb();
 		if ( isset( $tables['options'] ) && $tables['options']['backup'] ) {
 			// Usually already carried in by the swap itself; refreshed here from the pre-swap table so it is exact.
@@ -964,7 +1007,124 @@ class Db {
 		}
 		$page = self::rows( $schema, $cursor, $limit, true );
 		self::import_session();
-		self::insert_rows( $bak, array_column( $schema['columns'], 'name' ), $page['rows'] );
+		list( $names, $rows ) = self::data_columns( $schema, $page['rows'] );
+		self::insert_rows( $bak, $names, $rows );
 		return $page['done'] ? true : $page['cursor'];
+	}
+
+	/** Whether a schema (from schema(), a peer or an archive) has a generated column. */
+	public static function has_generated( array $schema ) {
+		foreach ( (array) ( $schema['columns'] ?? array() ) as $c ) {
+			if ( is_array( $c ) && ! empty( $c['generated'] ) ) {
+				return true;
+			}
+		}
+		return false;
+	}
+
+	/**
+	 * Comparable column list (ADR-015): name, type, nullability and whether the column is generated.
+	 * Integer display widths are dropped: MySQL 8 no longer reports them, MariaDB does, and they do not change storage.
+	 */
+	public static function fingerprint( array $schema ) {
+		$out = array();
+		foreach ( (array) ( $schema['columns'] ?? array() ) as $c ) {
+			$c     = is_array( $c ) ? $c : array();
+			$type  = strtolower( trim( is_string( $c['type'] ?? null ) ? $c['type'] : '' ) );
+			$out[] = array(
+				is_string( $c['name'] ?? null ) ? $c['name'] : '',
+				(string) preg_replace( '/^(tinyint|smallint|mediumint|int|bigint)\(\d+\)/', '$1', $type ),
+				! empty( $c['nullable'] ),
+				! empty( $c['generated'] ),
+			);
+		}
+		return $out;
+	}
+
+	/** '' when the two schemas have exactly the same columns, otherwise the first difference in words. */
+	public static function column_mismatch( array $here, array $source ) {
+		$a    = self::fingerprint( $here );
+		$b    = self::fingerprint( $source );
+		$text = static function ( $c ) {
+			return substr( $c[0] . ' ' . $c[1] . ( $c[2] ? ' NULL' : ' NOT NULL' ) . ( $c[3] ? ' (generated)' : '' ), 0, 200 );
+		};
+		if ( count( $a ) !== count( $b ) ) {
+			return sprintf( '%d columns here, %d on the source', count( $a ), count( $b ) );
+		}
+		foreach ( $a as $i => $c ) {
+			if ( $c !== $b[ $i ] ) {
+				return sprintf( 'column %d is "%s" here and "%s" on the source', $i + 1, $text( $c ), $text( $b[ $i ] ) );
+			}
+		}
+		return '';
+	}
+
+	/** Why a table with generated columns cannot be staged from $source here ('' when it can). */
+	public static function generated_reason( $suffix, array $source ) {
+		$live = self::live( $suffix );
+		if ( ! self::table_exists( $live ) ) {
+			return 'the table does not exist on this site; activate the plugin that creates it, then try again';
+		}
+		return self::column_mismatch( self::schema( $suffix, false, $live ), $source );
+	}
+
+	/**
+	 * Stage a table with generated columns: CREATE TABLE … LIKE this site's own live table, so the generation
+	 * expressions are this site's and no SQL from the other side is ever run (ADR-015).
+	 *
+	 * @throws \InvalidArgumentException When the columns do not match exactly.
+	 */
+	public static function create_like( $target, $suffix, array $source ) {
+		$why = self::generated_reason( $suffix, $source );
+		if ( '' !== $why ) {
+			/* translators: 1: table name, 2: the difference */
+			throw new \InvalidArgumentException( esc_html( sprintf( __( 'Table %1$s has generated columns and does not match this site: %2$s.', 'sitecourier' ), sanitize_key( (string) $suffix ), $why ) ) );
+		}
+		self::drop_table( $target );
+		$w = self::wpdb();
+		return false !== $w->query( $w->prepare( 'CREATE TABLE %i LIKE %i', $target, self::live( $suffix ) ) );
+	}
+
+	/** Physical table names, out of $names, that have a generated column (one query). */
+	public static function with_generated( array $names ) {
+		if ( ! $names ) {
+			return array();
+		}
+		array_map( array( __CLASS__, 'q' ), $names );
+		$w = self::wpdb();
+		return (array) $w->get_col( $w->prepare( "SELECT DISTINCT TABLE_NAME FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME IN (" . implode( ',', array_fill( 0, count( $names ), '%s' ) ) . ") AND (EXTRA LIKE '%%VIRTUAL%%' OR EXTRA LIKE '%%STORED%%' OR EXTRA LIKE '%%PERSISTENT%%')", $names ) ); // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared -- placeholders only.
+	}
+
+	/**
+	 * Column names and row values without generated columns, which the database computes itself and refuses values for.
+	 *
+	 * @param array $schema from schema().
+	 * @param array $rows   rows in the schema's column order (as rows() returns them).
+	 * @return array{0: string[], 1: array}
+	 */
+	public static function data_columns( array $schema, array $rows ) {
+		$names = array();
+		$keep  = array();
+		foreach ( $schema['columns'] as $i => $c ) {
+			if ( empty( $c['generated'] ) ) {
+				$names[] = $c['name'];
+				$keep[]  = $i;
+			}
+		}
+		if ( count( $keep ) === count( $schema['columns'] ) ) {
+			return array( $names, $rows );
+		}
+		foreach ( $rows as &$r ) {
+			if ( is_array( $r ) ) { // Anything else is left for insert_rows() to refuse.
+				$r = array_map(
+					static function ( $i ) use ( $r ) {
+						return $r[ $i ] ?? null;
+					},
+					$keep
+				);
+			}
+		}
+		unset( $r );
+		return array( $names, $rows );
 	}
 }

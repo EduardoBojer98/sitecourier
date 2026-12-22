@@ -24,12 +24,14 @@ class Admin {
 		if ( ! self::$hook || self::$hook !== $hook_suffix ) {
 			return;
 		}
-		$v = SITECOURIER_VERSION . '.' . filemtime( SITECOURIER_DIR . '/assets/admin.js' );
+		$v = SITECOURIER_VERSION . '.' . max( filemtime( SITECOURIER_DIR . '/assets/admin.js' ), filemtime( SITECOURIER_DIR . '/assets/core.js' ), filemtime( SITECOURIER_DIR . '/assets/admin.css' ) );
 		wp_enqueue_style( 'sitecourier', plugins_url( 'assets/admin.css', SITECOURIER_FILE ), array(), $v );
-		wp_enqueue_script( 'sitecourier', plugins_url( 'assets/admin.js', SITECOURIER_FILE ), array( 'wp-api-fetch', 'wp-i18n' ), $v, true );
+		wp_enqueue_script( 'sitecourier-core', plugins_url( 'assets/core.js', SITECOURIER_FILE ), array( 'wp-api-fetch', 'wp-i18n' ), $v, true );
+		wp_enqueue_script( 'sitecourier', plugins_url( 'assets/admin.js', SITECOURIER_FILE ), array( 'sitecourier-core' ), $v, true );
+		wp_set_script_translations( 'sitecourier-core', 'sitecourier' );
 		wp_set_script_translations( 'sitecourier', 'sitecourier' );
 		wp_add_inline_script(
-			'sitecourier',
+			'sitecourier-core',
 			'window.SiteCourier = ' . wp_json_encode(
 				array(
 					'root'       => esc_url_raw( rest_url( 'sitecourier/v1/admin' ) ),
@@ -54,6 +56,6 @@ class Admin {
 		if ( ! Security::can() ) {
 			wp_die( esc_html__( 'You are not allowed to use SiteCourier.', 'sitecourier' ), 403 );
 		}
-		echo '<div class="wrap sitecourier-wrap"><div id="sitecourier-app" aria-live="polite"><p>' . esc_html__( 'Loading SiteCourier…', 'sitecourier' ) . '</p></div><noscript>' . esc_html__( 'SiteCourier needs JavaScript.', 'sitecourier' ) . '</noscript></div>';
+		echo '<div class="wrap sitecourier-wrap"><div id="sitecourier-app"><p>' . esc_html__( 'Loading SiteCourier…', 'sitecourier' ) . '</p></div><noscript>' . esc_html__( 'SiteCourier needs JavaScript.', 'sitecourier' ) . '</noscript></div>';
 	}
 }

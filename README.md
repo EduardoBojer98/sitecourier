@@ -188,15 +188,15 @@ To report a vulnerability, follow [`SECURITY.md`](SECURITY.md).
 composer install && composer test    # unit tests
 dev/setup.sh                         # two WordPress sites in Docker with one-way networking
 dev/wp b eval-file /var/www/html/wp-content/plugins/sitecourier/dev/seed.php
-for t in pull rollback resume security sync sync_safety sync_v2 swap_crash files_resume mirror_guard scenarios hygiene archive_crypto leaveout chunked_import replace isolation storage; do bash tests/e2e/$t.sh; done
-cd tests/e2e/ui && npm install && npx playwright install chromium && npx playwright test   # browser smoke test
+for t in pull rollback resume security sync sync_safety sync_v2 swap_crash files_resume mirror_guard scenarios hygiene archive_crypto leaveout chunked_import replace isolation storage restore_crash adopt_crash archive_resume gencols partial_page review_fixes; do bash tests/e2e/$t.sh; done
+cd tests/e2e/ui && npm install && npx playwright install chromium && npx playwright test   # browser smoke and keyboard tests
 ```
 
 Work on `develop`; every push there runs the tests and builds both zips. Merging into `main` with a new version number publishes it (see [`CONTRIBUTING.md`](CONTRIBUTING.md#releases)).
 
 The harness runs two sites. `sitea.localtest.me:8081` plays the hosting site, and `siteb.localtest.me:8082` plays the local site, with a different table prefix. Site A cannot reach site B, like a laptop behind NAT. The e2e scripts expect site B paired to site A as environment #1. The passwords in `dev/` are throwaway and only work inside the harness.
 
-More documentation: [architecture](ARCHITECTURE.md), [decisions](ARCHITECTURE_DECISIONS.md), [threat model](THREAT_MODEL.md), [design system](DESIGN_SYSTEM.md), [testing](TESTING.md), [security audit](SECURITY_AUDIT.md), [privacy](PRIVACY.md), [contributing](CONTRIBUTING.md) and the [changelog](CHANGELOG.md). Planning: the [improvement audit](docs/IMPROVEMENT_AUDIT.md) and the [redesign plan](docs/REDESIGN_PLAN.md).
+More documentation: [architecture](ARCHITECTURE.md), [decisions](ARCHITECTURE_DECISIONS.md), [threat model](THREAT_MODEL.md), [design system](docs/DESIGN_SYSTEM.md), [testing](TESTING.md), [security audit](SECURITY_AUDIT.md), [privacy](PRIVACY.md), [contributing](CONTRIBUTING.md) and the [changelog](CHANGELOG.md). Planning: the [improvement audit](docs/IMPROVEMENT_AUDIT.md), the [redesign plan](docs/REDESIGN_PLAN.md), the [multisite feasibility report](docs/MULTISITE_FEASIBILITY.md) and the [final improvement report](docs/FINAL_IMPROVEMENT_REPORT.md).
 
 ## License
 

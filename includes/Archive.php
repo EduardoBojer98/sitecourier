@@ -56,9 +56,13 @@ class Archive {
 			if ( null === $st['cursor'] && ! isset( $st['rows'][ $s ] ) ) {
 				Files::put_contents( "$dir/db/$s.schema.json", wp_json_encode( $schema ) );
 				Files::put_contents( "$dir/db/$s.jsonl", '' );
-				$st['rows'][ $s ] = 0;
+				$st['rows'][ $s ]  = 0;
+				$st['bytes'][ $s ] = 0;
 			}
 			$schema['table'] = $b['tables'][ $s ]['backup'];
+			if ( isset( $st['bytes'][ $s ] ) ) { // R-7: drop a page written after the last saved cursor, so a resumed slice does not write it twice.
+				Files::truncate( "$dir/db/$s.jsonl", (int) $st['bytes'][ $s ] );
+			}
 			while ( microtime( true ) < $deadline ) {
 				$page = Db::rows( $schema, $st['cursor'], 2000 );
 				$out  = '';
@@ -68,6 +72,8 @@ class Archive {
 				if ( ! Files::append( "$dir/db/$s.jsonl", $out ) ) {
 					throw new \RuntimeException( 'Could not write the backup (disk full?).' );
 				}
+				clearstatcache( true, "$dir/db/$s.jsonl" );
+				$st['bytes'][ $s ]          = (int) filesize( "$dir/db/$s.jsonl" );
 				$st['rows'][ $s ]          += count( $page['rows'] );
 				$j['progress']['rows_done'] = array_sum( $st['rows'] );
 				$j['progress']['current']   = 'Table ' . $s;
@@ -313,16 +319,22 @@ class Archive {
 				throw new \RuntimeException( 'Table ' . esc_html( $s ) . ' is missing from the archive.' );
 			}
 			$schema['suffix'] = $s;
+			if ( $st['pos'] > 0 && Db::count( $table ) !== (int) $st['n'] ) { // R-7: rows inserted after the last saved position (crash): import this table again.
+				Log::add( 'warning', 'archive_table_restarted', sprintf( 'Table %s was imported only in part before an interruption; importing it again.', $s ), $j['id'] );
+				$j['progress']['rows_done'] = max( 0, ( $j['progress']['rows_done'] ?? 0 ) - (int) $st['n'] );
+				$st['pos']                  = 0;
+				$st['n']                    = 0;
+			}
 			if ( 0 === $st['pos'] ) {
-				// The archive is untrusted: create_table() rebuilds the DDL from whitelisted parts (prepared, safe under any sql_mode).
-				if ( ! Db::create_table( $table, $schema ) ) {
+				// The archive is untrusted: create_table() rebuilds the DDL from whitelisted parts (prepared, safe under any sql_mode);
+				// tables with generated columns are created LIKE this site's own table, after an exact column match (ADR-015).
+				if ( Db::has_generated( $schema ) ? ! Db::create_like( $table, $s, $schema ) : ! Db::create_table( $table, $schema ) ) {
 					Log::add( 'error', 'archive_create_failed', $s . ': ' . substr( $wpdb->last_error, 0, 500 ), $j['id'] );
 					throw new \RuntimeException( 'Could not create table ' . esc_html( $s ) . ' from the archive.' );
 				}
 			}
 			$j['progress']['current'] = 'Table ' . $s;
 			Db::import_session();
-			$cols = array_column( $schema['columns'], 'name' );
 			$fh   = fopen( "$dir/db/$s.jsonl", 'rb' ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fopen -- resumable cursor (fseek/fgets) over a multi-GB row file in our storage dir; WP_Filesystem cannot stream.
 			if ( ! $fh ) {
 				throw new \RuntimeException( 'Table ' . esc_html( $s ) . ' is missing from the archive.' );
@@ -339,7 +351,8 @@ class Archive {
 					}
 					$l = fgets( $fh );
 				}
-				Db::insert_rows( $table, $cols, $rows );
+				list( $names, $vals ) = Db::data_columns( $schema, $rows );
+				Db::insert_rows( $table, $names, $vals );
 				$st['pos']                  = ftell( $fh );
 				$st['n']                   += count( $rows );
 				$j['progress']['rows_done'] = ( $j['progress']['rows_done'] ?? 0 ) + count( $rows );

@@ -20,6 +20,9 @@ jobs:
       - name: Test
         run: composer install --no-interaction --no-progress && composer test
 
+      - name: Check JavaScript syntax
+        run: for f in assets/*.js; do node --check "$f"; done
+
       - name: Build
         id: build
         run: |

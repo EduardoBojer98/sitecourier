@@ -171,10 +171,10 @@ Yes: `wp sitecourier` runs migrations, find and replace and more.
 
 == Screenshots ==
 
-1. Dashboard with connected environments.
+1. Dashboard: copy a site from your last connection, shown as source and destination.
 2. Migration wizard: custom selection with leave-out options.
-3. Job progress with the Roll back button.
-4. Backups list with download, verify and restore.
+3. Finished migration with its source and destination, report and Roll back button.
+4. Backups list with Restore and a menu for download, offsite copy, verify and delete.
 5. Find and replace on this site.
 
 == Changelog ==
@@ -186,6 +186,11 @@ Yes: `wp sitecourier` runs migrations, find and replace and more.
 * Every sync apply first saves a backup of the posts it changes on the destination. Restore it from Backups like any other.
 * Custom fields holding PHP objects are not synced, and content is filtered when the destination sets `DISALLOW_UNFILTERED_HTML`.
 * Content sync needs SiteCourier 0.4.0 on both sites. The first scan after updating treats every post as never synced.
+* Safer resumes: an import now swaps the database before installing files, a restore interrupted right after its swap finishes on retry, and zip exports and imports resume without writing rows twice.
+* Tables with generated columns can now be migrated, backed up and restored. Both sites need 0.4.0 and the same table structure; a difference is reported before anything is copied.
+* Faster on big sites: the batch size adapts to the server, very large tables use the database's row estimate, and tables without a primary key are copied page by page.
+* Refined admin screens: a clear "from → to" picture before every overwrite, plain-language review step, a tidier Backups table with paging and a "More" menu, better keyboard and screen-reader support.
+* Backup pruning never deletes manual or imported backups.
 
 = 0.3.4 =
 * Fix: content sync removed every backslash from synced posts, which broke block attributes such as `\u003c` and Windows paths. Synced content now arrives byte for byte.
@@ -237,7 +242,7 @@ Yes: `wp sitecourier` runs migrations, find and replace and more.
 == Upgrade Notice ==
 
 = 0.4.0 =
-Content sync matches child pages by path, remaps IDs and backs up before every apply. Update both connected sites: sync between 0.4.0 and older versions is refused.
+Content sync remaps IDs and backs up before every apply; generated columns migrate; safer crash recovery; refreshed admin screens. Update both connected sites: sync and generated-column migrations between 0.4.0 and older versions are refused.
 
 = 0.3.4 =
 Data-safety fixes: content sync no longer strips backslashes, interrupted migrations no longer lose files or connection keys, and mirror mode refuses deletions from an incomplete file list. Update both connected sites.
