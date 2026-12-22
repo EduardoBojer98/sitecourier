@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.4.0 — unreleased
+## 0.4.0 — 2026-12-22
 Content sync rework and ID remapping (ADR-014), migration reliability, tables with generated columns (ADR-015), faster large migrations and a refined admin UI. Database schema version 3 (one new column on the jobs table, added on upgrade). Sync protocol v2 and generated-column migrations need 0.4.0 on both sites.
 - Sync keys (S-1/M-4): hierarchical types are keyed by full path (`about/team|page`) through an own ancestor walk (no `get_page_uri` filter). A key held by two posts is reported as `ambiguous` and never acted on. `sync_put` refuses a slug that `sanitize_title()` would change and a key that does not match the post. Child pages are applied after their parents; a child whose parent is neither on the destination nor in the apply is skipped with a message.
 - ID remapping: IDs travel as reference keys (`post:<key>`, `file:<_wp_attached_file>`), resolved by the destination. Covered: `post_parent`, the featured image, meta keys from the `sitecourier_sync_id_meta` filter (default `_product_image_gallery`) and ACF post_object, relationship, page_link, image, file and gallery fields, using the **destination's** ACF definitions. Values: an integer, a comma list or a flat serialized list (`SyncRefs`, no `unserialize()`). References to posts created in the same apply are fixed in a second pass. Hashes use reference keys, so remapped posts compare equal.
