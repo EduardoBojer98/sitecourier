@@ -186,6 +186,7 @@ Yes: `wp sitecourier` runs migrations, find and replace and more.
 * The replacement preview labels serialized values and counts the sampled ones that cannot be parsed.
 * New "Live store" preset: themes and plugins only, no database. It is suggested, never selected for you, when the destination has orders.
 * Fix: a dry run no longer creates missing folders such as mu-plugins.
+* Clearer admin screens: a grouped menu, a dashboard that starts with what you want to do, simpler connection permissions, and warnings shown first. Advanced mode keeps every detail open.
 * Works with 0.4.1 on the other site; the dry run then says which checks could not run.
 
 = 0.4.1 =

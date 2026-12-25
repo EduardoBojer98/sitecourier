@@ -27,18 +27,29 @@
 	const destHost = (env, dir) => (dir === 'pull' ? SF.site.host : hostOf(env && env.url));
 
 	/* ====================== router ====================== */
-	const ROUTES = [
-		['connect', __('Connect', 'sitecourier'), __('Connect a website', 'sitecourier')], ['environments', __('Environments', 'sitecourier'), __('Your sites', 'sitecourier')], ['migrate', __('Migrate', 'sitecourier'), __('Copy a site', 'sitecourier')], ['replace', __('Find & replace', 'sitecourier'), __('Change text in this site', 'sitecourier')],
-		['jobs', __('Jobs', 'sitecourier'), __('Running and past jobs', 'sitecourier')], ['backups', __('Backups', 'sitecourier'), __('Safety copies', 'sitecourier')], ['profiles', __('Profiles', 'sitecourier'), __('Saved migrations', 'sitecourier')],
-		['history', __('History', 'sitecourier'), __('Everything that happened', 'sitecourier')], ['settings', __('Settings', 'sitecourier'), __('Preferences', 'sitecourier')], ['diagnostics', __('Diagnostics', 'sitecourier'), __('Health checks', 'sitecourier')],
+	// [group title, [route, label, dashicon, other routes shown under it]]. Every old route still works.
+	const NAV = [
+		['', [['', __('Dashboard', 'sitecourier'), 'dashboard', []]]],
+		[__('Move', 'sitecourier'), [['migrate', __('Copy a site', 'sitecourier'), 'migrate', []], ['replace', __('Find & replace', 'sitecourier'), 'search', []], ['profiles', __('Saved migrations', 'sitecourier'), 'saved', []]]],
+		[__('Safety', 'sitecourier'), [['backups', __('Backups', 'sitecourier'), 'backup', []], ['jobs', __('Activity', 'sitecourier'), 'list-view', ['history']]]],
+		[__('Setup', 'sitecourier'), [['environments', __('Your sites', 'sitecourier'), 'networking', ['connect']], ['settings', __('Settings', 'sitecourier'), 'admin-settings', []], ['diagnostics', __('System checks', 'sitecourier'), 'yes-alt', []]]],
 	];
+	const icon = (name) => h('span', { class: 'dashicons dashicons-' + name, 'aria-hidden': 'true' });
 	const main = h('main', { class: 'sf-main', id: 'sf-main', tabindex: '-1' });
 	const nav = h('nav', { class: 'sf-nav', 'aria-label': 'SiteCourier' });
 	const modeBox = h('div', { class: 'sf-mode', role: 'group', 'aria-label': __('Interface mode', 'sitecourier') });
 
 	function drawChrome(route) {
-		mount(nav, h('a', { href: '#/', class: 'sf-nav__a', 'aria-current': route === '' ? 'page' : null }, __('Dashboard', 'sitecourier')),
-			ROUTES.map((r) => h('a', { href: '#/' + r[0], class: 'sf-nav__a', 'aria-current': route === r[0] ? 'page' : null }, r[1])));
+		const inside = (r) => r[0] === route || r[3].includes(route);
+		const here = NAV.flatMap((g) => g[1]).find(inside);
+		const toggle = h('button', { type: 'button', class: 'sf-btn sf-nav__toggle', 'aria-expanded': 'false', 'aria-controls': 'sf-nav-list', onclick: () => { toggle.setAttribute('aria-expanded', String(nav.classList.toggle('is-open'))); } }, icon('menu'), sprintf(/* translators: %s: name of the current screen */ __('Menu: %s', 'sitecourier'), here ? here[1] : 'SiteCourier'));
+		nav.classList.remove('is-open');
+		mount(nav, toggle, h('div', { class: 'sf-nav__list', id: 'sf-nav-list' }, NAV.map((g) => h('div', { class: 'sf-nav__group' }, g[0] ? h('span', { class: 'sf-nav__title' }, g[0]) : null,
+			g[1].map((r) => h('a', { href: '#/' + r[0], class: 'sf-nav__a', 'aria-current': inside(r) ? 'page' : null }, icon(r[2]), r[1]))))));
+		wrap.classList.toggle('is-advanced', mode === 'advanced');
+		const shut = () => { nav.classList.remove('is-open'); toggle.setAttribute('aria-expanded', 'false'); };
+		nav.onkeydown = (e) => { if (e.key === 'Escape' && nav.classList.contains('is-open')) { shut(); toggle.focus(); } };
+		nav.onclick = (e) => { if (e.target.closest('a')) { shut(); } };
 		mount(modeBox, ['beginner', 'advanced'].map((m) => h('button', { type: 'button', class: 'sf-seg', 'aria-pressed': String(mode === m), onclick: (ev) => setMode(m, ev.currentTarget) }, label(m))));
 	}
 	async function setMode(m, b) {
@@ -79,38 +90,49 @@
 	async function dashboard() {
 		const s = await api('GET', '/status');
 		const incoming = s.environments.filter((e) => e.direction === 'incoming' && e.status === 'pending');
-		const envs = s.environments.filter((e) => e.status !== 'pending' || e.direction === 'outgoing');
 		const reload = () => render();
 		const latest = s.backups[0];
 		const usable = s.environments.filter((e) => e.direction === 'outgoing' && e.status === 'active').sort((a, b) => String(b.last_migration || '').localeCompare(String(a.last_migration || '')));
 		const last = usable[0];
-		const hero = last ? card(__('Copy a site', 'sitecourier'), h('p', { class: 'sf-muted' }, last.last_migration ? sprintf(/* translators: %s: date and time */ __('Your last connection, used %s.', 'sitecourier'), when(last.last_migration)) : __('Your connected site.', 'sitecourier')),
-			route(...sidesFor(last, 'pull')),
-			h('div', { class: 'sf-actions sf-actions--wrap' }, link(__('Copy a site', 'sitecourier'), '#/migrate?env=' + last.id + '&fresh=1', 'primary'), link(__('Push this site there instead', 'sitecourier'), '#/migrate?env=' + last.id + '&dir=push'), link(__('Compare', 'sitecourier'), '#/environments/' + last.id + '?compare=1')))
-			: card(__('Get started', 'sitecourier'), h('p', null, __('Connect a second WordPress site to copy content, files or the whole site between them.', 'sitecourier')), h('div', { class: 'sf-actions' }, link(__('Connect a website', 'sitecourier'), '#/connect', 'primary')));
-		return page(__('Dashboard', 'sitecourier'), __('Move WordPress sites safely between servers.', 'sitecourier'),
+		const canPush = last && (!(last.scopes || []).length || last.scopes.some((x) => x === 'db:write' || x === 'files:write'));
+		const known = s.environments.filter((e) => e.status !== 'revoked');
+		const reach = known.filter((e) => e.direction === 'incoming' && e.status === 'active');
+		const open = s.jobs.filter((j) => ['pending', 'running', 'paused', 'awaiting_approval'].includes(j.status));
+		const bad = s.checks.filter((c) => checkLevel(c) !== 'ok');
+		const choice = (ic, title, text, href) => h('li', null, h('a', { class: 'sf-choice', href }, icon(ic), h('span', null, h('strong', null, title), h('span', { class: 'sf-help' }, text)), icon('arrow-right-alt')));
+		const start = last ? card(__('What do you want to do?', 'sitecourier'), h('ul', { class: 'sf-choices' },
+			choice('download', sprintf(/* translators: %s: site name */ __('Bring %s here', 'sitecourier'), last.name), __('Overwrites this site with what you choose. A backup is taken first.', 'sitecourier'), '#/migrate?env=' + last.id + '&dir=pull&fresh=1'),
+			!canPush ? null : choice('upload', sprintf(/* translators: %s: site name */ __('Send this site to %s', 'sitecourier'), last.name), __('Overwrites the other site with what you choose. A backup is taken first.', 'sitecourier'), '#/migrate?env=' + last.id + '&dir=push&fresh=1'),
+			choice('update', __('Copy only some posts or pages', 'sitecourier'), __('Compare both sites, then pick what to copy.', 'sitecourier'), '#/environments/' + last.id),
+			choice('backup', __('Back up this site', 'sitecourier'), __('Make a safety copy, or go back to an earlier one.', 'sitecourier'), '#/backups')),
+			usable.length > 1 ? h('p', { class: 'sf-more-sites' }, h('a', { href: '#/environments' }, sprintf(/* translators: %d: number of sites */ _n('Use another site (%d connected)', 'Use another site (%d connected)', usable.length, 'sitecourier'), usable.length))) : null)
+			: known.length ? card(__('No site to copy with yet', 'sitecourier'), h('p', null, __('You can copy as soon as a connection made from this site is approved on the other one.', 'sitecourier')),
+				h('div', { class: 'sf-actions sf-actions--wrap' }, link(__('Open your sites', 'sitecourier'), '#/environments', 'primary'), link(__('Connect a site', 'sitecourier'), '#/connect'), link(__('Back up this site', 'sitecourier'), '#/backups')))
+			: card(__('Connect your first site', 'sitecourier'), h('p', null, __('SiteCourier copies between two WordPress sites. Connecting them takes three steps:', 'sitecourier')),
+				h('ol', { class: 'sf-howto' }, h('li', null, __('Install SiteCourier on the other site too.', 'sitecourier')), h('li', null, __('Create a key on one site and paste it on the other.', 'sitecourier')), h('li', null, __('Approve the connection on the site that made the key.', 'sitecourier'))),
+				h('div', { class: 'sf-actions sf-actions--wrap' }, link(__('Connect a site', 'sitecourier'), '#/connect', 'primary'), link(__('Back up this site', 'sitecourier'), '#/backups')));
+		return page(__('Dashboard', 'sitecourier'), null,
 			incoming.map((e) => h('div', { class: 'sf-notice sf-notice--warn sf-incoming', role: 'alert' },
-				h('p', null, frag(/* translators: 1: site name, 2: site URL, 3: list of permissions */ __('%1$s (%2$s) wants to connect to this site and asked for: %3$s.', 'sitecourier'), h('strong', null, e.name || __('A site', 'sitecourier')), e.url, (e.scopes || []).join(', ') || __('no permissions', 'sitecourier'))),
+				h('p', null, frag(/* translators: 1: site name, 2: site URL, 3: list of permissions */ __('%1$s (%2$s) wants to connect to this site and asked for: %3$s.', 'sitecourier'), h('strong', null, e.name || __('A site', 'sitecourier')), e.url, scopeText(e.scopes) || __('no permissions', 'sitecourier'))),
 				h('p', { class: 'sf-help' }, sprintf(/* translators: %s: IP address */ __('Name and address are what the other site says about itself. The request came from IP %s. Approve only if you just created this key for it.', 'sitecourier'), e.request_ip || __('unknown', 'sitecourier'))),
 				h('div', { class: 'sf-actions' },
 					btn(__('Approve', 'sitecourier'), { kind: 'primary', attrs: { onclick: onclickRun(async () => { await api('POST', '/environments/' + e.id + '/approve'); toast(__('Connection approved.', 'sitecourier'), 'success'); reload(); }) } }),
 					btn(__('Reject', 'sitecourier'), { kind: 'danger', attrs: { onclick: () => typedModal({ title: __('Reject connection', 'sitecourier'), text: sprintf(/* translators: %s: site name */ __('Reject the request from %s?', 'sitecourier'), e.name), expected: 'reject', label: __('Reject', 'sitecourier'), onConfirm: async () => { await api('POST', '/environments/' + e.id + '/reject'); reload(); } }) } })))),
-			hero,
-			card(__('More actions', 'sitecourier'), h('div', { class: 'sf-actions sf-actions--wrap' },
-				last ? link(__('Connect another website', 'sitecourier'), '#/connect') : null, link(__('New migration', 'sitecourier'), '#/migrate?fresh=1'), link(__('Find & replace', 'sitecourier'), '#/replace'),
-				link(__('Create a backup', 'sitecourier'), '#/backups'), link(__('Manage environments', 'sitecourier'), '#/environments'), link(__('View history', 'sitecourier'), '#/history'))),
+			open.map((j) => h('div', { class: 'sf-notice sf-notice--row' + (j.status === 'running' || j.status === 'pending' ? '' : ' sf-notice--warn') }, h('span', null, badge(j.status), ' ', label(j.type) + ' #' + j.id), link(__('Open', 'sitecourier'), '#/jobs/' + j.id))),
+			start,
 			h('div', { class: 'sf-grid' },
-				card(__('Connected environments', 'sitecourier'), envs.length ? h('ul', { class: 'sf-list' }, envs.map((e) => h('li', null, badge(e.status), ' ', h('a', { href: '#/environments/' + e.id }, e.name), ' ', typeBadge(e.env_type), ' ', h('span', { class: 'sf-muted' }, e.direction === 'incoming' ? __('can access this site', 'sitecourier') : __('you can push/pull', 'sitecourier'))))) : empty(__('No sites connected yet.', 'sitecourier'), link(__('Connect a website', 'sitecourier'), '#/connect', 'primary'))),
-				card(__('Recent jobs', 'sitecourier'), s.jobs.length ? h('ul', { class: 'sf-list' }, s.jobs.slice(0, 5).map((j) => h('li', null, badge(j.status), ' ', h('a', { href: '#/jobs/' + j.id }, '#' + j.id + ' ' + label(j.type)), j.dry_run ? ' ' + __('(dry run)', 'sitecourier') : '', ' ', h('span', { class: 'sf-muted' }, when(j.created_at))))) : empty(__('No jobs yet.', 'sitecourier'), link(__('Start a migration', 'sitecourier'), '#/migrate?fresh=1', 'primary')), s.jobs.length > 5 ? link(__('All jobs', 'sitecourier'), '#/jobs') : null),
-				card(__('Recent errors', 'sitecourier'), s.errors.length ? h('ul', { class: 'sf-list' }, s.errors.slice(0, 3).map((l) => h('li', null, badge('error'), ' ', h('span', { class: 'sf-clamp', title: l.message }, l.message), ' ', h('span', { class: 'sf-muted' }, when(l.created_at))))) : h('p', { class: 'sf-muted' }, __('No errors. Good.', 'sitecourier')), s.errors.length ? link(__('Open history', 'sitecourier'), '#/history') : null),
-				card(__('Backups', 'sitecourier'), latest ? h('div', null, h('p', null, __('Latest: ', 'sitecourier'), h('strong', null, latest.label || sprintf(/* translators: %s: backup ID */ __('Backup #%s', 'sitecourier'), latest.id)), ' ', when(latest.created_at), ' ', badge(latest.verified ? 'verified' : 'pending', latest.verified ? 'success' : 'warn')), link(__('All backups', 'sitecourier'), '#/backups')) : empty(__('No backups yet.', 'sitecourier'), link(__('Create backup', 'sitecourier'), '#/backups', 'primary'))),
-				card(__('Profiles', 'sitecourier'), h('p', null, frag(/* translators: %s: number of profiles */ _n('%s saved migration profile.', '%s saved migration profiles.', s.profiles, 'sitecourier'), h('strong', null, String(s.profiles))), ' '), link(__('Manage profiles', 'sitecourier'), '#/profiles')),
-				card(__('System checks', 'sitecourier'), h('ul', { class: 'sf-list' }, s.checks.map((c) => h('li', null, checkBadge(c), ' ', c.label, checkLevel(c) !== 'ok' && c.help ? h('div', { class: 'sf-help' }, c.help) : null))),
-					h('p', { class: 'sf-muted' }, __('Free disk space: ', 'sitecourier'), s.free_space === null ? __('not reported by host', 'sitecourier') : bytes(s.free_space)))));
+				card(__('Recent activity', 'sitecourier'), s.jobs.length ? [h('ul', { class: 'sf-list' }, s.jobs.slice(0, 5).map((j) => h('li', { class: 'sf-list__row' }, h('span', null, h('a', { href: '#/jobs/' + j.id }, label(j.type) + ' #' + j.id), j.dry_run ? ' ' + __('(dry run)', 'sitecourier') : '', h('span', { class: 'sf-help' }, when(j.created_at))), badge(j.status)))), h('p', { class: 'sf-cardlink' }, h('a', { href: '#/jobs' }, __('All activity', 'sitecourier')))] : h('p', { class: 'sf-muted' }, __('Nothing has run yet. Copies, backups and restores show up here.', 'sitecourier'))),
+				card(__('Safety and health', 'sitecourier'), h('ul', { class: 'sf-list' },
+					h('li', { class: 'sf-list__row' }, h('span', null, h('a', { href: '#/backups' }, __('Latest backup', 'sitecourier')), h('span', { class: 'sf-help' }, latest ? (latest.label || sprintf(/* translators: %s: backup ID */ __('Backup #%s', 'sitecourier'), latest.id)) + ' · ' + when(latest.created_at) : __('None yet. SiteCourier takes one before every copy.', 'sitecourier'))), latest ? badge(latest.verified ? 'verified' : 'pending', latest.verified ? 'success' : 'warn') : null),
+					h('li', { class: 'sf-list__row' }, h('span', null, h('a', { href: '#/diagnostics' }, __('System checks', 'sitecourier')), h('span', { class: 'sf-help' }, bad.length ? sprintf(/* translators: %d: number of checks */ _n('%d check needs attention', '%d checks need attention', bad.length, 'sitecourier'), bad.length) : __('This server is ready.', 'sitecourier'))), checkBadge({ level: bad.some((c) => checkLevel(c) === 'error') ? 'error' : bad.length ? 'warning' : 'ok' })),
+					reach.length ? h('li', { class: 'sf-list__row' }, h('span', null, h('a', { href: '#/environments' }, __('Sites that can reach this one', 'sitecourier')), h('span', { class: 'sf-help' }, reach.map((e) => e.name || e.url).join(', '))), h('span', { class: 'sf-muted' }, String(reach.length))) : null,
+					h('li', { class: 'sf-list__row' }, h('span', null, __('Free disk space', 'sitecourier')), h('span', { class: 'sf-muted' }, s.free_space === null ? __('not reported by host', 'sitecourier') : bytes(s.free_space))),
+					s.errors.length ? h('li', { class: 'sf-list__row' }, h('span', null, h('a', { href: '#/history' }, __('Latest error', 'sitecourier')), h('span', { class: 'sf-help sf-clamp', title: s.errors[0].message }, s.errors[0].message), h('span', { class: 'sf-help' }, when(s.errors[0].created_at))), badge('error')) : null))));
 	}
 
 	/* ====================== Connect ====================== */
 	const SCOPES = [['db:read', __('Read database', 'sitecourier')], ['db:write', __('Write database', 'sitecourier')], ['files:read', __('Read files', 'sitecourier')], ['files:write', __('Write files', 'sitecourier')], ['backup', __('Create backups', 'sitecourier')]];
+	const scopeText = (list) => (list || []).map((x) => { const f = SCOPES.find((y) => y[0] === x); return f ? f[1] : x; }).join(', ');
 
 	async function connect(p, g) {
 		const st = await api('GET', '/status');
@@ -119,11 +141,12 @@
 		const keyOut = h('div');
 		const setScopes = (list) => { sel.clear(); list.forEach((x) => sel.add(x)); Object.keys(boxes).forEach((k) => { boxes[k].checked = sel.has(k); }); };
 		const scopeBox = h('div', { class: 'sf-checks' }, SCOPES.map((x) => {
-			const c = check(x[1] + ' (' + x[0] + ')', true, (e) => { e.target.checked ? sel.add(x[0]) : sel.delete(x[0]); });
+			const c = check(x[1] + (mode === 'advanced' ? ' (' + x[0] + ')' : ''), true, (e) => { e.target.checked ? sel.add(x[0]) : sel.delete(x[0]); });
 			boxes[x[0]] = c.querySelector('input');
 			return c;
 		}));
 
+		scopeBox.hidden = true;
 		function showKey(r) {
 			const ta = h('textarea', { class: 'sf-input sf-mono', readOnly: true, rows: 4, 'aria-label': __('Connection key', 'sitecourier') });
 			ta.value = r.connection;
@@ -135,31 +158,34 @@
 				h('div', { class: 'sf-actions' },
 					btn(__('Copy', 'sitecourier'), { attrs: { onclick: onclickRun(async () => { await copyText(ta.value, ta); toast(__('Key copied.', 'sitecourier'), 'success'); }) } }),
 					btn(__('Cancel key', 'sitecourier'), { kind: 'danger', attrs: { onclick: onclickRun(async () => { await api('DELETE', '/pairing-code'); clearInterval(t); clear(keyOut); toast(__('Key cancelled.', 'sitecourier')); }) } }), cd),
-				h('p', { class: 'sf-help' }, __('Permissions: ', 'sitecourier'), r.scopes.join(', ')));
+				h('p', { class: 'sf-help' }, __('Permissions: ', 'sitecourier'), scopeText(r.scopes)));
 		}
 		if (st.pairing) { mount(keyOut, notice(sprintf(/* translators: %s: date and time */ __('A connection key is already active (until %s). For safety it cannot be shown again; cancel it or generate a new one.', 'sitecourier'), when(st.pairing.expires)), 'warn'), btn(__('Cancel key', 'sitecourier'), { kind: 'danger', attrs: { onclick: onclickRun(async () => { await api('DELETE', '/pairing-code'); clear(keyOut); }) } })); }
 
-		const A = card(__('Let another site connect to this one', 'sitecourier'),
-			h('p', null, __('Choose what the other site may do here, then create a key.', 'sitecourier')), scopeBox,
-			h('div', { class: 'sf-actions sf-actions--wrap' },
-				btn(__('Full access', 'sitecourier'), { attrs: { onclick: () => setScopes(SCOPES.map((x) => x[0])) } }),
-				btn(__('Read-only (other site can only pull from here)', 'sitecourier'), { attrs: { onclick: () => setScopes(['db:read', 'files:read']) } })),
+		const A = card(__('Create a key on this site', 'sitecourier'),
+			h('p', null, __('Create a key here, then paste it on the other site.', 'sitecourier')),
+			h('div', { class: 'sf-radios', role: 'radiogroup', 'aria-label': __('What the other site may do here', 'sitecourier') }, [
+				['full', __('Copy both ways', 'sitecourier'), __('The other site can copy from here and replace this site.', 'sitecourier'), SCOPES.map((x) => x[0])],
+				['read', __('Only copy from here', 'sitecourier'), __('The other site can never change this one. Best for a live site.', 'sitecourier'), ['db:read', 'files:read']],
+				['pick', __('Choose permissions', 'sitecourier'), __('Set database, files and backups one by one.', 'sitecourier'), null],
+			].map((o) => h('label', { class: 'sf-radio' }, h('input', { type: 'radio', name: 'access', checked: o[0] === 'full', onchange: () => { if (o[3]) { setScopes(o[3]); } scopeBox.hidden = !!o[3]; } }), h('span', null, h('strong', null, o[1]), h('span', { class: 'sf-help' }, o[2]))))), scopeBox,
 			h('div', { class: 'sf-actions' }, btn(__('Create connection key', 'sitecourier'), { kind: 'primary', attrs: { onclick: onclickRun(async () => { if (!sel.size) { throw new Error(__('Choose at least one permission.', 'sitecourier')); } showKey(await api('POST', '/pairing-code', { scopes: [...sel] })); }) } })), keyOut);
 
 		const f = { connection: h('textarea', { class: 'sf-input sf-mono', rows: 3, required: true }), name: h('input', { class: 'sf-input', type: 'text' }), env_type: select(['local', 'development', 'staging', 'production', 'custom'], 'staging', null, __('Type', 'sitecourier')), client: h('input', { class: 'sf-input', type: 'text' }), project: h('input', { class: 'sf-input', type: 'text' }) };
 		const after = h('div');
-		const B = card(__('Connect to another site', 'sitecourier'),
+		const B = card(__('I have a key from the other site', 'sitecourier'),
 			h('p', null, __('Paste a key created on the other site.', 'sitecourier')),
 			h('form', { onsubmit: (ev) => { ev.preventDefault(); const b = ev.target.querySelector('button[type=submit]'); run(b, async () => {
 				const env = await api('POST', '/environments/connect', { connection: f.connection.value.trim(), name: f.name.value.trim(), env_type: f.env_type.value, client: f.client.value.trim(), project: f.project.value.trim() });
 				f.connection.value = '';
 				const st2 = h('span', null, badge(env.status));
 				mount(after, notice(sprintf(/* translators: %s: site URL */ __('Request sent to %s. Approve it on the other site (SiteCourier > Dashboard), then check the status here.', 'sitecourier'), env.url), 'info'), h('p', null, __('Status: ', 'sitecourier'), st2),
-					h('div', { class: 'sf-actions' }, btn(__('Check status', 'sitecourier'), { kind: 'primary', attrs: { onclick: onclickRun(async () => { const r = await api('POST', '/environments/' + env.id + '/ping'); mount(st2, badge(r.status)); if (r.status === 'active') { toast(__('Connected.', 'sitecourier'), 'success'); } else { toast(r.message || __('Still waiting for approval on the other site.', 'sitecourier')); } }) } }), link(__('Open environments', 'sitecourier'), '#/environments')));
+					h('div', { class: 'sf-actions' }, btn(__('Check status', 'sitecourier'), { kind: 'primary', attrs: { onclick: onclickRun(async () => { const r = await api('POST', '/environments/' + env.id + '/ping'); mount(st2, badge(r.status)); if (r.status === 'active') { toast(__('Connected.', 'sitecourier'), 'success'); } else { toast(r.message || __('Still waiting for approval on the other site.', 'sitecourier')); } }) } }), link(__('Open your sites', 'sitecourier'), '#/environments')));
 			}); } },
-				field(__('Connection key', 'sitecourier'), f.connection), field(__('Name', 'sitecourier'), f.name, __('For example "Client staging".', 'sitecourier')), field(__('Type', 'sitecourier'), f.env_type), field(__('Client (optional)', 'sitecourier'), f.client), field(__('Project (optional)', 'sitecourier'), f.project),
+				field(__('Connection key', 'sitecourier'), f.connection), field(__('Name', 'sitecourier'), f.name, __('For example "Client staging".', 'sitecourier')), field(__('Type', 'sitecourier'), f.env_type),
+				h('details', { class: 'sf-more', open: mode === 'advanced' }, h('summary', null, __('Group by client or project (optional)', 'sitecourier')), field(__('Client (optional)', 'sitecourier'), f.client), field(__('Project (optional)', 'sitecourier'), f.project)),
 				h('div', { class: 'sf-actions' }, h('button', { type: 'submit', class: 'sf-btn sf-btn--primary' }, __('Connect', 'sitecourier')))), after);
-		return page(__('Connect', 'sitecourier'), __('Two sites connect with a one-time key. The other site must approve.', 'sitecourier'), h('div', { class: 'sf-grid sf-grid--2' }, A, B));
+		return page(__('Connect a site', 'sitecourier'), __('Create a key on one site, paste it on the other, then approve the request on the site that made the key.', 'sitecourier'), h('div', { class: 'sf-grid sf-grid--2' }, A, B));
 	}
 
 	async function copyText(text, el) {
@@ -183,7 +209,7 @@
 				a.push(btn(__('Reject', 'sitecourier'), { kind: 'danger', attrs: { onclick: () => typedModal({ title: __('Reject connection', 'sitecourier'), text: sprintf(/* translators: %s: site name */ __('Reject the request from %s?', 'sitecourier'), e.name), expected: 'reject', label: __('Reject', 'sitecourier'), onConfirm: async () => { await api('POST', '/environments/' + e.id + '/reject'); reload(); } }) } }));
 				return a;
 			}
-			if (e.direction === 'outgoing' && e.status !== 'revoked') { a.push(btn(__('Ping', 'sitecourier'), { attrs: { onclick: onclickRun(async () => { const r = await api('POST', '/environments/' + e.id + '/ping'); toast(e.name + ': ' + (r.message || label(r.status)), r.status === 'active' ? 'success' : 'info'); reload(); }) } })); }
+			if (e.direction === 'outgoing' && e.status !== 'revoked') { a.push(btn(__('Test', 'sitecourier'), { attrs: { onclick: onclickRun(async () => { const r = await api('POST', '/environments/' + e.id + '/ping'); toast(e.name + ': ' + (r.message || label(r.status)), r.status === 'active' ? 'success' : 'info'); reload(); }) } })); }
 			if (e.direction === 'outgoing' && e.status === 'active') { a.push(link(__('Compare', 'sitecourier'), '#/environments/' + e.id + '?compare=1')); }
 			const more = [btn(__('Edit', 'sitecourier'), { attrs: { onclick: () => editEnv(e, reload) } })];
 			if (e.status !== 'revoked') { more.push(btn(__('Revoke', 'sitecourier'), { kind: 'danger', attrs: { onclick: () => typedModal({ title: __('Revoke access', 'sitecourier'), text: sprintf(/* translators: %s: site name */ __('Revoking stops %s from working with this site.', 'sitecourier'), e.name), expected: 'revoke', label: __('Revoke', 'sitecourier'), onConfirm: async () => { await api('POST', '/environments/' + e.id + '/revoke'); reload(); } }) } })); }
@@ -199,11 +225,12 @@
 			if (!list.length) { return null; }
 			const g = {};
 			list.forEach((e) => { const c = e.client || __('No client', 'sitecourier'), pr = e.project || __('No project', 'sitecourier'); ((g[c] = g[c] || {})[pr] = g[c][pr] || []).push(e); });
-			return Object.keys(g).map((c) => h('div', { class: 'sf-group' }, h('h3', null, c), Object.keys(g[c]).map((pr) => h('div', null, h('h4', { class: 'sf-muted' }, pr), table([__('Site', 'sitecourier'), __('Type', 'sitecourier'), __('Status', 'sitecourier'), __('Last migration', 'sitecourier'), __('Actions', 'sitecourier')], g[c][pr].map(row))))));
+			return Object.keys(g).map((c) => h('div', { class: 'sf-group' }, c === __('No client', 'sitecourier') && Object.keys(g).length === 1 ? null : h('h3', null, c), Object.keys(g[c]).map((pr) => h('div', null, pr === __('No project', 'sitecourier') && Object.keys(g[c]).length === 1 ? null : h('h4', { class: 'sf-muted' }, pr), table([__('Site', 'sitecourier'), __('Type', 'sitecourier'), __('Status', 'sitecourier'), __('Last migration', 'sitecourier'), __('Actions', 'sitecourier')], g[c][pr].map(row))))));
 		};
-		return page(__('Environments', 'sitecourier'), __('Sites connected to this one.', 'sitecourier'),
-			card(__('Sites you can push to or pull from', 'sitecourier'), grouped(out) || empty(__('No outgoing connections yet.', 'sitecourier'), link(__('Connect a website', 'sitecourier'), '#/connect', 'primary'))),
-			card(__('Sites that can access this site', 'sitecourier'), grouped(inc) || empty(__('Nobody is connected to this site. Create a connection key to let another site in.', 'sitecourier'), link(__('Create a key', 'sitecourier'), '#/connect'))));
+		return page(__('Your sites', 'sitecourier'), __('Sites connected to this one.', 'sitecourier'),
+			h('div', { class: 'sf-toolbar' }, link(__('Connect a site', 'sitecourier'), '#/connect', out.length ? 'primary' : null)),
+			card(__('Sites you can copy to or from', 'sitecourier'), grouped(out) || empty(__('No outgoing connections yet.', 'sitecourier'), link(__('Connect a website', 'sitecourier'), '#/connect', 'primary'))),
+			card(__('Sites that can reach this one', 'sitecourier'), grouped(inc) || empty(__('Nobody is connected to this site. Create a connection key to let another site in.', 'sitecourier'), link(__('Create a key', 'sitecourier'), '#/connect'))));
 	}
 
 	function editEnv(e, done) {
@@ -233,9 +260,9 @@
 		const canUse = e.direction === 'outgoing' && e.status === 'active';
 		const cmpBtn = btn(__('Compare with this site', 'sitecourier'), { attrs: { onclick: (ev) => loadCmp(ev.currentTarget) } });
 		const view = page(e.name || __('Environment', 'sitecourier'), null,
-			link(__('← All environments', 'sitecourier'), '#/environments'),
-			card(__('Details', 'sitecourier'), kv([[__('URL', 'sitecourier'), e.url], [__('Type', 'sitecourier'), typeBadge(e.env_type)], [__('Status', 'sitecourier'), badge(e.status)], [__('Direction', 'sitecourier'), e.direction === 'incoming' ? __('Can access this site', 'sitecourier') : __('You can push/pull', 'sitecourier')], [__('Permissions', 'sitecourier'), (e.scopes || []).join(', ')], [__('Client', 'sitecourier'), e.client], [__('Project', 'sitecourier'), e.project], [__('Last seen', 'sitecourier'), when(e.last_seen)], [__('Last migration', 'sitecourier'), when(e.last_migration)], [__('Notes', 'sitecourier'), e.notes]]),
-				canUse ? h('div', { class: 'sf-actions sf-actions--wrap' }, link(__('Copy this site to…', 'sitecourier'), '#/migrate?env=' + id + '&dir=push', 'primary'), link(__('Bring this site here', 'sitecourier'), '#/migrate?env=' + id + '&dir=pull')) : null),
+			h('p', null, h('a', { href: '#/environments' }, __('← Your sites', 'sitecourier'))),
+			card(__('Details', 'sitecourier'), kv([[__('URL', 'sitecourier'), e.url], [__('Type', 'sitecourier'), typeBadge(e.env_type)], [__('Status', 'sitecourier'), badge(e.status)], [__('Direction', 'sitecourier'), e.direction === 'incoming' ? __('Can access this site', 'sitecourier') : __('You can push/pull', 'sitecourier')], [__('Permissions', 'sitecourier'), mode === 'advanced' ? (e.scopes || []).join(', ') : scopeText(e.scopes)], [__('Client', 'sitecourier'), e.client], [__('Project', 'sitecourier'), e.project], [__('Last seen', 'sitecourier'), when(e.last_seen)], [__('Last migration', 'sitecourier'), when(e.last_migration)], [__('Notes', 'sitecourier'), e.notes]]),
+				canUse ? h('div', { class: 'sf-actions sf-actions--wrap' }, link(sprintf(/* translators: %s: site name */ __('Bring %s here', 'sitecourier'), e.name), '#/migrate?env=' + id + '&dir=pull'), link(sprintf(/* translators: %s: site name */ __('Send this site to %s', 'sitecourier'), e.name), '#/migrate?env=' + id + '&dir=push')) : null),
 			canUse ? card(__('Compare', 'sitecourier'), cmpBtn, cmp) : null,
 			canUse ? syncPanel(e) : null);
 		if (canUse && p.query.get('compare')) { setTimeout(() => { if (live(g)) { loadCmp(cmpBtn); } }, 0); }
@@ -357,11 +384,11 @@
 		if (p.query.get('env')) { w.env_id = Number(p.query.get('env')); }
 		if (p.query.get('dir')) { w.direction = p.query.get('dir') === 'push' ? 'push' : 'pull'; }
 		if (p.query.get('preset') === 'clone') { w.preset = 'everything'; w.direction = 'pull'; }
-		if (!envs.length) { return page(__('Migrate', 'sitecourier'), null, empty(__('Connect a website first. You need an active connection to copy anything.', 'sitecourier'), link(__('Connect a website', 'sitecourier'), '#/connect', 'primary'))); }
+		if (!envs.length) { return page(__('Copy a site', 'sitecourier'), null, empty(__('Connect a website first. You need an active connection to copy anything.', 'sitecourier'), link(__('Connect a website', 'sitecourier'), '#/connect', 'primary'))); }
 		if (!envs.some((e) => e.id === w.env_id)) { w.env_id = envs[0].id; }
 		const body = h('div'), routeBox = h('div');
 		const stepper = h('ol', { class: 'sf-steps', 'aria-label': __('Wizard steps', 'sitecourier') });
-		const NAMES = [__('Source & destination', 'sitecourier'), __('What to migrate', 'sitecourier'), __('Review', 'sitecourier'), __('Confirm', 'sitecourier')];
+		const NAMES = [__('Direction', 'sitecourier'), __('What to copy', 'sitecourier'), __('Review', 'sitecourier'), __('Confirm', 'sitecourier')];
 		const env = () => envs.find((e) => e.id === w.env_id);
 		const draw = () => {
 			mount(stepper, NAMES.map((n, i) => h('li', { class: 'sf-step' + (w.step === i + 1 ? ' is-current' : w.step > i + 1 ? ' is-done' : ''), 'aria-current': w.step === i + 1 ? 'step' : null }, w.step > i + 1 ? h('button', { type: 'button', class: 'sf-step__btn', title: sprintf(/* translators: %s: step name */ __('Go back to %s', 'sitecourier'), n), onclick: () => { w.step = i + 1; draw(); } }, h('span', { class: 'sf-step__n' }, String(i + 1)), ' ', n) : [h('span', { class: 'sf-step__n' }, String(i + 1)), ' ', n])));
@@ -378,8 +405,8 @@
 			return w.direction === 'push' ? { from: me, to: nm + ' (' + hostOf(e && e.url) + ')' } : { from: nm + ' (' + hostOf(e && e.url) + ')', to: me };
 		}
 		function step1() {
-			const dirs = h('div', { class: 'sf-radios', role: 'radiogroup', 'aria-label': __('Direction', 'sitecourier') }, [['push', __('Copy this site to… (Push)', 'sitecourier'), __('Send this site to the other environment.', 'sitecourier')], ['pull', __('Bring a site here (Pull)', 'sitecourier'), __('Copy the other environment onto this site.', 'sitecourier')]].map((d) => h('label', { class: 'sf-radio' }, h('input', { type: 'radio', name: 'dir', checked: w.direction === d[0], onchange: () => { w.direction = d[0]; w.tsel = null; w.sub = { themes: null, plugins: null }; w.pick = { themes: 'all', plugins: 'all' }; draw(); } }), h('span', null, h('strong', null, d[1]), h('span', { class: 'sf-help' }, d[2])))));
-			return card(__('1. Source & destination', 'sitecourier'), field(__('Other environment', 'sitecourier'), select(envs.map((e) => [String(e.id), e.name + ' (' + hostOf(e.url) + ')']), String(w.env_id), (ev) => { w.env_id = Number(ev.target.value); w.tsel = null; w.sub = { themes: null, plugins: null }; w.pick = { themes: 'all', plugins: 'all' }; draw(); }, __('Environment', 'sitecourier'))), dirs,
+			const dirs = h('div', { class: 'sf-radios', role: 'radiogroup', 'aria-label': __('Direction', 'sitecourier') }, [['pull', sprintf(/* translators: %s: site name */ __('Bring %s here', 'sitecourier'), env().name), __('Pull: overwrites this site with what you choose next.', 'sitecourier')], ['push', sprintf(/* translators: %s: site name */ __('Send this site to %s', 'sitecourier'), env().name), __('Push: overwrites the other site with what you choose next.', 'sitecourier')]].map((d) => h('label', { class: 'sf-radio' }, h('input', { type: 'radio', name: 'dir', checked: w.direction === d[0], onchange: () => { w.direction = d[0]; w.tsel = null; w.sub = { themes: null, plugins: null }; w.pick = { themes: 'all', plugins: 'all' }; draw(); } }), h('span', null, h('strong', null, d[1]), h('span', { class: 'sf-help' }, d[2])))));
+			return card(__('Which way do you want to copy?', 'sitecourier'), field(__('Other site', 'sitecourier'), select(envs.map((e) => [String(e.id), e.name + ' (' + hostOf(e.url) + ')']), String(w.env_id), (ev) => { w.env_id = Number(ev.target.value); w.tsel = null; w.sub = { themes: null, plugins: null }; w.pick = { themes: 'all', plugins: 'all' }; draw(); }, __('Environment', 'sitecourier'))), dirs,
 				nav2(false, () => { w.step = 2; draw(); }));
 		}
 
@@ -389,9 +416,9 @@
 				const ins = inspectCache[w.env_id], n = ins ? Number(((w.direction === 'push' ? ins.remote : ins.local).counts || {}).orders) || 0 : 0;
 				if (n) { mount(hint, h('span', { class: 'sf-tag sf-tag--ok' }, __('Suggested', 'sitecourier')), ' ', sprintf(/* translators: %s: number of orders */ _n('The destination has %s order.', 'The destination has %s orders.', n, 'sitecourier'), fmt(n))); }
 			};
-			const presets = h('div', { class: 'sf-radios sf-radios--presets', role: 'radiogroup', 'aria-label': __('What to migrate', 'sitecourier') }, PRESETS.map((x) => h('label', { class: 'sf-radio' }, h('input', { type: 'radio', name: 'preset', checked: w.preset === x[0], onchange: () => { const redraw = w.preset === 'custom' || x[0] === 'custom'; w.preset = x[0]; if (redraw) { draw(); } } }), h('span', null, h('strong', null, x[1]), h('span', { class: 'sf-help' }, x[2]), x[0] === 'live_store' ? hint : null))));
+			const presets = h('div', { class: 'sf-radios sf-radios--presets', role: 'radiogroup', 'aria-label': __('What to copy', 'sitecourier') }, PRESETS.map((x) => h('label', { class: 'sf-radio' }, h('input', { type: 'radio', name: 'preset', checked: w.preset === x[0], onchange: () => { const redraw = w.preset === 'custom' || x[0] === 'custom'; w.preset = x[0]; if (redraw) { draw(); } } }), h('span', null, h('strong', null, x[1]), h('span', { class: 'sf-help' }, x[2]), x[0] === 'live_store' ? hint : null))));
 			if (inspectCache[w.env_id]) { suggest(); } else if (w.preset !== 'custom') { const id = w.env_id; api('GET', '/environments/' + id + '/inspect').then((r) => { inspectCache[id] = r; suggest(); }).catch(() => {}); }
-			if (w.preset !== 'custom') { return card(__('2. What to migrate', 'sitecourier'), presets, nav2(true, () => { w.step = 3; draw(); })); }
+			if (w.preset !== 'custom') { return card(__('What do you want to copy?', 'sitecourier'), presets, nav2(true, () => { w.step = 3; draw(); })); }
 			const adv = h('div');
 			const extra = h('div');
 			const loadInspect = async () => {
@@ -437,7 +464,7 @@
 					field(__('Rows per batch', 'sitecourier'), h('input', { class: 'sf-input', type: 'number', min: 10, max: 5000, value: w.rows, oninput: (ev) => { w.rows = ev.target.value; } }), __('Database rows sent per request. Higher is faster; lower it only if the other host times out or runs out of memory.', 'sitecourier')), field(__('Transfer chunk size (MB)', 'sitecourier'), h('input', { class: 'sf-input', type: 'number', min: 0.0625, max: 4, step: 'any', value: w.chunkMb, oninput: (ev) => { w.chunkMb = ev.target.value; } }), __('Data per request, up to 4 MB. Small files are bundled together up to this size, big files are split into pieces of it. Lower it only if the host rejects large requests.', 'sitecourier')),
 					check(__('Mirror deletions', 'sitecourier'), w.mirror, (ev) => { w.mirror = ev.target.checked; }, null, __('Delete files on the destination that do not exist on the source. They are backed up first.', 'sitecourier')), check(__('Also replace GUIDs', 'sitecourier'), w.guids, (ev) => { w.guids = ev.target.checked; }, null, __('Rewrite post GUIDs to the new address. Usually leave off: feed readers use GUIDs as permanent IDs.', 'sitecourier'))));
 			loadInspect();
-			return card(__('2. What to migrate', 'sitecourier'), presets, adv, extra, nav2(true, () => { const c = components(w); if (!c.db && !Object.keys(c.files).length) { throw new Error(__('Select at least one thing to migrate.', 'sitecourier')); } if (c.db && c.tables && !c.tables.length) { throw new Error(__('Select at least one table or turn the database off.', 'sitecourier')); } ['themes', 'plugins'].forEach((r) => { if (w.roots[r] && w.pick[r] !== 'all' && w.sub[r] && !w.sub[r].size) { throw new Error((r === 'themes' ? __('No themes selected. Choose at least one or untick themes.', 'sitecourier') : __('No plugins selected. Choose at least one or untick plugins.', 'sitecourier'))); } }); w.step = 3; draw(); }));
+			return card(__('What do you want to copy?', 'sitecourier'), presets, adv, extra, nav2(true, () => { const c = components(w); if (!c.db && !Object.keys(c.files).length) { throw new Error(__('Select at least one thing to migrate.', 'sitecourier')); } if (c.db && c.tables && !c.tables.length) { throw new Error(__('Select at least one table or turn the database off.', 'sitecourier')); } ['themes', 'plugins'].forEach((r) => { if (w.roots[r] && w.pick[r] !== 'all' && w.sub[r] && !w.sub[r].size) { throw new Error((r === 'themes' ? __('No themes selected. Choose at least one or untick themes.', 'sitecourier') : __('No plugins selected. Choose at least one or untick plugins.', 'sitecourier'))); } }); w.step = 3; draw(); }));
 		}
 
 		function summary() {
@@ -457,10 +484,11 @@
 				c.db ? h('li', null, __('Site addresses are rewritten to the destination address.', 'sitecourier')) : null,
 				h('li', null, sprintf(/* translators: %s: domain */ __('A backup of %s is taken first. You can roll back from the job page or Backups.', 'sitecourier'), host)));
 		}
+		const details = () => h('details', { class: 'sf-more', open: mode === 'advanced' }, h('summary', null, __('Details', 'sitecourier')), summary());
 		function step3() {
-			return card(__('3. Review', 'sitecourier'), h('h3', null, __('What will happen', 'sitecourier')), plan(), h('h3', null, __('Details', 'sitecourier')), summary(),
-				h('p', { class: 'sf-help' }, __('A dry run checks everything and shows sample changes, but changes nothing.', 'sitecourier')),
-				h('div', { class: 'sf-actions' }, btn(__('Back', 'sitecourier'), { attrs: { onclick: () => { w.step = 2; draw(); } } }), btn(__('Run dry run', 'sitecourier'), { attrs: { onclick: onclickRun(async () => { const j = await api('POST', '/jobs', Object.assign({ type: 'migrate', dry_run: true, label: w.label || 'Dry run' }, payload(w))); go('#/jobs/' + j.id); }) } }), btn(__('Next: confirm', 'sitecourier'), { kind: 'primary', attrs: { onclick: () => { w.step = 4; draw(); } } })));
+			return card(__('What will happen', 'sitecourier'), plan(), details(),
+				h('p', null, __('Check first: SiteCourier compares both sites and lists problems. Nothing is changed.', 'sitecourier')),
+				h('div', { class: 'sf-actions sf-actions--wrap' }, btn(__('Back', 'sitecourier'), { attrs: { onclick: () => { w.step = 2; draw(); } } }), btn(__('Check first (dry run)', 'sitecourier'), { kind: 'primary', attrs: { onclick: onclickRun(async () => { const sent = payload(w); const j = await api('POST', '/jobs', Object.assign({ type: 'migrate', dry_run: true, label: w.label || 'Dry run' }, sent)); w.checked = [j.id, JSON.stringify(sent)]; go('#/jobs/' + j.id); }) } }), btn(__('Skip the check', 'sitecourier'), { attrs: { onclick: () => { w.step = 4; draw(); } } })));
 		}
 		function step4() {
 			const e = env(), host = destHost(e, w.direction);
@@ -477,14 +505,14 @@
 				const r = await api(w.profileId ? 'PUT' : 'POST', '/profiles' + (w.profileId ? '/' + w.profileId : ''), d);
 				w.profileId = r.id; toast(__('Profile saved.', 'sitecourier'), 'success');
 			}) } });
-			return card(__('4. Confirm', 'sitecourier'), summary(), field(__('Label (optional)', 'sitecourier'), lab),
+			return card(__('Confirm and start', 'sitecourier'), plan(), details(),
 				h('p', { class: 'sf-confirm' }, frag(/* translators: %s: domain name */ __('This overwrites %s. Type the domain to enable the button.', 'sitecourier'), h('strong', null, host))), typed,
 				h('div', { class: 'sf-actions' }, btn(__('Back', 'sitecourier'), { attrs: { onclick: () => { w.step = 3; draw(); } } }), start),
-				h('hr'), h('h3', null, __('Save as profile', 'sitecourier')), h('p', { class: 'sf-help' }, __('Run the same migration again later, or on a schedule.', 'sitecourier')), field(__('Profile name', 'sitecourier'), pn), field(__('Schedule', 'sitecourier'), sched, __('Scheduled runs need the destination domain typed above.', 'sitecourier')), h('div', { class: 'sf-actions' }, save));
+				h('details', { class: 'sf-more sf-more--after', open: mode === 'advanced' || !!w.profileId }, h('summary', null, __('Label, save or schedule (optional)', 'sitecourier')), field(__('Label (optional)', 'sitecourier'), lab), field(__('Profile name', 'sitecourier'), pn), field(__('Schedule', 'sitecourier'), sched, __('Scheduled runs need the destination domain typed above.', 'sitecourier')), h('div', { class: 'sf-actions' }, save)));
 		}
 		const root = h('div', null, w.profileId ? notice(__('Editing a saved profile. "Update profile" on the last step saves your changes.', 'sitecourier')) : null, stepper, routeBox, body);
 		draw();
-		return page(__('Migrate', 'sitecourier'), __('Copy a site to another environment, or bring one here.', 'sitecourier'), root);
+		return page(__('Copy a site', 'sitecourier'), null, root);
 	}
 
 	/* ====================== Job page ====================== */
@@ -496,8 +524,12 @@
 		const id = Number(p.id);
 		let job = await api('GET', '/jobs/' + id);
 		const envs = await getEnvs().catch(() => []);
-		const head = h('div'), prog = h('div', { role: 'status', 'aria-live': 'polite', class: 'sf-live' }), bars = h('div'), actions = h('div', { class: 'sf-actions sf-actions--wrap' }), detail = h('div'), logBox = h('div'), msg = h('div');
-		const samples = [];
+		const head = h('div'), prog = h('div', { role: 'status', 'aria-live': 'polite', class: 'sf-live' }), bars = h('div'), actions = h('div', { class: 'sf-actions sf-actions--wrap' }), detail = h('div'), logBox = h('div'), warnBox = h('div'), msg = h('div');
+		const samples = [], opened = {};
+		// The page redraws every second while a job runs, so remember what the user opened.
+		const more = (key, title, open, ...kids) => h('details', { class: 'sf-more', open: key in opened ? opened[key] : open, ontoggle: (ev) => { opened[key] = ev.currentTarget.open; } }, h('summary', { 'data-key': key }, title), kids);
+		let drawn = '';
+		const adv = mode === 'advanced';
 		let actKey = '', looping = false;
 
 		function speed() {
@@ -531,8 +563,8 @@
 				h('h2', null, sprintf(/* translators: 1: job type, 2: job ID */ __('%1$s job #%2$s', 'sitecourier'), label(job.type), job.id), job.params && job.params.label ? ': ' + job.params.label : ''),
 				job.type === 'migrate' && job.params && job.params.direction ? route(...sidesFor(envs.find((e) => e.id === Number(job.env_id)), job.params.direction).map((x) => Object.assign(x, { overwrite: x.overwrite && !job.dry_run }))) : null,
 				job.dry_run ? notice(__('Dry run — nothing was changed', 'sitecourier'), 'info') : null,
-				h('p', null, badge(job.status), ' ', h('span', { class: 'sf-muted' }, sprintf(/* translators: %s: job stage */ __('Stage: %s', 'sitecourier'), label(job.stage)) + (job.params && job.params.direction ? ' · ' + (job.params.direction === 'push' ? __('Push', 'sitecourier') : __('Pull', 'sitecourier')) + ' · ' + envName(envs, job.env_id) : '') + ' · ' + sprintf(/* translators: %s: date and time */ __('Started %s', 'sitecourier'), when(job.created_at)))),
-				job.type === 'migrate' ? h('ol', { class: 'sf-steps sf-steps--stage', 'aria-label': __('Stages', 'sitecourier') }, (job.dry_run ? STAGES.slice(0, 3) : STAGES).map((s, i) => h('li', { class: 'sf-step' + ((job.status === 'completed' && !job.dry_run) || (idx > i) || (job.dry_run && job.status === 'completed') ? ' is-done' : idx === i ? (failed ? ' is-failed' : ' is-current') : ''), 'aria-current': idx === i && !FINAL.includes(job.status) ? 'step' : null }, h('span', { class: 'sf-step__n' }, String(i + 1)), ' ', label(s)))) : null,
+				h('p', null, badge(job.status), ' ', h('span', { class: 'sf-muted' }, (job.status === 'completed' ? '' : sprintf(/* translators: %s: job stage */ __('Stage: %s', 'sitecourier'), label(job.stage)) + ' · ') + (job.params && job.params.direction ? (job.params.direction === 'push' ? __('Push', 'sitecourier') : __('Pull', 'sitecourier')) + ' · ' + envName(envs, job.env_id) + ' · ' : '') + sprintf(/* translators: %s: date and time */ __('Started %s', 'sitecourier'), when(job.created_at)))),
+				job.type === 'migrate' && job.status !== 'completed' ? h('ol', { class: 'sf-steps sf-steps--stage', 'aria-label': __('Stages', 'sitecourier') }, (job.dry_run ? STAGES.slice(0, 3) : STAGES).map((s, i) => h('li', { class: 'sf-step' + ((job.status === 'completed' && !job.dry_run) || (idx > i) || (job.dry_run && job.status === 'completed') ? ' is-done' : idx === i ? (failed ? ' is-failed' : ' is-current') : ''), 'aria-current': idx === i && !FINAL.includes(job.status) ? 'step' : null }, h('span', { class: 'sf-step__n' }, String(i + 1)), ' ', label(s)))) : null,
 				job.stage === 'rolling_back' ? notice(__('Rolling back to the pre-migration backup…', 'sitecourier'), 'warn') : null,
 				job.status === 'awaiting_approval' ? notice(__('This job targets production and needs another administrator to approve it. You cannot approve your own job.', 'sitecourier'), 'warn') : null,
 				job.status === 'paused' ? notice(__('Paused. Resume to continue where it stopped.', 'sitecourier'), 'warn') : null,
@@ -545,6 +577,11 @@
 			actKey = key;
 			const a = [], st = job.status, written = ['importing', 'validating', 'completed'].includes(job.stage) && !job.dry_run;
 			const act = (name, text, kind) => btn(text, { kind, attrs: { onclick: onclickRun(async () => { job = Object.assign(job, await api('POST', '/jobs/' + id + '/' + name)); actKey = ''; refresh(); if (['pending', 'running'].includes(job.status)) { startLoop(); } }) } });
+			// Straight from a finished check to the confirm step, as long as the selection is still the one that was checked.
+			if (job.dry_run && job.type === 'migrate' && st === 'completed' && wiz && wiz.checked && wiz.checked[0] === id && wiz.checked[1] === JSON.stringify(payload(wiz))) {
+				const back = (step) => () => { wiz.step = step; go('#/migrate'); };
+				a.push(btn(__('Continue to confirm', 'sitecourier'), { kind: 'primary', attrs: { onclick: back(4) } }), btn(__('Change what to copy', 'sitecourier'), { attrs: { onclick: back(2) } }));
+			}
 			if (['pending', 'running'].includes(st)) { a.push(act('pause', __('Pause', 'sitecourier'))); }
 			if (['paused', 'failed'].includes(st)) { a.push(act('resume', __('Resume', 'sitecourier'), 'primary')); }
 			if (st === 'awaiting_approval') { a.push(act('approve', __('Approve', 'sitecourier'), 'primary')); }
@@ -559,26 +596,34 @@
 		}
 		function row(name, v) { return v === undefined || v === null || v === '' ? null : [name, v]; }
 		function drawDetail() {
+			const now = JSON.stringify([job.status, job.report, job.log]);
+			if (now === drawn) { return; } // Do not rebuild under a keyboard or screen reader user for nothing.
+			drawn = now;
+			const at = document.activeElement && (detail.contains(document.activeElement) || logBox.contains(document.activeElement)) ? document.activeElement.getAttribute('data-key') : null;
 			const r = job.report || {}, out = [];
 			if (r.source) { out.push(kv([row(__('Source', 'sitecourier'), r.source), row(__('Destination', 'sitecourier'), r.destination)].filter(Boolean))); }
 			const pairs = [row(__('Backup taken', 'sitecourier'), r.backup_id ? '#' + r.backup_id + ' ' + (r.backup_verified || r.verified ? __('(verified)', 'sitecourier') : __('(not verified)', 'sitecourier')) : null), row(__('Replacements made', 'sitecourier'), r.replacements_made), row(__('Rows changed', 'sitecourier'), r.rows_changed), row(__('Files installed', 'sitecourier'), r.files_installed), row(__('Files replaced', 'sitecourier'), r.files_replaced), row(__('Files deleted', 'sitecourier'), r.files_deleted), r.files ? row(__('Files to transfer', 'sitecourier'), r.files.to_transfer + ' (' + bytes(r.files.bytes) + ')' + (r.files.to_delete ? ', ' + sprintf(/* translators: %s: number of files */ __('%s to delete', 'sitecourier'), Array.isArray(r.files.to_delete) ? r.files.to_delete.length : r.files.to_delete) : '')) : null, r.left_out && Object.keys(r.left_out).length ? row(__('Left out', 'sitecourier'), leftOut({ skip_spam: r.left_out.skip_spam, skip_revisions: r.left_out.skip_revisions, empty_tables: r.left_out.empty })) : null, row(__('Estimated database size', 'sitecourier'), r.db_bytes_estimated ? bytes(r.db_bytes_estimated) : null), row(__('Zip size', 'sitecourier'), r.zip_bytes ? bytes(r.zip_bytes) : null), row(__('Copied to', 'sitecourier'), (r.uploaded || []).join(', ')), row(__('Skipped serialized values', 'sitecourier'), r.serialized_skipped)].filter(Boolean);
 			if (pairs.length) { out.push(kv(pairs)); }
-			if (r.warnings && r.warnings.length) { out.push(h('h3', null, __('Warnings', 'sitecourier')), h('ul', { class: 'sf-list' }, r.warnings.map((x) => h('li', null, badge('warning'), ' ', x)))); }
+			mount(warnBox, r.warnings && r.warnings.length ? [h('h3', null, job.dry_run ? __('Read this before you start', 'sitecourier') : __('Warnings', 'sitecourier')), h('ul', { class: 'sf-list sf-warnings' }, r.warnings.map((x) => h('li', null, icon('warning'), h('span', null, x))))] : null);
 			if (r.validation && r.validation.length) { out.push(h('h3', null, __('Validation', 'sitecourier')), h('ul', { class: 'sf-list' }, r.validation.map((x) => h('li', null, x)))); }
-			if (Array.isArray(r.tables) && r.tables.length) { out.push(h('h3', null, __('Tables', 'sitecourier')), table([__('Table', 'sitecourier'), __('Rows', 'sitecourier')], r.tables.map((t) => tr(t.table, t.estimated ? sprintf(/* translators: %s: estimated number of rows */ __('about %s', 'sitecourier'), fmt(t.rows)) : fmt(t.rows))))); } else if (r.db_counts && typeof r.db_counts === 'object') { out.push(h('h3', null, __('Tables', 'sitecourier')), table([__('Table', 'sitecourier'), __('Rows', 'sitecourier')], Object.keys(r.db_counts).map((k) => tr(k, fmt(r.db_counts[k]))))); }
-			if (r.replacements && r.replacements.length) { out.push(h('details', { class: 'sf-more' }, h('summary', null, sprintf(/* translators: %d: number of address forms */ _n('Address replacements (%d)', 'Address replacements (%d)', r.replacements.length, 'sitecourier'), r.replacements.length)), h('ul', { class: 'sf-list sf-mono' }, r.replacements.map((x) => h('li', { class: 'sf-break' }, fmt(x)))))); }
+			if (Array.isArray(r.tables) && r.tables.length) { out.push(more('tables', __('Tables', 'sitecourier'), adv, table([__('Table', 'sitecourier'), __('Rows', 'sitecourier')], r.tables.map((t) => tr(t.table, t.estimated ? sprintf(/* translators: %s: estimated number of rows */ __('about %s', 'sitecourier'), fmt(t.rows)) : fmt(t.rows)))))); } else if (r.db_counts && typeof r.db_counts === 'object') { out.push(more('tables', __('Tables', 'sitecourier'), adv, table([__('Table', 'sitecourier'), __('Rows', 'sitecourier')], Object.keys(r.db_counts).map((k) => tr(k, fmt(r.db_counts[k])))))); }
+			if (r.replacements && r.replacements.length) { out.push(more('addresses', sprintf(/* translators: %d: number of address forms */ _n('Address replacements (%d)', 'Address replacements (%d)', r.replacements.length, 'sitecourier'), r.replacements.length), false, h('ul', { class: 'sf-list sf-mono' }, r.replacements.map((x) => h('li', { class: 'sf-break' }, fmt(x)))))); }
 			if (r.files_skipped && r.files_skipped.length) { out.push(h('h3', null, __('Files skipped', 'sitecourier')), h('ul', { class: 'sf-list sf-mono' }, r.files_skipped.slice(0, 50).map((x) => h('li', { class: 'sf-break' }, x)))); }
 			if (r.replacement_preview && r.replacement_preview.length) {
-				out.push(h('h3', null, __('Replacement preview', 'sitecourier')), h('p', { class: 'sf-help' }, job.type === 'replace' ? (job.dry_run ? __('Every table was searched. Nothing was changed; these are examples of what would change.', 'sitecourier') : __('Examples of what changed.', 'sitecourier')) : __('Sample only: taken from the first rows of a few tables. Nothing was changed.', 'sitecourier')),
-					r.replacement_preview.map((t) => h('div', { class: 'sf-sample' }, h('h4', null, job.type === 'replace' ? sprintf(/* translators: 1: table name, 2: number of replacements, 3: number of cells, 4: rows changed, 5: rows checked */ __('%1$s: %2$s replacement(s) in %3$s cell(s), %4$s of %5$s rows', 'sitecourier'), t.table, t.replacements, t.cells, t.rows_changed, t.rows_sampled) : sprintf(/* translators: 1: table name, 2: number of replacements, 3: number of rows */ __('%1$s: %2$s replacement(s) in %3$s sampled rows', 'sitecourier'), t.table, t.replacements, t.rows_sampled)), t.serialized ? h('p', { class: 'sf-help' }, sprintf(/* translators: 1: number of serialized values, 2: how many of them cannot be parsed */ __('Serialized values in the sample: %1$s. Cannot be parsed, so left unchanged: %2$s.', 'sitecourier'), fmt(t.serialized), fmt(t.unparsed || 0))) : null, (t.examples || []).map((x) => h('div', { class: 'sf-diff' }, h('div', { class: 'sf-mono sf-break' }, h('span', { class: 'sf-tag' }, __('Sample before', 'sitecourier')), ' ', x.before), h('div', { class: 'sf-mono sf-break' }, h('span', { class: 'sf-tag' }, __('Sample after', 'sitecourier')), ' ', x.after), h('div', { class: 'sf-help' }, sprintf(/* translators: %s: database column name */ __('Column: %s', 'sitecourier'), x.column), x.serialized ? [' ', h('span', { class: 'sf-tag' }, __('Serialized', 'sitecourier'))] : null))))));
+				out.push(more('preview', __('Replacement preview', 'sitecourier'), adv || job.type === 'replace', h('p', { class: 'sf-help' }, job.type === 'replace' ? (job.dry_run ? __('Every table was searched. Nothing was changed; these are examples of what would change.', 'sitecourier') : __('Examples of what changed.', 'sitecourier')) : __('Sample only: taken from the first rows of a few tables. Nothing was changed.', 'sitecourier')),
+					r.replacement_preview.map((t) => h('div', { class: 'sf-sample' }, h('h4', null, job.type === 'replace' ? sprintf(/* translators: 1: table name, 2: number of replacements, 3: number of cells, 4: rows changed, 5: rows checked */ __('%1$s: %2$s replacement(s) in %3$s cell(s), %4$s of %5$s rows', 'sitecourier'), t.table, t.replacements, t.cells, t.rows_changed, t.rows_sampled) : sprintf(/* translators: 1: table name, 2: number of replacements, 3: number of rows */ __('%1$s: %2$s replacement(s) in %3$s sampled rows', 'sitecourier'), t.table, t.replacements, t.rows_sampled)), t.serialized ? h('p', { class: 'sf-help' }, sprintf(/* translators: 1: number of serialized values, 2: how many of them cannot be parsed */ __('Serialized values in the sample: %1$s. Cannot be parsed, so left unchanged: %2$s.', 'sitecourier'), fmt(t.serialized), fmt(t.unparsed || 0))) : null, (t.examples || []).map((x) => h('div', { class: 'sf-diff' }, h('div', { class: 'sf-mono sf-break' }, h('span', { class: 'sf-tag' }, __('Sample before', 'sitecourier')), ' ', x.before), h('div', { class: 'sf-mono sf-break' }, h('span', { class: 'sf-tag' }, __('Sample after', 'sitecourier')), ' ', x.after), h('div', { class: 'sf-help' }, sprintf(/* translators: %s: database column name */ __('Column: %s', 'sitecourier'), x.column), x.serialized ? [' ', h('span', { class: 'sf-tag' }, __('Serialized', 'sitecourier'))] : null)))))));
 			}
 			mount(detail, out.length ? card(__('Report', 'sitecourier'), out) : null);
-			mount(logBox, card(__('Job log', 'sitecourier'), (job.log || []).length ? table([__('Time', 'sitecourier'), __('Level', 'sitecourier'), __('Message', 'sitecourier')], job.log.map((l) => tr(when(l.created_at), badge(l.level), l.message))) : h('p', { class: 'sf-muted' }, __('No log entries yet.', 'sitecourier'))));
+			mount(logBox, card(null, more('log', __('Job log', 'sitecourier'), adv || job.status === 'failed', (job.log || []).length ? table([__('Time', 'sitecourier'), __('Level', 'sitecourier'), __('Message', 'sitecourier')], job.log.map((l) => tr(when(l.created_at), badge(l.level), l.message))) : h('p', { class: 'sf-muted' }, __('No log entries yet.', 'sitecourier')))));
+			if (at) { const again = [...detail.querySelectorAll('summary'), ...logBox.querySelectorAll('summary')].find((x) => x.getAttribute('data-key') === at); if (again) { again.focus({ preventScroll: true }); } }
 		}
 		function refresh() {
 			drawHead(); drawBars(); drawActions(); drawDetail();
+			const done = job.status === 'completed';
+			bars.hidden = done; // The report says what was done; a dry run would show 0%.
+			prog.classList.toggle('sf-sr', done); // Still announced to screen readers.
 			const pr = job.progress || {};
-			mount(prog, label(job.status) + ' — ' + label(job.stage) + (pr.bytes_total > 0 && !job.dry_run ? ', ' + sprintf(/* translators: %d: percentage */ __('%d%% of data', 'sitecourier'), Math.floor(pr.bytes_done / pr.bytes_total * 100)) : ''), pr.current && !FINAL.includes(job.status) ? h('span', { class: 'sf-help sf-mono sf-break' }, sprintf(/* translators: %s: current file or table */ __('Now: %s', 'sitecourier'), pr.current)) : null);
+			mount(prog, label(job.status) + (done ? '' : ' — ' + label(job.stage)) + (pr.bytes_total > 0 && !job.dry_run ? ', ' + sprintf(/* translators: %d: percentage */ __('%d%% of data', 'sitecourier'), Math.floor(pr.bytes_done / pr.bytes_total * 100)) : ''), pr.current && !FINAL.includes(job.status) ? h('span', { class: 'sf-help sf-mono sf-break' }, sprintf(/* translators: %s: current file or table */ __('Now: %s', 'sitecourier'), pr.current)) : null);
 		}
 		function authLost(e) {
 			const s = errStatus(e);
@@ -613,7 +658,7 @@
 				}
 			} finally { looping = false; }
 		}
-		const view = page(__('Job', 'sitecourier'), null, link(__('← All jobs', 'sitecourier'), '#/jobs'), msg, card(null, head, prog, bars, actions), detail, logBox);
+		const view = page(__('Job', 'sitecourier'), null, h('p', null, h('a', { href: '#/jobs' }, __('← All activity', 'sitecourier'))), msg, card(null, head, prog, bars, warnBox, actions), detail, logBox);
 		refresh();
 		if (['pending', 'running'].includes(job.status)) { setTimeout(startLoop, 0); }
 		return view;
@@ -639,13 +684,13 @@
 			card(null, h('fieldset', { class: 'sf-fieldset' }, h('legend', null, __('Replace', 'sitecourier')), h('p', { class: 'sf-help' }, __('Matched literally, also inside serialized, JSON and URL-encoded values. A match directly followed by a letter, digit, "_" or "-" is left alone, so "old.com" does not change "old.company".', 'sitecourier')), rep),
 				h('fieldset', { class: 'sf-fieldset' }, h('legend', null, __('Tables', 'sitecourier')), check(__('Only some tables', 'sitecourier'), false, (ev) => { scoped = ev.target.checked; tbox.hidden = !scoped; }, null, __('Otherwise every table of this site is searched. SiteCourier\'s own data is never touched.', 'sitecourier')), tbox),
 				h('div', { class: 'sf-actions' },
-					btn(__('Run dry run', 'sitecourier'), { attrs: { onclick: onclickRun(async () => { const j = await api('POST', '/jobs', Object.assign(body(), { dry_run: true, label: 'Find & replace dry run' })); go('#/jobs/' + j.id); }) } }),
+					btn(__('Preview changes', 'sitecourier'), { kind: 'primary', attrs: { onclick: onclickRun(async () => { const j = await api('POST', '/jobs', Object.assign(body(), { dry_run: true, label: 'Find & replace dry run' })); go('#/jobs/' + j.id); }) } }),
 					btn(__('Replace…', 'sitecourier'), { kind: 'danger', attrs: { onclick: onclickRun(async () => { body(); typedModal({ title: __('Replace text in the database', 'sitecourier'), text: sprintf(/* translators: %s: domain name */ __('This changes %s. A verified backup of the affected tables is taken first and you can roll back from the job page.', 'sitecourier'), SF.site.host), expected: SF.site.host, label: __('Replace', 'sitecourier'), onConfirm: async (v) => { const j = await api('POST', '/jobs', Object.assign(body(), { confirm: v, label: __('Find & replace', 'sitecourier') })); go('#/jobs/' + j.id); } }); }) } }))));
 	}
 
 	/* ====================== Jobs / History ====================== */
-	async function jobsTable(limit) {
-		const [jobs, envs] = await Promise.all([api('GET', '/jobs?limit=' + (limit || 100)), getEnvs().catch(() => [])]);
+	async function jobsTable() {
+		const [jobs, envs] = await Promise.all([api('GET', '/jobs?limit=100'), getEnvs().catch(() => [])]);
 		const box = h('div');
 		let f = '';
 		const draw = () => {
@@ -653,14 +698,15 @@
 			mount(box, list.length ? paged([__('Job', 'sitecourier'), __('Type', 'sitecourier'), __('Environment', 'sitecourier'), __('Status', 'sitecourier'), __('Stage', 'sitecourier'), __('Started', 'sitecourier'), ''], list.map((j) => tr(h('a', { href: '#/jobs/' + j.id }, '#' + j.id + (j.params && j.params.label ? ' ' + j.params.label : '')), label(j.type) + (j.dry_run ? ' ' + __('(dry run)', 'sitecourier') : '') + (j.params && j.params.direction ? ' · ' + j.params.direction : ''), j.env_id ? envName(envs, j.env_id) : __('This site', 'sitecourier'), badge(j.status), label(j.stage), when(j.created_at), link(__('Open', 'sitecourier'), '#/jobs/' + j.id)))) : empty(__('No jobs match.', 'sitecourier'), link(__('New migration', 'sitecourier'), '#/migrate?fresh=1', 'primary')));
 		};
 		draw();
-		return card(__('Jobs', 'sitecourier'), field(__('Status', 'sitecourier'), select([['', __('All', 'sitecourier')], 'pending', 'running', 'paused', 'awaiting_approval', 'completed', 'failed', 'cancelled'], '', (ev) => { f = ev.target.value; draw(); }, __('Filter by status', 'sitecourier'))), box);
+		return card(null, field(__('Status', 'sitecourier'), select([['', __('All', 'sitecourier')], 'pending', 'running', 'paused', 'awaiting_approval', 'completed', 'failed', 'cancelled'], '', (ev) => { f = ev.target.value; draw(); }, __('Filter by status', 'sitecourier'))), box);
 	}
-	async function jobsView() { return page(__('Jobs', 'sitecourier'), null, await jobsTable()); }
+	const activityTabs = (at) => h('nav', { class: 'sf-tabs', 'aria-label': __('Activity', 'sitecourier') }, [['jobs', __('Jobs', 'sitecourier')], ['history', __('Event log', 'sitecourier')]].map((t) => h('a', { href: '#/' + t[0], 'aria-current': t[0] === at ? 'page' : null }, t[1])));
+	async function jobsView() { return page(__('Activity', 'sitecourier'), __('Copies, backups and restores that ran or are running.', 'sitecourier'), activityTabs('jobs'), await jobsTable()); }
 
 	async function history() {
 		const box = h('div');
 		const load = async (lv) => { mount(box, loading()); const rows = await api('GET', '/log?limit=200' + (lv ? '&level=' + encodeURIComponent(lv) : '')); mount(box, rows.length ? paged([__('Time', 'sitecourier'), __('Level', 'sitecourier'), __('User', 'sitecourier'), __('Event', 'sitecourier'), __('Message', 'sitecourier'), __('Job', 'sitecourier')], rows.map((l) => tr(when(l.created_at), badge(l.level), l.user_login || '-', l.event, l.message, l.job_id ? h('a', { href: '#/jobs/' + Number(l.job_id) }, '#' + Number(l.job_id)) : '-'))) : empty(__('Nothing logged yet.', 'sitecourier'))); };
-		const view = page(__('History', 'sitecourier'), __('Jobs and the audit log.', 'sitecourier'), await jobsTable(50), card(__('Audit log', 'sitecourier'), field(__('Level', 'sitecourier'), select([['', __('All', 'sitecourier')], 'info', 'warning', 'error'], '', (ev) => load(ev.target.value).catch(fail), __('Filter by level', 'sitecourier'))), box));
+		const view = page(__('Activity', 'sitecourier'), __('Who did what, and when.', 'sitecourier'), activityTabs('history'), card(null, field(__('Level', 'sitecourier'), select([['', __('All', 'sitecourier')], 'info', 'warning', 'error'], '', (ev) => load(ev.target.value).catch(fail), __('Filter by level', 'sitecourier'))), box));
 		await load('');
 		return view;
 	}
@@ -745,11 +791,11 @@
 				if (j) { go('#/jobs/' + j.id); } else { toast(__('Upload cancelled.', 'sitecourier')); }
 			} finally { ctl.key = null; clear(prog); }
 		};
-		const imp = card(__('Import a backup', 'sitecourier'), h('p', { class: 'sf-muted' }, __('Upload a SiteCourier backup zip (from "Download zip" on any site). It is added to the list below; nothing changes until you click Restore.', 'sitecourier')),
+		const imp = card(null, h('details', { class: 'sf-more sf-more--plain' }, h('summary', null, __('Import a backup', 'sitecourier')), h('p', { class: 'sf-muted' }, __('Upload a SiteCourier backup zip (from "Download zip" on any site). It is added to the list below; nothing changes until you click Restore.', 'sitecourier')),
 			field(__('Zip password (only if the backup is encrypted)', 'sitecourier'), ipw), field(__('Backup zip', 'sitecourier'), file, __('Big files are uploaded in pieces, so the server upload limit does not apply.', 'sitecourier')),
-			h('div', { class: 'sf-actions' }, btn(__('Upload and import', 'sitecourier'), { kind: 'primary', attrs: { onclick: onclickRun(startUp) } })), prog);
+			h('div', { class: 'sf-actions' }, btn(__('Upload and import', 'sitecourier'), { kind: 'primary', attrs: { onclick: onclickRun(startUp) } }))), prog);
 		const remote = targets.filter((t) => t.connected).map((t) => card(sprintf(/* translators: %s: storage name */ __('In %s', 'sitecourier'), t.name), offsiteFiles(t)));
-		return page(__('Backups', 'sitecourier'), __('SiteCourier takes one automatically before every migration.', 'sitecourier'), create, imp, card(__('Your backups', 'sitecourier'), list.length ? paged([__('ID', 'sitecourier'), __('Backup', 'sitecourier'), __('Created', 'sitecourier'), __('Contains', 'sitecourier'), __('Status', 'sitecourier'), __('Actions', 'sitecourier')], rows) : empty(__('No backups yet. Create one above.', 'sitecourier'))), remote);
+		return page(__('Backups', 'sitecourier'), __('SiteCourier takes one automatically before every migration.', 'sitecourier'), card(__('Your backups', 'sitecourier'), list.length ? paged([__('ID', 'sitecourier'), __('Backup', 'sitecourier'), __('Created', 'sitecourier'), __('Contains', 'sitecourier'), __('Status', 'sitecourier'), __('Actions', 'sitecourier')], rows) : empty(__('No backups yet. Create one below.', 'sitecourier'))), create, imp, remote);
 	}
 
 	/* ====================== Profiles ====================== */
@@ -766,7 +812,7 @@
 					btn(__('Rename', 'sitecourier'), { attrs: { onclick: () => renameProfile(pr, reload) } }),
 					btn(__('Delete', 'sitecourier'), { kind: 'danger', attrs: { onclick: () => typedModal({ title: __('Delete profile', 'sitecourier'), text: sprintf(/* translators: %s: profile name */ __('Delete "%s"?', 'sitecourier'), pr.name), expected: 'delete', label: __('Delete', 'sitecourier'), onConfirm: async () => { await api('DELETE', '/profiles/' + pr.id); reload(); } }) } })])));
 		});
-		return page(__('Profiles', 'sitecourier'), __('Saved migrations you can run again or schedule.', 'sitecourier'), card(null, list.length ? paged([__('Name', 'sitecourier'), __('Target', 'sitecourier'), __('Schedule', 'sitecourier'), __('Last run', 'sitecourier'), __('Actions', 'sitecourier')], rows) : empty(__('No profiles yet. Set up a migration and choose "Save as profile".', 'sitecourier'), link(__('New migration', 'sitecourier'), '#/migrate?fresh=1', 'primary'))));
+		return page(__('Saved migrations', 'sitecourier'), __('Saved migrations you can run again or schedule.', 'sitecourier'), card(null, list.length ? paged([__('Name', 'sitecourier'), __('Target', 'sitecourier'), __('Schedule', 'sitecourier'), __('Last run', 'sitecourier'), __('Actions', 'sitecourier')], rows) : empty(__('Nothing saved yet. Set up a copy, then save it on the last step to run it again or on a schedule.', 'sitecourier'), link(__('Copy a site', 'sitecourier'), '#/migrate?fresh=1', 'primary'))));
 	}
 	function renameProfile(pr, done) {
 		const name = h('input', { class: 'sf-input', type: 'text', value: pr.name });
@@ -836,7 +882,7 @@
 				menu(__('More', 'sitecourier'), [btn(__('Edit', 'sitecourier'), { attrs: { onclick: () => drawForm(t) } }),
 				btn(__('Delete', 'sitecourier'), { kind: 'danger', attrs: { onclick: () => typedModal({ title: sprintf(/* translators: %s: storage name */ __('Remove %s', 'sitecourier'), t.name), text: __('SiteCourier forgets this storage. Files already uploaded stay there.', 'sitecourier'), expected: 'delete', label: __('Remove', 'sitecourier'), onConfirm: async () => { await api('DELETE', '/offsite/' + t.id); render(); } }) } })]))));
 		return card(__('Offsite storage', 'sitecourier'), h('p', { class: 'sf-muted' }, __('Keep copies of your backups somewhere other than this server. Tick "Auto" to upload every new backup automatically.', 'sitecourier')),
-			q.get('offsite') === '1' ? notice(__('Storage connected.', 'sitecourier'), 'success') : q.get('offsite') === '0' ? notice(__('Connecting failed. Check the client ID, secret and redirect URI, then try again (details in History).', 'sitecourier'), 'danger') : null,
+			q.get('offsite') === '1' ? notice(__('Storage connected.', 'sitecourier'), 'success') : q.get('offsite') === '0' ? notice(__('Connecting failed. Check the client ID, secret and redirect URI, then try again (details in Activity, Event log).', 'sitecourier'), 'danger') : null,
 			list.length ? table([__('Name', 'sitecourier'), __('Type', 'sitecourier'), __('Status', 'sitecourier'), __('Copy new backups', 'sitecourier'), __('Actions', 'sitecourier')], rows) : h('p', { class: 'sf-muted' }, __('No offsite storage yet.', 'sitecourier')), form);
 	}
 
@@ -844,11 +890,16 @@
 	async function diagnostics() {
 		const d = await api('GET', '/diagnostics');
 		const rowsOf = (o) => Object.keys(o || {}).map((k) => tr(k, h('span', { class: 'sf-break' }, fmt(o[k]))));
-		return page(__('Diagnostics', 'sitecourier'), __('Share this report with support. It contains no secrets.', 'sitecourier'),
-			h('div', { class: 'sf-actions' }, btn(__('Copy report', 'sitecourier'), { kind: 'primary', attrs: { onclick: onclickRun(async () => { await copyText(JSON.stringify(d, null, 2)); toast(__('Report copied.', 'sitecourier'), 'success'); }) } })),
-			card(__('Checks', 'sitecourier'), table([__('Check', 'sitecourier'), __('Result', 'sitecourier'), __('Notes', 'sitecourier')], d.checks.map((c) => tr(c.label, checkBadge(c), c.help || '')))),
-			card(__('Environment', 'sitecourier'), table([__('Key', 'sitecourier'), __('Value', 'sitecourier')], rowsOf(d.info))), card(__('Job runner', 'sitecourier'), table([__('Key', 'sitecourier'), __('Value', 'sitecourier')], rowsOf(d.budget).concat([tr(__('Next cron tick', 'sitecourier'), when(d.cron_next)), tr(__('Storage folder', 'sitecourier'), d.storage)]))),
-			card(__('Allowed insecure hosts', 'sitecourier'), (d.allowed_hosts || []).length ? h('ul', { class: 'sf-list sf-mono' }, d.allowed_hosts.map((x) => h('li', null, x))) : h('p', { class: 'sf-muted' }, __('None. Only HTTPS peers are allowed.', 'sitecourier'))));
+		const bad = d.checks.filter((c) => checkLevel(c) !== 'ok'), good = d.checks.filter((c) => checkLevel(c) === 'ok');
+		const heads = [__('Key', 'sitecourier'), __('Value', 'sitecourier')];
+		const more = (title, ...kids) => card(null, h('details', { class: 'sf-more sf-more--plain', open: mode === 'advanced' }, h('summary', null, title), kids));
+		return page(__('System checks', 'sitecourier'), __('Is this server ready to copy, back up and restore?', 'sitecourier'),
+			card(bad.length ? sprintf(/* translators: %d: number of checks */ _n('%d check needs attention', '%d checks need attention', bad.length, 'sitecourier'), bad.length) : __('Everything is ready', 'sitecourier'),
+				bad.length ? h('ul', { class: 'sf-list' }, bad.map((c) => h('li', { class: 'sf-list__row' }, h('span', null, h('strong', null, c.label), c.help ? h('span', { class: 'sf-help' }, c.help) : null), checkBadge(c)))) : null,
+				h('details', { class: 'sf-more', open: mode === 'advanced' }, h('summary', null, sprintf(/* translators: %d: number of checks */ _n('%d check passed', '%d checks passed', good.length, 'sitecourier'), good.length)), h('ul', { class: 'sf-list' }, good.map((c) => h('li', { class: 'sf-list__row' }, h('span', null, c.label), checkBadge(c)))))),
+			card(__('Need help?', 'sitecourier'), h('p', null, __('Share this report with support. It contains no secrets.', 'sitecourier')), h('div', { class: 'sf-actions' }, btn(__('Copy report', 'sitecourier'), { attrs: { onclick: onclickRun(async () => { await copyText(JSON.stringify(d, null, 2)); toast(__('Report copied.', 'sitecourier'), 'success'); }) } }))),
+			more(__('Server details', 'sitecourier'), table(heads, rowsOf(d.info))), more(__('Job runner', 'sitecourier'), table(heads, rowsOf(d.budget).concat([tr(__('Next cron tick', 'sitecourier'), when(d.cron_next)), tr(__('Storage folder', 'sitecourier'), d.storage)]))),
+			more(__('Allowed insecure hosts', 'sitecourier'), (d.allowed_hosts || []).length ? h('ul', { class: 'sf-list sf-mono' }, d.allowed_hosts.map((x) => h('li', null, x))) : h('p', { class: 'sf-muted' }, __('None. Only HTTPS peers are allowed.', 'sitecourier'))));
 	}
 
 	/* ====================== boot ====================== */

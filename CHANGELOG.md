@@ -9,6 +9,8 @@ Safer dry runs for live stores (TASKS.md Phase 14, items 1, 2, 3, 4 and 7; ADR-0
 - Fix: listing or reading files no longer creates a missing root, so a dry run leaves `wp-content` untouched on both sites.
 - Replacement preview: serialized examples are labelled; per table it reports how many sampled values are serialized and how many cannot be parsed.
 - Wizard: "Live store" preset (themes and plugins, no database), marked as suggested when the destination has orders. It is never preselected.
+- Admin UI: navigation grouped into Move, Safety and Setup (one Menu button on small screens); the Dashboard starts with "What do you want to do?"; Connect offers "Copy both ways", "Only copy from here" or single permissions; the wizard makes the dry run the main action, and a finished check leads straight to the confirm step if the selection is unchanged. Warnings come first on job pages; tables, samples, logs and server details are collapsed in Beginner mode and open in Advanced. Jobs and the event log share "Activity". All old `#/` addresses still work.
+- Fix: radio buttons and checkboxes were squashed next to long labels on small screens; a finished dry run no longer shows progress bars at 0%.
 - A peer without the `preflight` feature (0.4.1 and older) still works; the dry run names the checks it could not run.
 - Tests: `OrderWarningTest`, `PreviewTest`, `FilesTest`, `tests/e2e/order_checks.sh`, `tests/e2e/compat_041.sh`, `tests/e2e/ui/live-store.spec.mjs`.
 

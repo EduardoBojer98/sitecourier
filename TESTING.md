@@ -13,6 +13,8 @@
 | Browser | `cd tests/e2e/ui && npx playwright test live-store smoke keyboard` | "Live store" suggested, never preselected, sends themes and plugins only; report labels; 1280 and 375 px, no console errors | **18/18** |
 | Regression | the other suites | pull 10/10, rollback 10/10 (both also on MySQL 8.4), resume 5/5, scenarios 39/39, leaveout 20/20, mirror_guard 7/7, files_resume 5/5, files_bucket 17/17, gencols 21/21, replace 28/28, sync 12/12, sync_v2 51/51, sync_safety 7/7, swap_crash 7/7, review_fixes 8/8, hygiene 13/13, isolation 28/28 | all pass |
 
+Admin screens after the redesign (same day): `npx playwright test live-store smoke keyboard` **18/18** at 1280 and 375 px, now also covering the Menu button and "Continue to confirm". Checked by eye in both modes: every screen, the four wizard steps, a finished check, a completed and a cancelled job, first use and a pending connection request (the last two with a mocked status reply). No console errors, no sideways scrolling.
+
 Found by review and fixed: the order count compared a date with an empty string, which MySQL 8 refuses (error 1525), so the warning was missing there. MariaDB accepts it.
 
 Runs that failed for reasons outside the plugin: one browser run while other Docker stacks were changing the network (`ERR_NETWORK_CHANGED`), and one "B unchanged" check with WooCommerce, whose own set-up and job queue write to the database (shown by a control run without a dry run). The fixture now ignores WooCommerce's job queue.

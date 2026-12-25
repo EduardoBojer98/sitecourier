@@ -40,7 +40,7 @@ test('suggested with orders on the destination, never selected, sends themes and
 	await app.getByRole('button', { name: 'Next', exact: true }).click();
 	await expect(app.locator('.sf-plan')).not.toContainText('database');
 	const req = page.waitForRequest((r) => r.method() === 'POST' && /jobs/.test(decodeURIComponent(r.url())) && !!r.postData() && r.postData().includes('components'));
-	await app.getByRole('button', { name: 'Run dry run' }).click();
+	await app.getByRole('button', { name: 'Check first (dry run)' }).click();
 	expect((await req).postDataJSON().components).toEqual({ db: false, tables: null, files: { themes: true, plugins: true } });
 	await expect(app.getByText('Dry run — nothing was changed')).toBeVisible();
 	await expect(app.getByRole('heading', { name: 'Report' })).toBeVisible({ timeout: 60000 });
@@ -61,14 +61,20 @@ test('dry-run report: order warning, serialized label and counts, still a sample
 	const { app } = await step2(page, 'push');
 	await app.locator('label.sf-radio', { hasText: 'Database only' }).locator('input').check();
 	await app.getByRole('button', { name: 'Next', exact: true }).click();
-	await app.getByRole('button', { name: 'Run dry run' }).click();
-	await expect(app.getByRole('heading', { name: 'Replacement preview' })).toBeVisible({ timeout: 60000 });
+	await app.getByRole('button', { name: 'Check first (dry run)' }).click();
+	await app.locator('summary', { hasText: 'Replacement preview' }).click({ timeout: 60000 });
 	await expect(app).toContainText('2 destination orders are newer than the latest order on the source');
 	await expect(app).toContainText('use a files-only push');
 	await expect(app).toContainText('Sample only: taken from the first rows of a few tables.');
 	await expect(app).toContainText(/Serialized values in the sample: \d+\. Cannot be parsed, so left unchanged: 1\./);
 	await expect(app.locator('.sf-diff .sf-tag', { hasText: /^Serialized$/ }).first()).toBeVisible();
+	await expect(app.getByRole('progressbar')).toHaveCount(0); // hidden once finished
 	expect(await fits(page)).toBe(true);
 	await page.screenshot({ path: `test-results/dry-run-report-${info.project.name}.png`, fullPage: true });
+	// From the finished check straight to the confirm step, with the same selection.
+	await app.getByRole('button', { name: 'Continue to confirm' }).click();
+	await expect(app.getByRole('heading', { name: 'Confirm and start' })).toBeVisible();
+	await expect(app.locator('.sf-plan')).toContainText('Replace the whole database on sitea.localtest.me.');
+	await expect(app.getByRole('button', { name: 'Start migration' })).toBeDisabled();
 	expect(errs).toEqual([]);
 });
