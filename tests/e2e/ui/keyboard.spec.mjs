@@ -13,6 +13,12 @@ test('skip link and focus move to the page heading', async ({ page }) => {
 	await page.keyboard.press('Enter');
 	await expect(page.locator('#sf-main h1')).toBeFocused();
 
+	const menu = page.locator('.sf-nav__toggle');
+	if (await menu.isVisible()) {
+		await menu.focus();
+		await page.keyboard.press('Enter');
+		await expect(menu).toHaveAttribute('aria-expanded', 'true');
+	}
 	await page.locator('nav.sf-nav a', { hasText: /^Backups$/ }).click();
 	await ready(page);
 	await expect(page.locator('#sf-main h1')).toHaveText('Backups');
@@ -69,14 +75,14 @@ test('migrate wizard: keyboard through the steps, step announced', async ({ page
 	const next = page.getByRole('button', { name: 'Next', exact: true });
 	await next.focus();
 	await page.keyboard.press('Enter');
-	await expect(page.getByText('2. What to migrate')).toBeVisible();
+	await expect(page.getByRole('heading', { name: 'What do you want to copy?' })).toBeVisible();
 	await expect(page.locator('.sf-sr[role="status"]')).toHaveText(/Step 2 of 4/);
 	await page.getByRole('button', { name: 'Next', exact: true }).focus();
 	await page.keyboard.press('Enter');
-	await expect(page.getByText('3. Review')).toBeVisible();
+	await expect(page.getByRole('heading', { name: 'What will happen' })).toBeVisible();
 	await expect(page.locator('.sf-plan li').first()).toBeVisible();
-	await page.getByRole('button', { name: 'Next: confirm' }).focus();
+	await page.getByRole('button', { name: 'Skip the check' }).focus();
 	await page.keyboard.press('Enter');
-	await expect(page.getByText('4. Confirm')).toBeVisible();
+	await expect(page.getByRole('heading', { name: 'Confirm and start' })).toBeVisible();
 	await expect(page.getByRole('button', { name: 'Start migration' })).toBeDisabled();
 });

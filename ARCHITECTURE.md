@@ -52,7 +52,7 @@ Tunnels (cloudflared, ngrok, Tailscale) work too because the peer just sees an H
 | Settings, notifications | `Settings.php`, `Notify.php` | plugin settings; optional e-mail notices |
 | Updater | `Updater.php` | GitHub zip only: update notices from GitHub releases. Removed from the wordpress.org build |
 | Jobs | `Jobs.php` | persistent job state machine, locking, steps, pause/resume/cancel |
-| Profiles, history, audit log | `Profiles.php`, `Log.php` | saved configs, history & audit trail |
+| Saved migrations, history, audit log | `Profiles.php`, `Log.php` | saved configs, history & audit trail |
 | Sync | `Sync.php`, `SyncRefs.php` | posts/pages content sync with conflict detection; path keys, ID remapping by reference keys, snapshot backup before apply (ADR-014) |
 | Admin UI | `Admin.php`, `AdminApi.php`, `assets/` | menu page, admin REST API, vanilla-JS app |
 | CLI | `Cli.php` | `wp sitecourier …` |
@@ -98,7 +98,7 @@ Source and destination are each an `Endpoint` (local object or remote client exp
 
 Stages (persisted in `jobs.stage`): `pending → preparing → exporting/transferring (db) → transferring (files) → backing_up → importing → validating → completed`, plus `paused`, `cancelled`, `failed`, `rolling_back`, `awaiting_approval`.
 
-1. **Preparing**: fetch both `info()`s, compatibility checks (PHP/WP/MySQL versions, charset, disk space, limits), build the plan (table map with prefix translation, file roots), compute replacement pairs (source home/siteurl/path → destination, http/https, JSON-escaped and URL-encoded variants).
+1. **Preparing**: fetch both `info()`s, compatibility checks (PHP/WP/MySQL versions, charset, disk space, limits), build the plan (table map with prefix translation, file roots), compute replacement pairs (source home/siteurl/path → destination, http/https, JSON-escaped and URL-encoded variants). Since 0.5.0 it also warns about WooCommerce orders newer than the source's latest one (`orders_last`, `orders_newer`) and, in a dry run, about file roots the destination cannot write to (`files_check`); peers announce these with the `preflight` feature (ADR-016).
 2. **DB transfer**: for each table, destination creates a temp table `sft<job>_<suffix>` from a *structured* schema (columns + indexes validated and rebuilt into DDL on the destination — remote SQL is never executed). Rows are read in keyset pages (`WHERE pk > last ORDER BY pk LIMIT n`; OFFSET only for PK-less tables), passed through the Replacer and prefix rewriter on the driver, and inserted with prepared statements. Batch size adapts to the time budget.
 3. **File transfer**: manifests (path, size, mtime, sha256 when needed) per root (`uploads`, `themes`, `plugins`, `mu-plugins`, `languages`, `content`), diffed against the destination; small files travel gzip-compressed in bundles of up to 4 MB; larger files stream in chunks of the same size (setting `chunk_bytes`) with per-chunk sha256 into a random, non-web-served staging dir. Files are verified (full sha256) on arrival.
 4. **Backing up / importing** (the only destructive step, on the destination): verify every temp table's row count equals the source count, then one `RENAME TABLE live→sfb<job>_…, temp→live, …` statement (atomic in MySQL/MariaDB). The renamed originals *are* the backup; their row counts are checked against the pre-swap counts and recorded in `backups`. Before the `RENAME`, the destination copies its own `sitecourier_*` options (and `blog_public`) into the staged options table, so the swap itself carries its keys: a PHP death right after the swap cannot leave the site without the key that decrypts its connection secrets (0.3.4). A retried `db_swap` whose `RENAME` already ran (no staged tables left, backup tables present) only finishes the post-swap steps and records the backup as not verified. Files: each overwritten file is moved into the backup dir before the staged file is moved in.
@@ -135,7 +135,7 @@ Every sync op requires `v: 2`. `Backups::restore` sends a backup with a `sync.js
 
 ## 8. Admin UI
 
-Top-level menu *SiteCourier* (capability-checked). One vanilla-JS app (no build step): `assets/core.js` (DOM builder, API, toasts, dialogs, shared components) loads before `assets/admin.js` (router and views), with views: Dashboard, Connect, Environments, Migrate (Beginner wizard / Advanced), Jobs (live progress), Backups, Profiles, History/Audit, Settings, Diagnostics. Talks only to `sitecourier/v1/admin/*` (cookie + `wp_rest` nonce + capability). See `docs/DESIGN_SYSTEM.md`.
+Top-level menu *SiteCourier* (capability-checked). One vanilla-JS app (no build step): `assets/core.js` (DOM builder, API, toasts, dialogs, shared components) loads before `assets/admin.js` (router and views), with views: Dashboard; Copy a site (wizard), Find & replace, Saved migrations; Backups, Activity (jobs with live progress, event log); Your sites (with Connect), Settings, System checks. The routes keep their older names (`#/migrate`, `#/environments`, `#/profiles`, `#/jobs`, `#/history`, `#/diagnostics`), so old links work. Beginner and Advanced mode share every view. Talks only to `sitecourier/v1/admin/*` (cookie + `wp_rest` nonce + capability). See `docs/DESIGN_SYSTEM.md`.
 
 ## 9. Extensibility
 

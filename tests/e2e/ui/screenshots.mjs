@@ -15,14 +15,14 @@ await p.goto(`${app}#/`); await ready(); await shot(1);
 
 await p.goto(`${app}#/migrate?fresh=1`); await ready();
 await p.getByRole('button', { name: 'Next' }).click();
-await p.locator('input[name=preset]').nth(4).check(); await ready();
+await p.locator('input[name=preset]').nth(5).check(); await ready();
 await p.getByText('Leave out spam comments').click();
 await p.getByText('Leave out post revisions').click();
 await p.getByText('Leave out spam comments').scrollIntoViewIfNeeded();
 await p.evaluate(() => window.scrollBy(0, -260)); await shot(2);
 
 await p.goto(`${app}#/jobs/${job}`); await ready(); await shot(3);
-await p.goto(`${app}#/backups`); await ready(); await p.getByText('Your backups', { exact: true }).evaluate((e) => { e.scrollIntoView({ block: 'start' }); window.scrollBy(0, -50); }); await p.waitForTimeout(200); await shot(4);
+await p.goto(`${app}#/backups`); await ready(); await shot(4);
 
 await p.goto(`${app}#/replace`); await ready();
 await p.locator('input[placeholder="Find"]').fill('http://old-agency-domain.test');

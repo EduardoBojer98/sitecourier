@@ -59,6 +59,7 @@ Version 1, 2026-12-03. Re-review whenever an entry point is added.
 | T31 | E | Update channel without signature (GitHub build only); CI actions on mutable refs | **0.3.4:** wordpress.org deploy action pinned to a SHA; *open:* package hash check |
 | T32 | R | Env-type, scope and approval-setting changes missing from the audit log | *open:* field-level log rows |
 | T33 | T | Silent truncation when a non-strict session writes into a narrower column | relevant to generated-column support (0.4.1): require exact column type match |
+| T34 | I | Order activity (dates, counts over time) disclosed to a connected site through the dry-run checks | **0.5.0:** order dates are not in `info`; `orders_last` needs `db:read` and `orders_newer` needs `db:write`, which already allow more. `files_check` (`files:write`) names roots only, never paths. The total order count stays in `info`, as before (ADR-016) |
 
 ## 4. Residual risks (accepted, documented)
 - **Any write scope is equivalent to administrator access plus code execution on the granting site.** `db:write` can replace `users`, `usermeta` and `options` (create an admin, change `active_plugins`; WordPress later unserializes imported options), `files:write` can place PHP code (only drop-ins, logs, caches and SiteCourier's own folders are refused), `backup` can restore any old backup. A pull or sync source likewise controls the data it sends. Grant write scopes only to peers you trust as much as the site itself; production sites should grant read scopes only and be pulled from.

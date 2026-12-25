@@ -20,11 +20,12 @@ async function check(page, take, name) {
 test('every nav page loads cleanly', async ({ page }) => {
 	const take = watch(page);
 	await page.goto(APP);
-	await expect(page.locator('nav.sf-nav a').first()).toBeVisible();
 	await check(page, take, 'dashboard');
-	const names = await page.locator('nav.sf-nav a').allInnerTexts();
+	const names = await page.locator('nav.sf-nav a').allTextContents();
 	expect(names.length).toBeGreaterThan(5);
 	for (const name of names) {
+		const menu = page.locator('.sf-nav__toggle'); // one Menu button on small screens
+		if (await menu.isVisible()) { await menu.click(); }
 		await page.locator('nav.sf-nav a', { hasText: new RegExp('^' + name.trim() + '$') }).click();
 		await expect(page.locator('nav.sf-nav a[aria-current="page"]')).toHaveText(name.trim());
 		await check(page, take, name);
@@ -47,11 +48,11 @@ test('migrate wizard steps (nothing is started)', async ({ page }) => {
 	await page.goto(APP + '#/migrate?fresh=1');
 	const app = page.locator('#sitecourier-app');
 	await expect(app).not.toContainText('Loading…', { timeout: 20000 });
-	await expect(app.getByText('1. Source & destination')).toBeVisible();
+	await expect(app.getByRole('heading', { name: 'Which way do you want to copy?' })).toBeVisible();
 	await app.getByRole('button', { name: 'Next', exact: true }).click();
-	await expect(app.getByText('2. What to migrate')).toBeVisible();
+	await expect(app.getByRole('heading', { name: 'What do you want to copy?' })).toBeVisible();
 
-	for (const p of ['Everything', 'Database only', 'Media only', 'Themes & plugins']) {
+	for (const p of ['Everything', 'Database only', 'Media only', 'Themes & plugins', 'Live store']) {
 		await app.locator('label.sf-radio', { hasText: p }).locator('input').check();
 		await expect(app.locator('input[name="preset"]:checked')).toBeVisible();
 	}
@@ -75,12 +76,12 @@ test('migrate wizard steps (nothing is started)', async ({ page }) => {
 
 	// Back to step 1 works (Back button, then step 2 reachable again via the stepper).
 	await app.getByRole('button', { name: 'Back', exact: true }).click();
-	await expect(app.getByText('1. Source & destination')).toBeVisible();
+	await expect(app.getByRole('heading', { name: 'Which way do you want to copy?' })).toBeVisible();
 	await app.getByRole('button', { name: 'Next', exact: true }).click();
 	await app.getByRole('button', { name: 'Next', exact: true }).click();
-	await expect(app.getByText('3. Review')).toBeVisible();
-	await page.locator('.sf-step__btn', { hasText: 'What to migrate' }).click();
-	await expect(app.getByText('2. What to migrate')).toBeVisible();
+	await expect(app.getByRole('heading', { name: 'What will happen' })).toBeVisible();
+	await page.locator('.sf-step__btn', { hasText: 'What to copy' }).click();
+	await expect(app.getByRole('heading', { name: 'What do you want to copy?' })).toBeVisible();
 
 	expect(take(), 'console/page errors').toEqual([]);
 });

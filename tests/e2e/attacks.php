@@ -55,6 +55,13 @@ sf_send( 'cleanup', array( 'key' => 'abcdef' ) );
 sf_check( 'swap of non-staged table refused', sf_send( 'db_swap', array( 'key' => 'zzzzzz', 'suffixes' => array( 'users' ), 'counts' => array( 'users' => 0 ) ) ), 500, 'missing' );
 sf_check( 'swap of sitecourier table refused', sf_send( 'db_swap', array( 'key' => 'zzzzzz', 'suffixes' => array( 'sitecourier_environments' ), 'counts' => array() ) ), 400 );
 sf_check( 'huge body rejected', sf_send( 'info', array( 'x' => str_repeat( 'a', 9 * 1024 * 1024 ) ) ), 413 );
+// Dry-run checks (ADR-016): validated arguments, and order dates stay out of info(), which needs no scope.
+sf_check( 'orders_newer refuses a bad date', sf_send( 'orders_newer', array( 'since' => "2026-01-01 00:00:00' OR 1=1" ) ), 400, 'Invalid date' );
+sf_check( 'orders_newer refuses a non-string date', sf_send( 'orders_newer', array( 'since' => array( 'x' ) ) ), 400 );
+sf_check( 'files_check refuses a path', sf_send( 'files_check', array( 'roots' => array( '/etc' ) ) ), 400, 'Unknown file root' );
+sf_check( 'files_check answers for a root', sf_send( 'files_check', array( 'roots' => array( 'plugins' ) ) ), 200, 'unwritable' );
+$info = sf_send( 'info', array() );
+echo ( 200 === (int) $info[0] && false === strpos( $info[1], 'last_order' ) && false === strpos( $info[1], '"newer"' ) ? 'PASS' : 'FAIL' ) . "  info carries no order dates\n";
 // Regression tests for audit findings.
 sf_check( 'swap of SiteCourier table, mixed case, refused', sf_send( 'db_swap', array( 'key' => 'zzzzzz', 'suffixes' => array( 'SiteCourier_environments' ), 'counts' => array() ) ), 400 );
 $opts = sf_send( 'db_rows', array( 'suffix' => 'options', 'limit' => 5000 ) );

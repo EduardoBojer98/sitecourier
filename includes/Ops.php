@@ -19,6 +19,9 @@ class Ops {
 		'db_count'         => 'db:write',
 		'db_check'         => 'db:write',
 		'db_swap'          => 'db:write',
+		'orders_last'      => 'db:read',
+		'orders_newer'     => 'db:write',
+		'files_check'      => 'files:write',
 		'files_manifest'   => 'files:read',
 		'files_read'       => 'files:read',
 		'files_write'      => 'files:write',
@@ -75,10 +78,9 @@ class Ops {
 		global $wpdb;
 		require_once ABSPATH . 'wp-admin/includes/plugin.php';
 		$posts  = $wpdb->get_row( $wpdb->prepare( "SELECT COUNT(*) n, MAX(post_modified_gmt) m FROM %i WHERE post_status NOT IN ('auto-draft','inherit','trash')", $wpdb->posts ), ARRAY_A );
-		$orders = Db::table_exists( $wpdb->prefix . 'wc_orders' ) ? (int) $wpdb->get_var( $wpdb->prepare( 'SELECT COUNT(*) FROM %i', $wpdb->prefix . 'wc_orders' ) ) : (int) $wpdb->get_var( $wpdb->prepare( "SELECT COUNT(*) FROM %i WHERE post_type = 'shop_order'", $wpdb->posts ) );
 		return array(
 			'protocol'     => SITECOURIER_PROTOCOL,
-			'features'     => array_values( array_filter( array( 'batch', function_exists( 'gzdecode' ) ? 'gzip' : '', 'leaveout', 'sync2', 'gencols' ) ) ),
+			'features'     => array_values( array_filter( array( 'batch', function_exists( 'gzdecode' ) ? 'gzip' : '', 'leaveout', 'sync2', 'gencols', 'preflight' ) ) ),
 			'version'      => SITECOURIER_VERSION,
 			'env_id'       => get_option( 'sitecourier_env_id' ),
 			'name'         => get_bloginfo( 'name' ),
@@ -107,9 +109,73 @@ class Ops {
 				'last_modified' => $posts['m'],
 				'users'         => (int) $wpdb->get_var( $wpdb->prepare( 'SELECT COUNT(*) FROM %i', $wpdb->users ) ),
 				'comments'      => (int) $wpdb->get_var( $wpdb->prepare( 'SELECT COUNT(*) FROM %i', $wpdb->comments ) ),
-				'orders'        => $orders,
+				'orders'        => self::orders()['count'],
 			),
 		);
+	}
+
+	/**
+	 * WooCommerce orders in the storage in use: wc_orders when WooCommerce is set to it, else shop_order posts (ADR-016).
+	 * Refunds, trash and drafts are not orders here.
+	 *
+	 * @param string|null $since count only orders created after this GMT time.
+	 * @return array{table: string, count: int, last: string|null}
+	 */
+	private static function orders( $since = null ) {
+		global $wpdb;
+		$hpos = 'yes' === get_option( 'woocommerce_custom_orders_table_enabled' ) && Db::table_exists( $wpdb->prefix . 'wc_orders' );
+		$c    = $hpos ? array( 'type', 'status', 'date_created_gmt' ) : array( 'post_type', 'post_status', 'post_date_gmt' );
+		$r    = $wpdb->get_row(
+			$wpdb->prepare(
+				"SELECT COUNT(*) n, MAX(%i) m FROM %i WHERE %i = 'shop_order' AND %i NOT IN ('auto-draft','wc-checkout-draft','checkout-draft','trash') AND ( %d = 0 OR %i > %s )",
+				$c[2],
+				$hpos ? $wpdb->prefix . 'wc_orders' : $wpdb->posts,
+				$c[0],
+				$c[1],
+				null === $since ? 0 : 1,
+				$c[2],
+				null === $since ? '1000-01-01 00:00:00' : $since // Never '': MySQL 8 rejects it as a date (error 1525) even behind "0 = 0 OR".
+			),
+			ARRAY_A
+		);
+		return array(
+			'table' => $hpos ? 'wc_orders' : 'posts',
+			'count' => (int) ( $r['n'] ?? 0 ),
+			'last'  => $r['m'] ?? null,
+		);
+	}
+
+	/** Creation time (GMT) of this site's latest order, or null. Not part of info(), which needs no scope. */
+	public static function op_orders_last() {
+		return array( 'last' => self::orders()['last'] );
+	}
+
+	/** Orders here created after `since` (GMT; null = all), and the table that holds them. */
+	public static function op_orders_newer( array $a ) {
+		$since = $a['since'] ?? null;
+		if ( null !== $since && ! ( is_string( $since ) && preg_match( '/^\d{4}-\d\d-\d\d \d\d:\d\d:\d\d$/D', $since ) ) ) {
+			throw new \InvalidArgumentException( 'Invalid date.' );
+		}
+		$o = self::orders( $since );
+		return array(
+			'table' => $o['table'],
+			'newer' => $o['count'],
+		);
+	}
+
+	/** Which of the given file roots this site cannot write to. Writes nothing. */
+	public static function op_files_check( array $a ) {
+		$dirs = Files::roots();
+		$bad  = array();
+		foreach ( array_slice( (array) ( $a['roots'] ?? array() ), 0, 20 ) as $r ) {
+			if ( ! is_string( $r ) || ! isset( $dirs[ $r ] ) ) {
+				throw new \InvalidArgumentException( 'Unknown file root.' );
+			}
+			if ( ! Files::can_write( $dirs[ $r ] ) ) {
+				$bad[] = $r;
+			}
+		}
+		return array( 'unwritable' => $bad );
 	}
 
 	public static function op_disconnect( array $a, $env ) {

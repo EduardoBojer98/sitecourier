@@ -4,7 +4,7 @@ Tags: migration, backup, staging, clone, wp-cli
 Requires at least: 6.2
 Tested up to: 7.2
 Requires PHP: 7.4
-Stable tag: 0.4.1
+Stable tag: 0.5.0
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -27,7 +27,7 @@ SiteCourier moves WordPress sites between local, staging and production from you
 
 * Imported data goes into staging tables first, row counts are checked, then the tables are swapped in. The old tables become an instant backup.
 * Every migration keeps a verified backup, and the job page has a Roll back button.
-* A dry run lists tables, rows, files and bytes and warns about data that exists only on the destination. Nothing changes.
+* A dry run lists tables, rows, files and bytes and warns about data that exists only on the destination, including newer WooCommerce orders, and about folders it cannot write to. Nothing changes.
 * You type the destination's domain to start a real migration. A production push can require approval from a second admin.
 * Jobs run in short steps that save their position, so a killed job carries on where it stopped.
 
@@ -41,9 +41,13 @@ SiteCourier moves WordPress sites between local, staging and production from you
 
 Change text across this site's database (for example an old email domain) with serialization-safe rewriting, a dry run, a backup first and Roll back. Available in the admin and with WP-CLI.
 
+**For beginners and developers**
+
+The dashboard starts with what you want to do. Beginner mode uses presets such as "Everything", "Media only" and "Live store" (themes and plugins only) and folds technical details away. Advanced mode opens them and adds table, file and replacement options.
+
 **For agencies**
 
-Group environments by client and project, compare two sites, save migrations as profiles with schedules, and read the history and audit log. Content sync copies posts, pages and custom post types between sites. Everything also runs from WP-CLI (`wp sitecourier`).
+Group environments by client and project, compare two sites, save migrations to run again or on a schedule, and read the activity list and event log. Content sync copies posts, pages and custom post types between sites. Everything also runs from WP-CLI (`wp sitecourier`).
 
 **Security**
 
@@ -113,10 +117,10 @@ If you enter an address under Settings, job results are sent with WordPress's ow
 == Installation ==
 
 1. Install SiteCourier on both sites through Plugins > Add New, or upload the zip under Plugins > Add New > Upload Plugin, and activate it.
-2. On the site you connect to (usually the live one), open SiteCourier > Connect > Let another site connect and create a key. It works once, expires after 15 minutes and grants read access by default.
-3. On the other site, paste the key under Connect > Connect to another site.
+2. On the site you connect to (usually the live one), open SiteCourier > Your sites > Connect a site and create a key under "Create a key on this site". First choose what the other site may do here: "Only copy from here" is the safest choice for a live site. The key works once and expires after 15 minutes.
+3. On the other site, open the same screen and paste the key under "I have a key from the other site".
 4. Approve the request on the first site's dashboard.
-5. Open Migrate, choose the environment, review the dry run, type the destination domain and start.
+5. Open Copy a site, choose the direction and what to copy, and run "Check first (dry run)". Read its warnings, continue, type the destination's domain and start.
 
 Requirements: WordPress 6.2 or newer (single site), PHP 7.4 or newer with OpenSSL, MySQL 5.7+ or MariaDB 10.3+, HTTPS on the site that gets called.
 
@@ -140,6 +144,10 @@ Data leaves your site only when you set it up:
 * When you add offsite backup storage, backup zips go to the provider you chose: Google Drive, Dropbox, Amazon S3 or another S3-compatible provider, or a WebDAV server. Your sign-in details for that provider go to it as well. Set a backup password to encrypt the zips before they are sent.
 
 See External services for exactly what is sent, when, and each provider's terms and privacy policy.
+
+= I run a live WooCommerce store. How do I avoid losing orders? =
+
+Copying the database replaces the destination's orders; SiteCourier does not merge them. Choose the "Live store" preset to copy themes and plugins only. The dry run also counts the orders on the destination that are newer than the latest order on the source and warns you before anything changes.
 
 = Can I undo a migration? =
 
@@ -171,13 +179,23 @@ Yes: `wp sitecourier` runs migrations, find and replace and more.
 
 == Screenshots ==
 
-1. Dashboard: copy a site from your last connection, shown as source and destination.
-2. Migration wizard: custom selection with leave-out options.
-3. Finished migration with its source and destination, report and Roll back button.
+1. Dashboard: choose what to do, with recent activity and the state of backups and system checks.
+2. Copying a site: custom selection with leave-out options.
+3. Finished migration with its source and destination, warnings, Roll back button and report.
 4. Backups list with Restore and a menu for download, offsite copy, verify and delete.
 5. Find and replace on this site.
 
 == Changelog ==
+
+= 0.5.0 =
+* Live stores: the dry run shows how many orders on the destination are newer than the latest order on the source and suggests copying files only. It works with both WooCommerce order storages.
+* The order warning only appears when a selected table holds the orders. Refunds, drafts and trashed orders are no longer counted as orders.
+* The dry run reports selected folders the destination cannot write to.
+* The replacement preview labels serialized values and counts the sampled ones that cannot be parsed.
+* New "Live store" preset: themes and plugins only, no database. It is suggested, never selected for you, when the destination has orders.
+* Fix: a dry run no longer creates missing folders such as mu-plugins.
+* Clearer admin screens: a grouped menu, a dashboard that starts with what you want to do, simpler connection permissions, and warnings shown first. Advanced mode keeps every detail open.
+* Works with 0.4.1 on the other site; the dry run then says which checks could not run.
 
 = 0.4.1 =
 * Content sync remaps IDs inside post content: core image, file, cover, video, audio, media-text and gallery blocks, reusable-block references and `wp-image-N` classes. Unmapped IDs are shown and block the post until you acknowledge them. Content from a 0.4.0 site keeps its IDs as before.
@@ -244,6 +262,9 @@ Yes: `wp sitecourier` runs migrations, find and replace and more.
 * First pre-release: pairing, push, pull and clone, atomic table swap, verified backups and rollback, dry run, profiles and schedules, content sync, WP-CLI.
 
 == Upgrade Notice ==
+
+= 0.5.0 =
+Safer dry runs for live stores: newer orders and unwritable folders are reported before you migrate. Update both sites to get every check.
 
 = 0.4.1 =
 Content sync remaps image and block IDs inside post content; very large sites compare files without running out of memory. Update both sites to get content ID remapping.

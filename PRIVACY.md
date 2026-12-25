@@ -18,7 +18,7 @@ There are no tracking pixels, analytics, license checks or background reports.
 - Information about the other site (versions, table names, counts) is shown to administrators and stored with the environment.
 
 ## Data shared with connected sites
-Whatever you migrate or sync: database rows, files, and basic site information (versions, URLs, paths, table list, row counts) needed to plan a migration. Grant scopes accordingly.
+Whatever you migrate or sync: database rows, files, and basic site information (versions, URLs, paths, table list, row counts) needed to plan a migration. The dry run also asks, within the scopes you granted, for the date of the latest WooCommerce order or how many orders are newer than a date, and whether the selected folders can be written to. No order contents are read for this. Grant scopes accordingly.
 
 ## Removal
 Uninstalling the plugin deletes all of the above, including backups.

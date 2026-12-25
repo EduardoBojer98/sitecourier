@@ -79,20 +79,42 @@ Status keys: `[x]` done + tested · `[~]` in progress · `[ ]` open. A box is ti
   - [x] M-2: object meta refused, kses under `DISALLOW_UNFILTERED_HTML`
   - [x] scan: ambiguous / unmapped / objects; apply: acknowledgement, second pass; admin UI
   - [x] e2e on dev sites (`sync_v2.sh` 33/33, incl. ACF stand-in); independent review approved after fixes; browser check of the scan notes
-  - [ ] still open: test against a real ACF install; IDs inside post content (blocks) not remapped
+  - [ ] still open: test against a real ACF install (block-content IDs remapped in 0.4.1)
   - [x] 0.4.0 released 2026-12-22 (PR #3 into `develop`, PR #4 into `main`; wordpress.org SVN tag `0.4.0`, GitHub release `v0.4.0`)
 - [x] Reliability R-3 (offsets), R-4..R-12, resumable SiteFerry adoption (tests in TESTING.md) — ships in 0.4.0
 - [x] Generated columns (ADR-015; LIKE + exact column match + preflight; MySQL 8.4 in a throwaway harness) — ships in 0.4.0
 - [x] Performance P-1, P-3, P-4, P-7, P-10 — ships in 0.4.0
 - [x] Redesign steps 1–5 (`docs/REDESIGN_PLAN.md`): a11y fixes, Backups table, `core.js` split, design system in `docs/`, `.sf-route/.sf-menu/.sf-pager`, Dashboard, wizard, job page, remaining tables; keyboard spec — ships in 0.4.0
-  - [ ] not done: views split per file, merged Jobs/History "Activity", automatic scan step in the wizard, structured server warnings, typed host with port, Restore dialog file sizes
+  - [x] merged Jobs/History "Activity", grouped menu, task-first dashboard, dry run as the wizard's main action — 0.5.0
+  - [ ] not done: views split per file, structured server warnings, typed host with port, Restore dialog file sizes
 - [x] Multisite feasibility report (`docs/MULTISITE_FEASIBILITY.md`; recommends keeping it blocked)
 - [ ] Not done from the audit: P-2, P-6, P-8
-- [x] R-3 disk-bucketed file diff (`tests/e2e/files_bucket.sh`) — 0.4.1, unreleased
+- [x] R-3 disk-bucketed file diff (`tests/e2e/files_bucket.sh`) — 0.4.1
+- [x] Sync: IDs inside post content remapped (ADR-014 addendum, core blocks + `wp-image-N`) — 0.4.1
+- [x] 0.4.1 released 2026-12-22 (PR #5; wordpress.org SVN tag `0.4.1`, GitHub release `v0.4.1`)
+
+## Phase 14 — From user questions (2026-12-25), in priority order
+Do first (small):
+- [x] 1. WooCommerce warning: dry run shows how many destination orders are newer than the source's latest one and suggests a files-only push (today it compares totals only) — 0.5.0 (`order_checks.sh` 28/28 on MariaDB, MySQL 8.4 and WooCommerce 9.6.2)
+- [x] 2. Order warning only when a selected table holds orders (today it appears on every database migration) — 0.5.0 (`order_checks.sh`, `OrderWarningTest`)
+- [x] 3. Dry run checks that the destination's selected file roots (themes, plugins, uploads…) are writable — 0.5.0 (`order_checks.sh`, `FilesTest`)
+- [x] 4. Replacement preview labels serialized values and counts the ones that cannot be parsed (the real run already counts them) — 0.5.0 (`PreviewTest`, `live-store.spec.mjs`)
+
+Next (medium):
+- [ ] 5. Missing media check after a migration: attachments compared with files on disk; warn up front when the database moves without uploads
+- [ ] 6. Optional full replacement scan in the migration dry run (today: first 200 rows of `options`, `posts`, `postmeta`)
+- [x] 7. "Live store" preset: themes and plugins only, database off; offered when the destination has orders — 0.5.0 (`live-store.spec.mjs`, 1280 and 375 px)
+- [ ] 8. Smoke check after a migration: load the home page, login page and a few posts, report errors
+
+Later (large, wait for demand):
+- [ ] 9. AI agent support: JSON output for every WP-CLI command and a short agent guide, then Abilities API/MCP (read and dry run first, human approval for pushes)
+- [ ] 10. Keep live orders during a push (needs an ADR: orders share IDs, customers and stock with other tables)
+
+Decided against: a full broken-link crawler (other plugins do it; item 5 covers what a migration can cause).
 
 ## Known limitations
 - Multisite unsupported (v1).
 - Real third-party hosting (cPanel/Plesk/managed) not tested; harness covers HTTP between two Docker sites with one-way reachability. HTTPS path relies on WordPress HTTP API defaults (sslverify on).
 - Generated columns migrate only when both sites have exactly the same columns (ADR-015); only prefixed tables migrate.
-- Sync: posts/pages/CPT only; IDs inside post content (blocks) are not remapped; custom-field IDs only for the allow-list and ACF; at most 5000 posts per side (deletions not proposed beyond that).
+- Sync: posts/pages/CPT only; IDs inside post content are remapped only for core blocks (not third-party blocks, `[gallery]` shortcodes or `?attachment_id=` links); custom-field IDs only for the allow-list and ACF; at most 5000 posts per side (deletions not proposed beyond that).
 - MySQL 5.7/8.0 not tested; the harness uses MariaDB 10.11, and core suites also ran on MySQL 8.4.

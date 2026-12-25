@@ -2,6 +2,8 @@
 
 Date: 2026-12-22. Branch: `feature/0.4.0-sync` (based on `develop` at 0.3.4). Inputs: [IMPROVEMENT_AUDIT.md](IMPROVEMENT_AUDIT.md), [REDESIGN_PLAN.md](REDESIGN_PLAN.md), [DESIGN_SYSTEM.md](DESIGN_SYSTEM.md). Test evidence: [TESTING.md](../TESTING.md).
 
+> This report describes the work up to 0.4.0 and is kept as a record. Everything it calls uncommitted was released on 2026-12-22. For later work see [CHANGELOG.md](../CHANGELOG.md).
+
 ## Outcome
 
 | Stage | Result |
