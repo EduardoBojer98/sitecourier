@@ -300,6 +300,7 @@
 		['db', __('Database only', 'sitecourier'), __('Posts, pages, settings and users. No files.', 'sitecourier')],
 		['media', __('Media only', 'sitecourier'), __('The uploads folder (images, PDFs...).', 'sitecourier')],
 		['themes_plugins', __('Themes & plugins', 'sitecourier'), __('Code only. No content.', 'sitecourier')],
+		['live_store', __('Live store', 'sitecourier'), __('Themes and plugins only. Orders, customers and content stay as they are.', 'sitecourier')],
 		['custom', __('Custom selection', 'sitecourier'), __('Pick tables, the active theme or other themes, and active, inactive or specific plugins.', 'sitecourier')],
 	];
 	const ROOT_HELP = { uploads: __('Images, PDFs and other files from the Media Library.', 'sitecourier'), themes: __('Theme folders in wp-content/themes.', 'sitecourier'), plugins: __('Plugin folders in wp-content/plugins. Activation state comes with the database.', 'sitecourier'), 'mu-plugins': __('Must-use plugins that load automatically (wp-content/mu-plugins).', 'sitecourier'), languages: __('Translation files for WordPress, themes and plugins.', 'sitecourier') };
@@ -312,7 +313,7 @@
 		if (w.preset === 'everything') { ROOTS.forEach((r) => { files[r[0]] = true; }); return { db: true, tables: null, files }; }
 		if (w.preset === 'db') { return { db: true, tables: null, files }; }
 		if (w.preset === 'media') { return { db: false, tables: null, files: { uploads: true } }; }
-		if (w.preset === 'themes_plugins') { return { db: false, tables: null, files: { themes: true, plugins: true } }; }
+		if (w.preset === 'themes_plugins' || w.preset === 'live_store') { return { db: false, tables: null, files: { themes: true, plugins: true } }; }
 		const ins = inspectCache[w.env_id];
 		const all = ins ? Object.keys(w.direction === 'push' ? ins.local.tables : ins.remote.tables) : null;
 		ROOTS.forEach((r) => { if (w.roots[r[0]]) { files[r[0]] = w.sub[r[0]] && w.sub[r[0]].size ? [...w.sub[r[0]]] : true; } });
@@ -383,13 +384,20 @@
 		}
 
 		function step2() {
-			const presets = h('div', { class: 'sf-radios sf-radios--presets', role: 'radiogroup', 'aria-label': __('What to migrate', 'sitecourier') }, PRESETS.map((x) => h('label', { class: 'sf-radio' }, h('input', { type: 'radio', name: 'preset', checked: w.preset === x[0], onchange: () => { const redraw = w.preset === 'custom' || x[0] === 'custom'; w.preset = x[0]; if (redraw) { draw(); } } }), h('span', null, h('strong', null, x[1]), h('span', { class: 'sf-help' }, x[2])))));
+			const hint = h('span', { class: 'sf-help', 'aria-live': 'polite' });
+			const suggest = () => { // Never selects anything; without an answer from the other site there is just no hint.
+				const ins = inspectCache[w.env_id], n = ins ? Number(((w.direction === 'push' ? ins.remote : ins.local).counts || {}).orders) || 0 : 0;
+				if (n) { mount(hint, h('span', { class: 'sf-tag sf-tag--ok' }, __('Suggested', 'sitecourier')), ' ', sprintf(/* translators: %s: number of orders */ _n('The destination has %s order.', 'The destination has %s orders.', n, 'sitecourier'), fmt(n))); }
+			};
+			const presets = h('div', { class: 'sf-radios sf-radios--presets', role: 'radiogroup', 'aria-label': __('What to migrate', 'sitecourier') }, PRESETS.map((x) => h('label', { class: 'sf-radio' }, h('input', { type: 'radio', name: 'preset', checked: w.preset === x[0], onchange: () => { const redraw = w.preset === 'custom' || x[0] === 'custom'; w.preset = x[0]; if (redraw) { draw(); } } }), h('span', null, h('strong', null, x[1]), h('span', { class: 'sf-help' }, x[2]), x[0] === 'live_store' ? hint : null))));
+			if (inspectCache[w.env_id]) { suggest(); } else if (w.preset !== 'custom') { const id = w.env_id; api('GET', '/environments/' + id + '/inspect').then((r) => { inspectCache[id] = r; suggest(); }).catch(() => {}); }
 			if (w.preset !== 'custom') { return card(__('2. What to migrate', 'sitecourier'), presets, nav2(true, () => { w.step = 3; draw(); })); }
 			const adv = h('div');
 			const extra = h('div');
 			const loadInspect = async () => {
 				if (!inspectCache[w.env_id]) { mount(adv, loading()); try { inspectCache[w.env_id] = await api('GET', '/environments/' + w.env_id + '/inspect'); } catch (e) { mount(adv, notice(errMsg(e), 'danger')); return; } }
 				if (!live(g)) { return; }
+				suggest();
 				const ins = inspectCache[w.env_id], src = w.direction === 'push' ? ins.local : ins.remote;
 				const tabs = Object.keys(src.tables || {});
 				if (!w.tsel) { w.tsel = new Set(w.pendingTables || tabs); w.pendingTables = null; }
@@ -562,7 +570,7 @@
 			if (r.files_skipped && r.files_skipped.length) { out.push(h('h3', null, __('Files skipped', 'sitecourier')), h('ul', { class: 'sf-list sf-mono' }, r.files_skipped.slice(0, 50).map((x) => h('li', { class: 'sf-break' }, x)))); }
 			if (r.replacement_preview && r.replacement_preview.length) {
 				out.push(h('h3', null, __('Replacement preview', 'sitecourier')), h('p', { class: 'sf-help' }, job.type === 'replace' ? (job.dry_run ? __('Every table was searched. Nothing was changed; these are examples of what would change.', 'sitecourier') : __('Examples of what changed.', 'sitecourier')) : __('Sample only: taken from the first rows of a few tables. Nothing was changed.', 'sitecourier')),
-					r.replacement_preview.map((t) => h('div', { class: 'sf-sample' }, h('h4', null, job.type === 'replace' ? sprintf(/* translators: 1: table name, 2: number of replacements, 3: number of cells, 4: rows changed, 5: rows checked */ __('%1$s: %2$s replacement(s) in %3$s cell(s), %4$s of %5$s rows', 'sitecourier'), t.table, t.replacements, t.cells, t.rows_changed, t.rows_sampled) : sprintf(/* translators: 1: table name, 2: number of replacements, 3: number of rows */ __('%1$s: %2$s replacement(s) in %3$s sampled rows', 'sitecourier'), t.table, t.replacements, t.rows_sampled)), (t.examples || []).map((x) => h('div', { class: 'sf-diff' }, h('div', { class: 'sf-mono sf-break' }, h('span', { class: 'sf-tag' }, __('Sample before', 'sitecourier')), ' ', x.before), h('div', { class: 'sf-mono sf-break' }, h('span', { class: 'sf-tag' }, __('Sample after', 'sitecourier')), ' ', x.after), h('div', { class: 'sf-help' }, sprintf(/* translators: %s: database column name */ __('Column: %s', 'sitecourier'), x.column)))))));
+					r.replacement_preview.map((t) => h('div', { class: 'sf-sample' }, h('h4', null, job.type === 'replace' ? sprintf(/* translators: 1: table name, 2: number of replacements, 3: number of cells, 4: rows changed, 5: rows checked */ __('%1$s: %2$s replacement(s) in %3$s cell(s), %4$s of %5$s rows', 'sitecourier'), t.table, t.replacements, t.cells, t.rows_changed, t.rows_sampled) : sprintf(/* translators: 1: table name, 2: number of replacements, 3: number of rows */ __('%1$s: %2$s replacement(s) in %3$s sampled rows', 'sitecourier'), t.table, t.replacements, t.rows_sampled)), t.serialized ? h('p', { class: 'sf-help' }, sprintf(/* translators: 1: number of serialized values, 2: how many of them cannot be parsed */ __('Serialized values in the sample: %1$s. Cannot be parsed, so left unchanged: %2$s.', 'sitecourier'), fmt(t.serialized), fmt(t.unparsed || 0))) : null, (t.examples || []).map((x) => h('div', { class: 'sf-diff' }, h('div', { class: 'sf-mono sf-break' }, h('span', { class: 'sf-tag' }, __('Sample before', 'sitecourier')), ' ', x.before), h('div', { class: 'sf-mono sf-break' }, h('span', { class: 'sf-tag' }, __('Sample after', 'sitecourier')), ' ', x.after), h('div', { class: 'sf-help' }, sprintf(/* translators: %s: database column name */ __('Column: %s', 'sitecourier'), x.column), x.serialized ? [' ', h('span', { class: 'sf-tag' }, __('Serialized', 'sitecourier'))] : null))))));
 			}
 			mount(detail, out.length ? card(__('Report', 'sitecourier'), out) : null);
 			mount(logBox, card(__('Job log', 'sitecourier'), (job.log || []).length ? table([__('Time', 'sitecourier'), __('Level', 'sitecourier'), __('Message', 'sitecourier')], job.log.map((l) => tr(when(l.created_at), badge(l.level), l.message))) : h('p', { class: 'sf-muted' }, __('No log entries yet.', 'sitecourier'))));

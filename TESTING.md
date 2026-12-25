@@ -1,5 +1,24 @@
 # Testing
 
+## 0.5.0 (unreleased) — order and folder checks, preview counts, "Live store", runs of 2026-12-25
+
+`dev/` harness (MariaDB 10.11) plus throwaway copies of it (`COMPOSE_PROJECT_NAME`, no host ports), one of them on MySQL 8.4.13 and one with the real WooCommerce 9.6.2.
+
+| Suite | Command | What it proves | Result |
+|---|---|---|---|
+| Unit | `composer test` (`OrderWarningTest`, `PreviewTest`, `FilesTest`) | Warning wording and table selection, preview labels and counts, folder checks | **82 tests, 347 assertions OK** |
+| Orders and folders | `bash tests/e2e/order_checks.sh` | Both order storages: newer orders, equal totals with newer orders, no orders on either side, no WooCommerce; no warning unless a selected table holds the orders; unwritable folders named; tables, options and files of both sites equal before and after a dry run | **28/28** on MariaDB, on MySQL 8.4 and with WooCommerce 9.6.2 |
+| 0.4.1 on the other side | `bash tests/e2e/compat_041.sh` | Push and pull, dry and real, each side old in turn; the 0.5.0 side says which check could not run | **16/16** (A old), **12/12** (B old) |
+| Permissions | `bash tests/e2e/security.sh` | Adds: each new operation is refused without its scope and with bad arguments | **45/45** on MariaDB and MySQL 8.4 |
+| Browser | `cd tests/e2e/ui && npx playwright test live-store smoke keyboard` | "Live store" suggested, never preselected, sends themes and plugins only; report labels; 1280 and 375 px, no console errors | **18/18** |
+| Regression | the other suites | pull 10/10, rollback 10/10 (both also on MySQL 8.4), resume 5/5, scenarios 39/39, leaveout 20/20, mirror_guard 7/7, files_resume 5/5, files_bucket 17/17, gencols 21/21, replace 28/28, sync 12/12, sync_v2 51/51, sync_safety 7/7, swap_crash 7/7, review_fixes 8/8, hygiene 13/13, isolation 28/28 | all pass |
+
+Found by review and fixed: the order count compared a date with an empty string, which MySQL 8 refuses (error 1525), so the warning was missing there. MariaDB accepts it.
+
+Runs that failed for reasons outside the plugin: one browser run while other Docker stacks were changing the network (`ERR_NETWORK_CHANGED`), and one "B unchanged" check with WooCommerce, whose own set-up and job queue write to the database (shown by a control run without a dry run). The fixture now ignores WooCommerce's job queue.
+
+Not run for 0.5.0: MySQL 5.7/8.0, a store with real orders placed through checkout, real hosting, a folder on a read-only mount.
+
 ## 0.4.1 (unreleased) — R-3 disk-bucketed file diff, runs of 2026-12-22
 
 Same `dev/` harness (MariaDB 10.11), run as a separate compose project (`COMPOSE_PROJECT_NAME=scr3`, an override without the host ports) from the worktree, so it did not touch the shared `dev` stack. Fresh install, `dev/seed.php` on B, B paired to A with full scopes.
@@ -216,7 +235,7 @@ All results below come from real runs on 2026-12-03, after the security fixes in
 dev/setup.sh                       # start both sites
 dev/wp b eval-file /var/www/html/wp-content/plugins/sitecourier/dev/seed.php
 # pair B to A with full scopes (environment #1 on B), then:
-for t in pull rollback resume security sync sync_safety sync_v2 swap_crash files_resume mirror_guard scenarios hygiene archive_crypto leaveout chunked_import replace isolation storage restore_crash adopt_crash archive_resume gencols partial_page review_fixes files_bucket; do tests/e2e/$t.sh; done
+for t in pull rollback resume security sync sync_safety sync_v2 swap_crash files_resume mirror_guard scenarios hygiene archive_crypto leaveout chunked_import replace isolation storage restore_crash adopt_crash archive_resume gencols partial_page review_fixes files_bucket order_checks compat_041; do tests/e2e/$t.sh; done
 (cd tests/e2e/ui && npm ci && npx playwright test)
 ```
 The other suites need their own setup; the commands are in the tables above. `composer test` also runs in CI on every push to `develop` and `main`.

@@ -4,7 +4,7 @@ Tags: migration, backup, staging, clone, wp-cli
 Requires at least: 6.2
 Tested up to: 7.2
 Requires PHP: 7.4
-Stable tag: 0.4.1
+Stable tag: 0.5.0
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -27,7 +27,7 @@ SiteCourier moves WordPress sites between local, staging and production from you
 
 * Imported data goes into staging tables first, row counts are checked, then the tables are swapped in. The old tables become an instant backup.
 * Every migration keeps a verified backup, and the job page has a Roll back button.
-* A dry run lists tables, rows, files and bytes and warns about data that exists only on the destination. Nothing changes.
+* A dry run lists tables, rows, files and bytes and warns about data that exists only on the destination, including newer WooCommerce orders, and about folders it cannot write to. Nothing changes.
 * You type the destination's domain to start a real migration. A production push can require approval from a second admin.
 * Jobs run in short steps that save their position, so a killed job carries on where it stopped.
 
@@ -179,6 +179,15 @@ Yes: `wp sitecourier` runs migrations, find and replace and more.
 
 == Changelog ==
 
+= 0.5.0 =
+* Live stores: the dry run shows how many orders on the destination are newer than the latest order on the source and suggests copying files only. It works with both WooCommerce order storages.
+* The order warning only appears when a selected table holds the orders. Refunds, drafts and trashed orders are no longer counted as orders.
+* The dry run reports selected folders the destination cannot write to.
+* The replacement preview labels serialized values and counts the sampled ones that cannot be parsed.
+* New "Live store" preset: themes and plugins only, no database. It is suggested, never selected for you, when the destination has orders.
+* Fix: a dry run no longer creates missing folders such as mu-plugins.
+* Works with 0.4.1 on the other site; the dry run then says which checks could not run.
+
 = 0.4.1 =
 * Content sync remaps IDs inside post content: core image, file, cover, video, audio, media-text and gallery blocks, reusable-block references and `wp-image-N` classes. Unmapped IDs are shown and block the post until you acknowledge them. Content from a 0.4.0 site keeps its IDs as before.
 * Very large sites: the file comparison now works through small pieces on disk instead of holding the whole file list in memory, and resumes after a crash.
@@ -244,6 +253,9 @@ Yes: `wp sitecourier` runs migrations, find and replace and more.
 * First pre-release: pairing, push, pull and clone, atomic table swap, verified backups and rollback, dry run, profiles and schedules, content sync, WP-CLI.
 
 == Upgrade Notice ==
+
+= 0.5.0 =
+Safer dry runs for live stores: newer orders and unwritable folders are reported before you migrate. Update both sites to get every check.
 
 = 0.4.1 =
 Content sync remaps image and block IDs inside post content; very large sites compare files without running out of memory. Update both sites to get content ID remapping.

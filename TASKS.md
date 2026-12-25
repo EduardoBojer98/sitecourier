@@ -92,6 +92,25 @@ Status keys: `[x]` done + tested · `[~]` in progress · `[ ]` open. A box is ti
 - [x] Sync: IDs inside post content remapped (ADR-014 addendum, core blocks + `wp-image-N`) — 0.4.1
 - [x] 0.4.1 released 2026-12-22 (PR #5; wordpress.org SVN tag `0.4.1`, GitHub release `v0.4.1`)
 
+## Phase 14 — From user questions (2026-12-25), in priority order
+Do first (small):
+- [x] 1. WooCommerce warning: dry run shows how many destination orders are newer than the source's latest one and suggests a files-only push (today it compares totals only) — 0.5.0, unreleased (`order_checks.sh` 28/28 on MariaDB, MySQL 8.4 and WooCommerce 9.6.2)
+- [x] 2. Order warning only when a selected table holds orders (today it appears on every database migration) — 0.5.0, unreleased (`order_checks.sh`, `OrderWarningTest`)
+- [x] 3. Dry run checks that the destination's selected file roots (themes, plugins, uploads…) are writable — 0.5.0, unreleased (`order_checks.sh`, `FilesTest`)
+- [x] 4. Replacement preview labels serialized values and counts the ones that cannot be parsed (the real run already counts them) — 0.5.0, unreleased (`PreviewTest`, `live-store.spec.mjs`)
+
+Next (medium):
+- [ ] 5. Missing media check after a migration: attachments compared with files on disk; warn up front when the database moves without uploads
+- [ ] 6. Optional full replacement scan in the migration dry run (today: first 200 rows of `options`, `posts`, `postmeta`)
+- [x] 7. "Live store" preset: themes and plugins only, database off; offered when the destination has orders — 0.5.0, unreleased (`live-store.spec.mjs`, 1280 and 375 px)
+- [ ] 8. Smoke check after a migration: load the home page, login page and a few posts, report errors
+
+Later (large, wait for demand):
+- [ ] 9. AI agent support: JSON output for every WP-CLI command and a short agent guide, then Abilities API/MCP (read and dry run first, human approval for pushes)
+- [ ] 10. Keep live orders during a push (needs an ADR: orders share IDs, customers and stock with other tables)
+
+Decided against: a full broken-link crawler (other plugins do it; item 5 covers what a migration can cause).
+
 ## Known limitations
 - Multisite unsupported (v1).
 - Real third-party hosting (cPanel/Plesk/managed) not tested; harness covers HTTP between two Docker sites with one-way reachability. HTTPS path relies on WordPress HTTP API defaults (sslverify on).

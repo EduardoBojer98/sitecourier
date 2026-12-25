@@ -672,7 +672,7 @@ class Jobs {
 				}
 			}
 			// Production protection: say what the destination holds that will be replaced.
-			foreach ( array( 'posts', 'users', 'comments', 'orders' ) as $k ) {
+			foreach ( array( 'posts', 'users', 'comments' ) as $k ) {
 				$sv = (int) ( $si['counts'][ $k ] ?? 0 );
 				$dv = (int) ( $di['counts'][ $k ] ?? 0 );
 				if ( $dv > $sv ) {
@@ -682,9 +682,10 @@ class Jobs {
 			if ( ! empty( $di['counts']['last_modified'] ) && $di['counts']['last_modified'] > (string) ( $si['counts']['last_modified'] ?? '' ) ) {
 				$warn[] = 'Destination has content modified more recently (' . $di['counts']['last_modified'] . ' UTC) than the source.';
 			}
-			if ( ! empty( $di['counts']['orders'] ) ) {
-				$warn[] = sprintf( 'Destination contains %d WooCommerce orders. They are replaced with the source data (a backup is kept).', (int) $di['counts']['orders'] );
-			}
+			$warn = array_merge( $warn, self::check_orders( $src, $dst, $si, $di, array_column( $tables, 'suffix' ), $p['direction'] ) );
+		}
+		if ( $j['dry_run'] && $p['roots'] ) {
+			$warn = array_merge( $warn, self::check_roots( $dst, $di, array_keys( $p['roots'] ) ) );
 		}
 		$roots = array();
 		foreach ( $p['roots'] as $r => $sel ) {
@@ -755,6 +756,74 @@ class Jobs {
 		$j['stage'] = $j['dry_run'] ? 'transferring' : 'exporting';
 	}
 
+	private static function can_preflight( array $info ) {
+		return in_array( 'preflight', (array) ( $info['features'] ?? array() ), true );
+	}
+
+	/** Warnings about the destination's WooCommerce orders, when one of the $tables to replace holds them (ADR-016). */
+	private static function check_orders( Endpoint $src, Endpoint $dst, array $si, array $di, array $tables, $direction ) {
+		if ( ! array_intersect( array( 'posts', 'wc_orders' ), $tables ) ) {
+			return array();
+		}
+		$total = (int) ( $di['counts']['orders'] ?? 0 );
+		if ( ! self::can_preflight( $di ) ) { // Storage in use unknown, and its count may be wrong: say so even when it is 0.
+			return self::order_warnings( $total, null, null, $direction );
+		}
+		if ( ! $total ) {
+			return array();
+		}
+		$known = self::can_preflight( $si );
+		$last  = $known ? $src->call( 'orders_last' )['last'] ?? null : null;
+		$r     = $dst->call( 'orders_newer', array( 'since' => $last ) );
+		if ( ! in_array( $r['table'] ?? '', $tables, true ) ) {
+			return array();
+		}
+		return self::order_warnings( $total, $known ? (int) $r['newer'] : null, $last, $direction );
+	}
+
+	/**
+	 * Texts for check_orders().
+	 *
+	 * @param int         $total     orders on the destination.
+	 * @param int|null    $newer     how many are newer than the source's latest order; null = could not be checked.
+	 * @param string|null $last      GMT time of the source's latest order; null = it has none.
+	 * @param string      $direction push|pull.
+	 * @return string[]
+	 */
+	public static function order_warnings( $total, $newer, $last, $direction ) {
+		$out = array();
+		if ( $total ) {
+			/* translators: %d: number of orders */
+			$out[] = sprintf( _n( 'Destination contains %d WooCommerce order. It is replaced with the source data (a backup is kept).', 'Destination contains %d WooCommerce orders. They are replaced with the source data (a backup is kept).', $total, 'sitecourier' ), $total );
+		}
+		if ( null === $newer ) {
+			$out[] = __( 'Could not check for newer orders on the destination: the other site runs an older SiteCourier. Update it to 0.5.0 or newer to include this check.', 'sitecourier' );
+		} elseif ( $newer ) {
+			$out[] = ( null === $last
+				/* translators: %d: number of orders */
+				? sprintf( _n( '%d order exists only on the destination (the source has no orders).', '%d orders exist only on the destination (the source has no orders).', $newer, 'sitecourier' ), $newer )
+				/* translators: 1: number of orders, 2: date and time */
+				: sprintf( _n( '%1$d destination order is newer than the latest order on the source (%2$s UTC).', '%1$d destination orders are newer than the latest order on the source (%2$s UTC).', $newer, 'sitecourier' ), $newer, $last )
+			) . ' ' . ( 'push' === $direction
+				? __( 'To keep the orders on the live site, use a files-only push: themes and plugins, without the database.', 'sitecourier' )
+				: __( 'To keep the orders on this site, use a files-only pull: themes and plugins, without the database.', 'sitecourier' ) );
+		}
+		return $out;
+	}
+
+	/** Dry-run warnings about selected file roots the destination cannot write to. */
+	private static function check_roots( Endpoint $dst, array $di, array $roots ) {
+		if ( ! self::can_preflight( $di ) ) {
+			return array( __( 'Could not check whether the destination folders are writable: the destination runs an older SiteCourier. Update it to 0.5.0 or newer to include this check.', 'sitecourier' ) );
+		}
+		$out = array();
+		foreach ( array_intersect( $roots, (array) ( $dst->call( 'files_check', array( 'roots' => $roots ) )['unwritable'] ?? array() ) ) as $r ) {
+			/* translators: %s: folder name, e.g. plugins */
+			$out[] = sprintf( __( 'The destination folder "%s" does not look writable. Copying files into it would fail; fix its permissions first.', 'sitecourier' ), $r );
+		}
+		return $out;
+	}
+
 	/** Dry-run sample: replacements in the first rows of a few key tables. Labelled as a sample. */
 	private static function preview( Endpoint $src, array $plan, array $p ) {
 		$rep = new Replacer( $plan['pairs'] );
@@ -771,18 +840,23 @@ class Jobs {
 				) + self::leave_arg( $p )
 			);
 			$n    = 0;
+			$ser  = 0;
+			$bad  = $rep->skipped;
 			$ex   = array();
 			foreach ( $page['rows'] as $r ) {
 				$c   = 0;
 				$new = self::transform( $r, $t['schema'], $plan, $rep, $p, $c );
 				$n  += $c;
 				foreach ( $r as $i => $v ) {
+					$is_ser = is_string( $v ) && Replacer::looks_serialized( $v );
+					$ser   += (int) $is_ser;
 					if ( count( $ex ) < 3 && is_string( $v ) && $new[ $i ] !== $v ) {
 						$at   = max( 0, strspn( $v ^ $new[ $i ], "\0" ) - 40 );
 						$ex[] = array(
-							'column' => $t['schema']['columns'][ $i ]['name'],
-							'before' => substr( $v, $at, 160 ),
-							'after'  => substr( $new[ $i ], $at, 160 ),
+							'column'     => $t['schema']['columns'][ $i ]['name'],
+							'before'     => substr( $v, $at, 160 ),
+							'after'      => substr( $new[ $i ], $at, 160 ),
+							'serialized' => $is_ser,
 						);
 					}
 				}
@@ -791,6 +865,8 @@ class Jobs {
 				'table'        => $t['suffix'],
 				'rows_sampled' => count( $page['rows'] ),
 				'replacements' => $n,
+				'serialized'   => $ser,
+				'unparsed'     => $rep->skipped - $bad, // Same count as serialized_skipped in a real run.
 				'examples'     => $ex,
 			);
 		}

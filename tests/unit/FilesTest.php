@@ -17,4 +17,23 @@ class FilesTest extends TestCase {
 		$this->assertSame( 'wp-config%2Ephp.sc', Files::stored( 'wp-config.php' ) );
 		$this->assertSame( 'plugins/x/old.php', Files::unstored( 'plugins/x/old.php' ) ); // 0.3.0 tree.
 	}
+
+	/** Dry-run folder check (0.5.0): a missing folder is judged by its nearest existing parent and never created. */
+	public function test_can_write_creates_nothing() {
+		$base = sys_get_temp_dir() . '/sf-unit-write-' . bin2hex( random_bytes( 4 ) );
+		mkdir( $base );
+		$this->assertTrue( Files::can_write( $base ) );
+		$this->assertTrue( Files::can_write( "$base/a/b" ) );
+		touch( "$base/file" );
+		$this->assertFalse( Files::can_write( "$base/file/sub" ) );
+		$this->assertSame( array( 'file' ), array_values( array_diff( scandir( $base ), array( '.', '..' ) ) ) );
+		chmod( $base, 0555 );
+		if ( ! is_writable( $base ) ) { // Root can write anywhere.
+			$this->assertFalse( Files::can_write( $base ) );
+			$this->assertFalse( Files::can_write( "$base/a/b" ) );
+		}
+		chmod( $base, 0755 );
+		unlink( "$base/file" );
+		rmdir( $base );
+	}
 }

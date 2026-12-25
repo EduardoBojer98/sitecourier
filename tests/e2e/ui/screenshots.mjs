@@ -15,7 +15,7 @@ await p.goto(`${app}#/`); await ready(); await shot(1);
 
 await p.goto(`${app}#/migrate?fresh=1`); await ready();
 await p.getByRole('button', { name: 'Next' }).click();
-await p.locator('input[name=preset]').nth(4).check(); await ready();
+await p.locator('input[name=preset]').nth(5).check(); await ready();
 await p.getByText('Leave out spam comments').click();
 await p.getByText('Leave out post revisions').click();
 await p.getByText('Leave out spam comments').scrollIntoViewIfNeeded();

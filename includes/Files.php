@@ -190,12 +190,21 @@ class Files {
 		);
 	}
 
-	public static function root( $name ) {
+	/** Can files be written in $dir? A missing folder is judged by its nearest existing parent. Creates nothing. */
+	public static function can_write( $dir ) {
+		while ( ! file_exists( $dir ) && dirname( $dir ) !== $dir ) {
+			$dir = dirname( $dir );
+		}
+		return is_dir( $dir ) && self::fs()->is_writable( $dir );
+	}
+
+	/** @param bool $create false when only reading: a dry run must not create a missing folder. */
+	public static function root( $name, $create = true ) {
 		$roots = self::roots();
 		if ( ! is_string( $name ) || ! isset( $roots[ $name ] ) ) {
 			throw new \InvalidArgumentException( 'Unknown file root.' );
 		}
-		if ( ! is_dir( $roots[ $name ] ) ) {
+		if ( $create && ! is_dir( $roots[ $name ] ) ) {
 			wp_mkdir_p( $roots[ $name ] );
 		}
 		return $roots[ $name ];
@@ -231,7 +240,7 @@ class Files {
 	 * @return array{files: array, cursor: array|null, skipped: int}
 	 */
 	public static function manifest( $root, $cursor, array $opts ) {
-		$base    = self::root( $root );
+		$base    = self::root( $root, false );
 		$exclude = array_values( array_filter( (array) ( $opts['exclude'] ?? array() ), 'is_string' ) );
 		$only    = isset( $opts['only'] ) && is_array( $opts['only'] ) ? $opts['only'] : null;
 		$limit   = max( 1, min( 5000, (int) ( $opts['limit'] ?? 2000 ) ) );
@@ -309,7 +318,7 @@ class Files {
 	}
 
 	public static function read( $root, $rel, $offset, $length ) {
-		$path = self::excluded( (string) $rel, array() ) ? false : Security::safe_path( self::root( $root ), $rel );
+		$path = self::excluded( (string) $rel, array() ) ? false : Security::safe_path( self::root( $root, false ), $rel );
 		if ( ! $path || ! is_file( $path ) || is_link( $path ) ) {
 			throw new \InvalidArgumentException( 'File not readable.' );
 		}

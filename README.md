@@ -44,7 +44,7 @@ A migration keeps the destination's "Discourage search engines" setting, so push
 
 ### Before you run anything
 
-A dry run lists the tables, rows, files and bytes, shows sample replacements, and warns about posts, users or WooCommerce orders that exist only on the destination. Nothing changes.
+A dry run lists the tables, rows, files and bytes, shows sample replacements, and warns about posts, users or WooCommerce orders that exist only on the destination. It counts the orders that are newer than the source's latest one and names folders the destination cannot write to. Nothing changes. For a live store, the "Live store" preset copies themes and plugins only.
 
 To start a real migration you type the destination's domain, and the server checks it. A production push can require approval from a second admin.
 

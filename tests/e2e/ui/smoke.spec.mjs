@@ -51,7 +51,7 @@ test('migrate wizard steps (nothing is started)', async ({ page }) => {
 	await app.getByRole('button', { name: 'Next', exact: true }).click();
 	await expect(app.getByText('2. What to migrate')).toBeVisible();
 
-	for (const p of ['Everything', 'Database only', 'Media only', 'Themes & plugins']) {
+	for (const p of ['Everything', 'Database only', 'Media only', 'Themes & plugins', 'Live store']) {
 		await app.locator('label.sf-radio', { hasText: p }).locator('input').check();
 		await expect(app.locator('input[name="preset"]:checked')).toBeVisible();
 	}

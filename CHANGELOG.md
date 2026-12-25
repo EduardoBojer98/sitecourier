@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.5.0 — unreleased
+Safer dry runs for live stores (TASKS.md Phase 14, items 1, 2, 3, 4 and 7; ADR-016). No database or protocol change.
+- Orders: the dry run counts destination orders created after the source's latest order and suggests a files-only push or pull. New signed operations `orders_last` (`db:read`) and `orders_newer` (`db:write`). Order dates are not added to `info`, which needs no scope.
+- Fix: `info` counted `wc_orders` whenever that table existed, so a store still using `shop_order` posts could report 0 orders and get no warning. The count now follows `woocommerce_custom_orders_table_enabled` and leaves out refunds, trash and drafts.
+- The order warning appears only when `posts` or `wc_orders`, whichever is in use on the destination, is one of the migrated tables. The two order messages are now one.
+- The dry run reports selected file roots that are not writable on the destination (`files_check`, `files:write`). It only reads permissions; a missing folder is judged by its nearest existing parent.
+- Fix: listing or reading files no longer creates a missing root, so a dry run leaves `wp-content` untouched on both sites.
+- Replacement preview: serialized examples are labelled; per table it reports how many sampled values are serialized and how many cannot be parsed.
+- Wizard: "Live store" preset (themes and plugins, no database), marked as suggested when the destination has orders. It is never preselected.
+- A peer without the `preflight` feature (0.4.1 and older) still works; the dry run names the checks it could not run.
+- Tests: `OrderWarningTest`, `PreviewTest`, `FilesTest`, `tests/e2e/order_checks.sh`, `tests/e2e/compat_041.sh`, `tests/e2e/ui/live-store.spec.mjs`.
+
 ## 0.4.1 — 2026-12-22
 - R-3: the file diff no longer holds the destination's whole file list in memory (about 400 MB for a million files, which made very large sites crash-loop). Both lists are split into up to 256 hash buckets on disk (about 2 MB each, filter `sitecourier_diff_bucket_bytes`) and compared one bucket pair at a time. The diff resumes across slices and after a crash: the transfer and delete lists are cut back to their saved lengths, so no file is lost or listed twice. Files are now sent in bucket order instead of listing order. Tests: `tests/unit/BucketDiffTest.php`, `tests/e2e/files_bucket.sh`.
 - Sync: IDs inside post content are remapped (ADR-014 addendum). Covered: core `image`, `file`, `cover`, `video` and `audio` blocks (`id`), `media-text` (`mediaId`), `gallery` (`ids`), reusable blocks (`ref`) and `wp-image-N` classes. Blocks are found with core's block grammar and attributes read as JSON; only a block whose IDs change is re-encoded, with core's encoding. A reusable block maps when the destination has one with the same slug (reusable blocks themselves are still not synced). Unmapped IDs are reported, block the post as `post_content`, and are removed on acknowledgement; references to posts in the same apply are fixed by the second pass. Hashes zero the IDs and add the reference keys, so a remapped post compares equal. A 0.4.0 source sends no content references (no `cids` flag), so its content IDs are left as sent, not blocked or stripped. Posts without such IDs keep their hash; posts with them get a new one, so a post that already differed may show once as a conflict after the update.
