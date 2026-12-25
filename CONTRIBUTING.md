@@ -25,3 +25,5 @@ Read `ARCHITECTURE.md` and `THREAT_MODEL.md` first.
 3. It creates the GitHub release `v<version>` with `sitecourier-<version>.zip`, which the self-updater installs.
 
 To release: on `develop`, bump `sitecourier.php` Version, `readme.txt` Stable tag and `CHANGELOG.md`, push, check the build artifact, then merge into `main`. A push that keeps the version publishes nothing. The workflow needs the repository secrets `SVN_USERNAME` and `SVN_PASSWORD`.
+
+To change only the wordpress.org images, merge the new files in `.wordpress-org/` into `main`, then run the "wordpress.org images" workflow (`assets.yml`) by hand. It uploads the images and publishes no version.

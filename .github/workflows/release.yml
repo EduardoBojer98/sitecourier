@@ -44,8 +44,8 @@ jobs:
           version=${{ steps.v.outputs.version }}
           zip=$(bin/build-wporg.sh HEAD)
           unzip -q "$zip" -d "$RUNNER_TEMP/build"
-          mkdir "$RUNNER_TEMP/assets"
-          cp .wordpress-org/*.png .wordpress-org/*.svg "$RUNNER_TEMP/assets/"
+          mkdir .wporg-assets
+          cp .wordpress-org/*.png .wordpress-org/*.svg .wporg-assets/
           git archive --format=zip --prefix=sitecourier/ -o "dist/sitecourier-$version.zip" HEAD
 
       - name: Deploy to wordpress.org
@@ -57,7 +57,7 @@ jobs:
           SLUG: sitecourier
           VERSION: ${{ steps.v.outputs.version }}
           BUILD_DIR: ${{ runner.temp }}/build/sitecourier
-          ASSETS_DIR: ${{ runner.temp }}/assets
+          ASSETS_DIR: .wporg-assets # relative to the workspace: the action skips an absolute path without an error
 
       - name: GitHub release
         if: steps.v.outputs.skip != 'true'
