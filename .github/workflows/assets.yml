@@ -1,0 +1,34 @@
+# Uploads the images in .wordpress-org/ to the wordpress.org listing (SVN assets/), without a plugin release.
+# Started by hand, from main only. Needs repo secrets SVN_USERNAME and SVN_PASSWORD.
+name: wordpress.org images
+
+on: workflow_dispatch
+
+concurrency: release
+
+permissions:
+  contents: read
+
+jobs:
+  images:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Prepare
+        run: |
+          command -v svn >/dev/null || { sudo apt-get update -q && sudo apt-get install -yq subversion; }
+          svn checkout -q https://plugins.svn.wordpress.org/sitecourier/assets "$RUNNER_TEMP/svn"
+          cp .wordpress-org/*.png .wordpress-org/*.svg "$RUNNER_TEMP/svn/"
+          cd "$RUNNER_TEMP/svn"
+          svn add -q --force .
+          svn propset -q svn:mime-type image/png ./*.png
+          svn propset -q svn:mime-type image/svg+xml ./*.svg
+          svn status
+
+      - name: Upload
+        env:
+          SVN_USERNAME: ${{ secrets.SVN_USERNAME }}
+          SVN_PASSWORD: ${{ secrets.SVN_PASSWORD }}
+        run: svn commit "$RUNNER_TEMP/svn" -m "Update listing images" --username "$SVN_USERNAME" --password "$SVN_PASSWORD" --no-auth-cache --non-interactive
