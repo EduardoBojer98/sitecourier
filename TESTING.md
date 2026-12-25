@@ -1,6 +1,6 @@
 # Testing
 
-## 0.5.0 (unreleased) — order and folder checks, preview counts, "Live store", runs of 2026-12-25
+## 0.5.0 — order and folder checks, preview counts, "Live store", runs of 2026-12-25
 
 `dev/` harness (MariaDB 10.11) plus throwaway copies of it (`COMPOSE_PROJECT_NAME`, no host ports), one of them on MySQL 8.4.13 and one with the real WooCommerce 9.6.2.
 
@@ -15,13 +15,15 @@
 
 Admin screens after the redesign (same day): `npx playwright test live-store smoke keyboard` **18/18** at 1280 and 375 px, now also covering the Menu button and "Continue to confirm". Checked by eye in both modes: every screen, the four wizard steps, a finished check, a completed and a cancelled job, first use and a pending connection request (the last two with a mocked status reply). No console errors, no sideways scrolling.
 
+Release checks (same day): static security review of the full 0.5.0 diff, including the redesign: no High or Medium. `security-scan`: no findings. Plugin Check 2.2.0 on the wordpress.org zip: 3 errors, all on the constant `COMMIT`/`ROLLBACK` query in `Sync.php` (false positives, same code as 0.4.1), and 168 database/performance warnings.
+
 Found by review and fixed: the order count compared a date with an empty string, which MySQL 8 refuses (error 1525), so the warning was missing there. MariaDB accepts it.
 
 Runs that failed for reasons outside the plugin: one browser run while other Docker stacks were changing the network (`ERR_NETWORK_CHANGED`), and one "B unchanged" check with WooCommerce, whose own set-up and job queue write to the database (shown by a control run without a dry run). The fixture now ignores WooCommerce's job queue.
 
 Not run for 0.5.0: MySQL 5.7/8.0, a store with real orders placed through checkout, real hosting, a folder on a read-only mount.
 
-## 0.4.1 (unreleased) — R-3 disk-bucketed file diff, runs of 2026-12-22
+## 0.4.1 — R-3 disk-bucketed file diff, runs of 2026-12-22
 
 Same `dev/` harness (MariaDB 10.11), run as a separate compose project (`COMPOSE_PROJECT_NAME=scr3`, an override without the host ports) from the worktree, so it did not touch the shared `dev` stack. Fresh install, `dev/seed.php` on B, B paired to A with full scopes.
 
@@ -33,7 +35,7 @@ Same `dev/` harness (MariaDB 10.11), run as a separate compose project (`COMPOSE
 
 Not run: a mid-root kill between two buckets (a 200,000-file diff finishes inside one slice, so no save lands there; the bucket-level saves use the same saved-length cut-back as the root-level one tested above), the other e2e suites, MySQL 8.4, a real million-file site.
 
-## 0.4.1 (unreleased) — content IDs (ADR-014 addendum), runs of 2026-12-22
+## 0.4.1 — content IDs (ADR-014 addendum), runs of 2026-12-22
 
 A separate copy of the `dev/` harness (MariaDB 10.11, compose project `sc-content`, no host ports, mounting this branch), fresh install, B paired to A with all scopes, both sites seeded.
 

@@ -22,7 +22,7 @@ await p.getByText('Leave out spam comments').scrollIntoViewIfNeeded();
 await p.evaluate(() => window.scrollBy(0, -260)); await shot(2);
 
 await p.goto(`${app}#/jobs/${job}`); await ready(); await shot(3);
-await p.goto(`${app}#/backups`); await ready(); await p.getByText('Your backups', { exact: true }).evaluate((e) => { e.scrollIntoView({ block: 'start' }); window.scrollBy(0, -50); }); await p.waitForTimeout(200); await shot(4);
+await p.goto(`${app}#/backups`); await ready(); await shot(4);
 
 await p.goto(`${app}#/replace`); await ready();
 await p.locator('input[placeholder="Find"]').fill('http://old-agency-domain.test');

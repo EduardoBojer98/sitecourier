@@ -6,7 +6,7 @@
 
 Move WordPress sites between local, staging and production from your own servers. No account, no cloud relay, no telemetry.
 
-![Version](https://img.shields.io/badge/version-0.3.3-2563eb)
+![Version](https://img.shields.io/badge/version-0.5.0-2563eb)
 ![WordPress](https://img.shields.io/badge/WordPress-6.2%2B-21759b?logo=wordpress&logoColor=white)
 ![PHP](https://img.shields.io/badge/PHP-7.4%2B-777bb4?logo=php&logoColor=white)
 ![License](https://img.shields.io/badge/license-GPL--2.0--or--later-16a34a)
@@ -62,11 +62,11 @@ You can change text across this site's database without migrating, for example a
 
 ### For agencies
 
-You can group environments by client and project, compare two sites side by side, and save migrations as profiles that run on a schedule. History, an audit log, email notifications and developer hooks are included.
+You can group environments by client and project, compare two sites side by side, and save migrations to run again or on a schedule. An activity list, an event log, email notifications and developer hooks are included.
 
 Content sync copies posts, pages and custom post types between sites, byte for byte, detects changes and conflicts, and moves deletions to the Trash. Child pages are matched by their full path. Parent pages, featured images, ACF relation and media fields, and custom fields you list with the `sitecourier_sync_id_meta` filter are remapped to the right posts on the destination. A reference with no match there is shown before anything changes. Every apply first backs up the posts it changes, and you can restore that backup from Backups.
 
-The interface has a guided Beginner mode and an Advanced mode with every option; both use the same engine.
+The dashboard starts with what you want to do: bring a site here, send this site away, copy some posts, or make a backup. Beginner mode uses presets and folds technical details away; Advanced mode opens them and adds every option. Both use the same engine.
 
 ## Quick start
 
@@ -77,10 +77,10 @@ Requirements:
 - HTTPS on the site that gets called.
 
 1. Install SiteCourier on both sites from *Plugins → Add New* (search for SiteCourier), or upload the [GitHub release zip](https://github.com/EduardoBojer98/sitecourier/releases/latest), and activate it.
-2. On the site you connect *to* (usually the live one), create a key under *SiteCourier → Connect → Let another site connect*. The key works once, expires after 15 minutes and grants read access by default.
-3. Paste the key on the other site under *Connect → Connect to another site*.
+2. On the site you connect *to* (usually the live one), open *SiteCourier → Your sites → Connect a site* and create a key under *Create a key on this site*. First choose what the other site may do here: *Only copy from here* is the safest choice for a live site; *Copy both ways* also lets it replace this site. The key works once and expires after 15 minutes.
+3. On the other site, open the same screen and paste the key under *I have a key from the other site*.
 4. Approve the request on the first site's dashboard. The approval card shows the IP address the request came from.
-5. Migrate: *Migrate → choose the environment → Copy this site to… or Bring a site here → review → type the destination domain → start.*
+5. Open *Copy a site*, choose the direction and what to copy, and run *Check first (dry run)*. Read its warnings, click *Continue to confirm*, type the destination's domain and start.
 
 If something looks wrong afterwards, open the job and click Roll back.
 
@@ -120,7 +120,7 @@ Cloud metadata addresses are always blocked, and TLS certificate checks are neve
 ## WP-CLI
 
 ```bash
-wp sitecourier key --scopes=db:read,files:read        # on the server: one-time connection key
+wp sitecourier key --scopes=db:read,files:read        # on the server: one-time connection key (these scopes are the default)
 wp sitecourier connect <key> --name="Live" --type=production
 wp sitecourier approve <id>                            # on the server
 wp sitecourier migrate <env> --direction=pull --db --files=uploads,themes,plugins --dry-run
@@ -144,6 +144,8 @@ Filters:
 - `sitecourier_job_params`
 - `sitecourier_time_budget`
 - `sitecourier_allow_self_approval`
+- `sitecourier_storage_base` (where backups and transfer files are kept)
+- `sitecourier_sync_id_meta` (custom fields that hold post IDs, for content sync)
 
 Actions:
 - `sitecourier_job_started`
@@ -172,7 +174,7 @@ To report a vulnerability, follow [`SECURITY.md`](SECURITY.md).
 ## Limitations
 
 - Multisite is not supported.
-- Only tables with the site's prefix migrate, and generated columns are not supported.
+- Only tables with the site's prefix migrate. Tables with generated columns need 0.4.0 or later on both sites and the same table structure.
 - WooCommerce and other plugin data move with their tables, so they are replaced, not merged.
 - Content sync covers posts, pages and custom post types. It does not sync comments, users, menus, orders or media files, and it does not remap IDs in custom fields outside the allow-list and ACF, or inside post content beyond core image, file, cover, video, audio, media-text, gallery and reusable blocks and `wp-image-N` classes. Custom fields holding PHP objects are not copied. Moving a page under another parent syncs as a new page. Both sites need 0.4.0 or later. It reads at most 5000 posts of the chosen types per side; beyond that it proposes no deletions and shows a warning.
 - Files are compared by size and modification time.
@@ -188,8 +190,8 @@ To report a vulnerability, follow [`SECURITY.md`](SECURITY.md).
 composer install && composer test    # unit tests
 dev/setup.sh                         # two WordPress sites in Docker with one-way networking
 dev/wp b eval-file /var/www/html/wp-content/plugins/sitecourier/dev/seed.php
-for t in pull rollback resume security sync sync_safety sync_v2 swap_crash files_resume mirror_guard scenarios hygiene archive_crypto leaveout chunked_import replace isolation storage restore_crash adopt_crash archive_resume gencols partial_page review_fixes; do bash tests/e2e/$t.sh; done
-cd tests/e2e/ui && npm install && npx playwright install chromium && npx playwright test   # browser smoke and keyboard tests
+for t in pull rollback resume security sync sync_safety sync_v2 swap_crash files_resume mirror_guard scenarios hygiene archive_crypto leaveout chunked_import replace isolation storage restore_crash adopt_crash archive_resume gencols partial_page review_fixes files_bucket order_checks; do bash tests/e2e/$t.sh; done
+cd tests/e2e/ui && npm install && npx playwright install chromium && npx playwright test   # browser tests
 ```
 
 Work on `develop`; every push there runs the tests and builds both zips. Merging into `main` with a new version number publishes it (see [`CONTRIBUTING.md`](CONTRIBUTING.md#releases)).

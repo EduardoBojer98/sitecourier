@@ -52,7 +52,7 @@ Tunnels (cloudflared, ngrok, Tailscale) work too because the peer just sees an H
 | Settings, notifications | `Settings.php`, `Notify.php` | plugin settings; optional e-mail notices |
 | Updater | `Updater.php` | GitHub zip only: update notices from GitHub releases. Removed from the wordpress.org build |
 | Jobs | `Jobs.php` | persistent job state machine, locking, steps, pause/resume/cancel |
-| Profiles, history, audit log | `Profiles.php`, `Log.php` | saved configs, history & audit trail |
+| Saved migrations, history, audit log | `Profiles.php`, `Log.php` | saved configs, history & audit trail |
 | Sync | `Sync.php`, `SyncRefs.php` | posts/pages content sync with conflict detection; path keys, ID remapping by reference keys, snapshot backup before apply (ADR-014) |
 | Admin UI | `Admin.php`, `AdminApi.php`, `assets/` | menu page, admin REST API, vanilla-JS app |
 | CLI | `Cli.php` | `wp sitecourier …` |
@@ -135,7 +135,7 @@ Every sync op requires `v: 2`. `Backups::restore` sends a backup with a `sync.js
 
 ## 8. Admin UI
 
-Top-level menu *SiteCourier* (capability-checked). One vanilla-JS app (no build step): `assets/core.js` (DOM builder, API, toasts, dialogs, shared components) loads before `assets/admin.js` (router and views), with views: Dashboard, Connect, Environments, Migrate (Beginner wizard / Advanced), Jobs (live progress), Backups, Profiles, History/Audit, Settings, Diagnostics. Talks only to `sitecourier/v1/admin/*` (cookie + `wp_rest` nonce + capability). See `docs/DESIGN_SYSTEM.md`.
+Top-level menu *SiteCourier* (capability-checked). One vanilla-JS app (no build step): `assets/core.js` (DOM builder, API, toasts, dialogs, shared components) loads before `assets/admin.js` (router and views), with views: Dashboard; Copy a site (wizard), Find & replace, Saved migrations; Backups, Activity (jobs with live progress, event log); Your sites (with Connect), Settings, System checks. The routes keep their older names (`#/migrate`, `#/environments`, `#/profiles`, `#/jobs`, `#/history`, `#/diagnostics`), so old links work. Beginner and Advanced mode share every view. Talks only to `sitecourier/v1/admin/*` (cookie + `wp_rest` nonce + capability). See `docs/DESIGN_SYSTEM.md`.
 
 ## 9. Extensibility
 

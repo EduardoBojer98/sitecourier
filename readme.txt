@@ -41,9 +41,13 @@ SiteCourier moves WordPress sites between local, staging and production from you
 
 Change text across this site's database (for example an old email domain) with serialization-safe rewriting, a dry run, a backup first and Roll back. Available in the admin and with WP-CLI.
 
+**For beginners and developers**
+
+The dashboard starts with what you want to do. Beginner mode uses presets such as "Everything", "Media only" and "Live store" (themes and plugins only) and folds technical details away. Advanced mode opens them and adds table, file and replacement options.
+
 **For agencies**
 
-Group environments by client and project, compare two sites, save migrations as profiles with schedules, and read the history and audit log. Content sync copies posts, pages and custom post types between sites. Everything also runs from WP-CLI (`wp sitecourier`).
+Group environments by client and project, compare two sites, save migrations to run again or on a schedule, and read the activity list and event log. Content sync copies posts, pages and custom post types between sites. Everything also runs from WP-CLI (`wp sitecourier`).
 
 **Security**
 
@@ -113,10 +117,10 @@ If you enter an address under Settings, job results are sent with WordPress's ow
 == Installation ==
 
 1. Install SiteCourier on both sites through Plugins > Add New, or upload the zip under Plugins > Add New > Upload Plugin, and activate it.
-2. On the site you connect to (usually the live one), open SiteCourier > Connect > Let another site connect and create a key. It works once, expires after 15 minutes and grants read access by default.
-3. On the other site, paste the key under Connect > Connect to another site.
+2. On the site you connect to (usually the live one), open SiteCourier > Your sites > Connect a site and create a key under "Create a key on this site". First choose what the other site may do here: "Only copy from here" is the safest choice for a live site. The key works once and expires after 15 minutes.
+3. On the other site, open the same screen and paste the key under "I have a key from the other site".
 4. Approve the request on the first site's dashboard.
-5. Open Migrate, choose the environment, review the dry run, type the destination domain and start.
+5. Open Copy a site, choose the direction and what to copy, and run "Check first (dry run)". Read its warnings, continue, type the destination's domain and start.
 
 Requirements: WordPress 6.2 or newer (single site), PHP 7.4 or newer with OpenSSL, MySQL 5.7+ or MariaDB 10.3+, HTTPS on the site that gets called.
 
@@ -140,6 +144,10 @@ Data leaves your site only when you set it up:
 * When you add offsite backup storage, backup zips go to the provider you chose: Google Drive, Dropbox, Amazon S3 or another S3-compatible provider, or a WebDAV server. Your sign-in details for that provider go to it as well. Set a backup password to encrypt the zips before they are sent.
 
 See External services for exactly what is sent, when, and each provider's terms and privacy policy.
+
+= I run a live WooCommerce store. How do I avoid losing orders? =
+
+Copying the database replaces the destination's orders; SiteCourier does not merge them. Choose the "Live store" preset to copy themes and plugins only. The dry run also counts the orders on the destination that are newer than the latest order on the source and warns you before anything changes.
 
 = Can I undo a migration? =
 
@@ -171,9 +179,9 @@ Yes: `wp sitecourier` runs migrations, find and replace and more.
 
 == Screenshots ==
 
-1. Dashboard: copy a site from your last connection, shown as source and destination.
-2. Migration wizard: custom selection with leave-out options.
-3. Finished migration with its source and destination, report and Roll back button.
+1. Dashboard: choose what to do, with recent activity and the state of backups and system checks.
+2. Copying a site: custom selection with leave-out options.
+3. Finished migration with its source and destination, warnings, Roll back button and report.
 4. Backups list with Restore and a menu for download, offsite copy, verify and delete.
 5. Find and replace on this site.
 

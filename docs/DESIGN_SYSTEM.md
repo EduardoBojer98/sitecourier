@@ -61,5 +61,5 @@ Source of truth: `assets/admin.css` (all rules under `.sitecourier-wrap`), `asse
 5. Keyboard: native controls only, `:focus-visible` outline 2px accent, dialogs trap focus. On every route change focus moves to the view's `h1` and `document.title` names the view. `tests/e2e/ui/keyboard.spec.mjs` covers the skip link, the backups menu, the restore dialog and the wizard at 375 and 1280 px.
 6. Server data is rendered as text only (no `innerHTML`); links are internal `#/` hashes or validated http(s) URLs.
 7. Warnings come before figures: on a finished check they sit above the buttons, and the next step is the primary button.
-8. Beginner mode uses presets and plain wording; Advanced shows permission codes, denser tables and tables, file subsets, exclusions, replacements and tuning options.
+8. Beginner mode uses presets and plain wording; Advanced shows permission codes, denser tables, and options for tables, file subsets, exclusions, replacements and tuning options.
 9. Empty, loading and error states exist for every view; buttons are disabled while their request is in flight.

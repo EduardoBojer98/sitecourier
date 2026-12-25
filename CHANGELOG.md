@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.5.0 — unreleased
+## 0.5.0 — 2026-12-25
 Safer dry runs for live stores (TASKS.md Phase 14, items 1, 2, 3, 4 and 7; ADR-016). No database or protocol change.
 - Orders: the dry run counts destination orders created after the source's latest order and suggests a files-only push or pull. New signed operations `orders_last` (`db:read`) and `orders_newer` (`db:write`). Order dates are not added to `info`, which needs no scope.
 - Fix: `info` counted `wc_orders` whenever that table existed, so a store still using `shop_order` posts could report 0 orders and get no warning. The count now follows `woocommerce_custom_orders_table_enabled` and leaves out refunds, trash and drafts.

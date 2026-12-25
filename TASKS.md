@@ -85,7 +85,8 @@ Status keys: `[x]` done + tested · `[~]` in progress · `[ ]` open. A box is ti
 - [x] Generated columns (ADR-015; LIKE + exact column match + preflight; MySQL 8.4 in a throwaway harness) — ships in 0.4.0
 - [x] Performance P-1, P-3, P-4, P-7, P-10 — ships in 0.4.0
 - [x] Redesign steps 1–5 (`docs/REDESIGN_PLAN.md`): a11y fixes, Backups table, `core.js` split, design system in `docs/`, `.sf-route/.sf-menu/.sf-pager`, Dashboard, wizard, job page, remaining tables; keyboard spec — ships in 0.4.0
-  - [ ] not done: views split per file, merged Jobs/History "Activity", automatic scan step in the wizard, structured server warnings, typed host with port, Restore dialog file sizes
+  - [x] merged Jobs/History "Activity", grouped menu, task-first dashboard, dry run as the wizard's main action — 0.5.0
+  - [ ] not done: views split per file, structured server warnings, typed host with port, Restore dialog file sizes
 - [x] Multisite feasibility report (`docs/MULTISITE_FEASIBILITY.md`; recommends keeping it blocked)
 - [ ] Not done from the audit: P-2, P-6, P-8
 - [x] R-3 disk-bucketed file diff (`tests/e2e/files_bucket.sh`) — 0.4.1
@@ -94,15 +95,15 @@ Status keys: `[x]` done + tested · `[~]` in progress · `[ ]` open. A box is ti
 
 ## Phase 14 — From user questions (2026-12-25), in priority order
 Do first (small):
-- [x] 1. WooCommerce warning: dry run shows how many destination orders are newer than the source's latest one and suggests a files-only push (today it compares totals only) — 0.5.0, unreleased (`order_checks.sh` 28/28 on MariaDB, MySQL 8.4 and WooCommerce 9.6.2)
-- [x] 2. Order warning only when a selected table holds orders (today it appears on every database migration) — 0.5.0, unreleased (`order_checks.sh`, `OrderWarningTest`)
-- [x] 3. Dry run checks that the destination's selected file roots (themes, plugins, uploads…) are writable — 0.5.0, unreleased (`order_checks.sh`, `FilesTest`)
-- [x] 4. Replacement preview labels serialized values and counts the ones that cannot be parsed (the real run already counts them) — 0.5.0, unreleased (`PreviewTest`, `live-store.spec.mjs`)
+- [x] 1. WooCommerce warning: dry run shows how many destination orders are newer than the source's latest one and suggests a files-only push (today it compares totals only) — 0.5.0 (`order_checks.sh` 28/28 on MariaDB, MySQL 8.4 and WooCommerce 9.6.2)
+- [x] 2. Order warning only when a selected table holds orders (today it appears on every database migration) — 0.5.0 (`order_checks.sh`, `OrderWarningTest`)
+- [x] 3. Dry run checks that the destination's selected file roots (themes, plugins, uploads…) are writable — 0.5.0 (`order_checks.sh`, `FilesTest`)
+- [x] 4. Replacement preview labels serialized values and counts the ones that cannot be parsed (the real run already counts them) — 0.5.0 (`PreviewTest`, `live-store.spec.mjs`)
 
 Next (medium):
 - [ ] 5. Missing media check after a migration: attachments compared with files on disk; warn up front when the database moves without uploads
 - [ ] 6. Optional full replacement scan in the migration dry run (today: first 200 rows of `options`, `posts`, `postmeta`)
-- [x] 7. "Live store" preset: themes and plugins only, database off; offered when the destination has orders — 0.5.0, unreleased (`live-store.spec.mjs`, 1280 and 375 px)
+- [x] 7. "Live store" preset: themes and plugins only, database off; offered when the destination has orders — 0.5.0 (`live-store.spec.mjs`, 1280 and 375 px)
 - [ ] 8. Smoke check after a migration: load the home page, login page and a few posts, report errors
 
 Later (large, wait for demand):

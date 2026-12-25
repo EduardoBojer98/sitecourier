@@ -1,6 +1,6 @@
 # SiteCourier admin redesign plan (Stage 2)
 
-Status: plan, 2026-12-21. Ships as **0.5.0**, after 0.4.0 (sync and ID remapping) and 0.4.1 (generated columns), because the new scan screen needs their data (unmapped references, schema checks).
+Status: steps 1–5 shipped in 0.4.0; the grouped menu, task-first dashboard, Activity screen and dry-run-first wizard are in 0.5.0 (2026-12-25). Still open: one file per view, structured server warnings, typed host with port, file sizes in the Restore dialog. Below is the original plan of 2026-12-21, which expected **0.5.0** after 0.4.0 (sync and ID remapping) and 0.4.1 (generated columns), because the new scan screen needs their data (unmapped references, schema checks).
 Direction (decided by the owner): **refine, WordPress-native.** This is an Operate surface inside wp-admin, so it aims for precision over expression. No new visual identity, no framework, no build step (ADR-003 stands).
 Evidence: `docs/IMPROVEMENT_AUDIT.md` §6 (Impeccable critique 24/40), with screenshots of every route at 1280 and 375 px.
 
